@@ -64,6 +64,13 @@ namespace Action_Delay_API_Core.Services
             _logger.LogInformation($"We got current location data: {String.Join(", ",getCurrentLocationData.Select(loc => loc.LocationName))}");
             foreach (var location in roster.Where(location => location.Disabled == false))
             {
+               // The roster is the source of truth for Enabled, so apply it before the colo lookup -
+               // otherwise a location that never returns a colo keeps whatever flag it had last time.
+               var existingLocationData = getCurrentLocationData.FirstOrDefault(dbLocation =>
+                   location.Name.Equals(dbLocation.LocationName, StringComparison.OrdinalIgnoreCase));
+               if (existingLocationData != null)
+                   existingLocationData.Enabled = true;
+
                var tryGetColoId = await RunLocation(location, CancellationToken.None);
                var tryGetLatency = await RunLatency(location, CancellationToken.None, "cloudflare.com");
                var tryGetColoInfo = getAllCurrentColos.FirstOrDefault(colo => colo.ColoId == tryGetColoId);

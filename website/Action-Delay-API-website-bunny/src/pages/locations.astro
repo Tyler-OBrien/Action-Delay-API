@@ -1,14 +1,30 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import type { LocationInfo } from '../../models/cloudflare/locationinfo';
+import type { JobLocation } from '../../models/cloudflare/location';
+import { CORE_REGIONS, OUR_ASN, STATUS_URL, asnLabel, liveStatus, timeAgo, type LiveStatus } from '../lib/locationStatus';
 
-const locResp = await fetch('https://api.bunny.chaika.me/v2/locations');
+const API = 'https://api.bunny.chaika.me';
+// Runs every minute from every agent, so its last run tells us which agents are live.
+const LIVENESS_JOB = 'bunnyedgerule';
 
-let locations: LocationInfo[] = [];
-if (locResp.ok) {
-	const json = await locResp.json();
-	locations = json.data ?? [];
+async function getJson<T>(url: string): Promise<T[]> {
+	try {
+		const resp = await fetch(url);
+		if (!resp.ok) return [];
+		return (await resp.json()).data ?? [];
+	} catch {
+		return [];
+	}
 }
+
+const [locations, jobRows] = await Promise.all([
+	getJson<LocationInfo>(`${API}/v2/locations`),
+	getJson<JobLocation>(`${API}/v2/jobs/${LIVENESS_JOB}/locations`),
+]);
+
+const jobByLocation = new Map(jobRows.map(row => [row.locationName, row]));
+const now = Date.now();
 
 // friendlyRegionName is the meaningful grouping key (EU, NA, AS, OC, SA, AF, ME)
 // region is the LB region code (weur, enam, apac, …) — not useful for display
@@ -24,110 +40,313 @@ const REGION_NAMES: Record<string, string> = {
 	ME: 'Middle East',
 };
 
-locations.sort((a, b) => {
-	const ra = a.friendlyRegionName ?? '';
-	const rb = b.friendlyRegionName ?? '';
-	const ri = REGION_ORDER.indexOf(ra) === -1 ? 99 : REGION_ORDER.indexOf(ra);
-	const rj = REGION_ORDER.indexOf(rb) === -1 ? 99 : REGION_ORDER.indexOf(rb);
-	if (ri !== rj) return ri - rj;
-	// Within region: sort by provider, then locationName
-	const pa = (a.provider ?? '').toLowerCase();
-	const pb = (b.provider ?? '').toLowerCase();
-	if (pa < pb) return -1;
-	if (pa > pb) return 1;
-	if (a.locationName < b.locationName) return -1;
-	if (a.locationName > b.locationName) return 1;
-	return 0;
+const regionIndex = (r: string) => (REGION_ORDER.indexOf(r) === -1 ? 99 : REGION_ORDER.indexOf(r));
+
+const rows = locations.map(loc => ({
+	loc,
+	live: liveStatus(loc, [jobByLocation.get(loc.locationName)], now),
+	ours: loc.asn === OUR_ASN,
+}));
+
+rows.sort((a, b) => {
+	const ri = regionIndex(a.loc.friendlyRegionName ?? '') - regionIndex(b.loc.friendlyRegionName ?? '');
+	if (ri !== 0) return ri;
+	return (a.loc.friendlyLocationName ?? a.loc.locationName).localeCompare(b.loc.friendlyLocationName ?? b.loc.locationName);
 });
 
-const regionCount = new Set(locations.map(l => l.friendlyRegionName)).size;
-
-// Group by friendlyRegionName
-const grouped = new Map<string, LocationInfo[]>();
-for (const loc of locations) {
-	const key = loc.friendlyRegionName ?? 'Other';
+const grouped = new Map<string, typeof rows>();
+for (const row of rows) {
+	const key = row.loc.friendlyRegionName || 'Other';
 	if (!grouped.has(key)) grouped.set(key, []);
-	grouped.get(key)!.push(loc);
+	grouped.get(key)!.push(row);
 }
+const orderedGroups = [...grouped.entries()].sort(([a], [b]) => regionIndex(a) - regionIndex(b));
 
-const orderedGroups = [...grouped.entries()].sort(([a], [b]) => {
-	const ai = REGION_ORDER.indexOf(a) === -1 ? 99 : REGION_ORDER.indexOf(a);
-	const bi = REGION_ORDER.indexOf(b) === -1 ? 99 : REGION_ORDER.indexOf(b);
-	return ai - bi;
-});
+const activeCount = rows.filter(r => r.live.status === 'active').length;
+const oursCount = rows.filter(r => r.ours).length;
+const regionCount = grouped.size;
+
+const STATUS_LABEL: Record<LiveStatus, string> = { active: 'Active', down: 'Down', disabled: 'Disabled' };
+const STATUS_CHIP: Record<LiveStatus, string> = {
+	active: 'status-chip-good',
+	down: 'status-chip-bad',
+	disabled: 'status-chip-muted',
+};
+
+const FILTERS = [
+	{ key: 'all', label: 'All', count: rows.length },
+	{ key: 'active', label: 'Active', count: activeCount },
+	{ key: 'ours', label: `AS${OUR_ASN}`, count: oursCount },
+];
 ---
 
 <BaseLayout title="Locations" description="Edge agent locations used for Bunny propagation delay and performance monitoring">
 	<div class="wrapper stack gap-8">
-		<header>
-			<h1 class="text-3xl font-bold">Locations</h1>
-			<p class="text-gray-500 mt-1">{locations.length} monitoring agents across {regionCount} regions</p>
-			<p class="text-gray-500 dark:text-gray-400 text-sm mt-2 max-w-2xl">
-				These are the distributed monitoring agents used for Bunny propagation-delay and performance
-				monitoring. Each agent polls from its location to detect when a change — such as an Edge Script
-				deployment or DNS update — becomes visible at that edge.
-			</p>
+		<header class="flex flex-wrap items-end justify-between gap-4">
+			<div class="stack gap-2 min-w-0">
+				<h1 class="text-3xl font-bold">Locations</h1>
+				<p class="text-gray-500 dark:text-gray-400 text-sm max-w-2xl">
+					The distributed agents used for Bunny propagation delay and performance monitoring. Each one
+					polls from its own network to see when a change, such as an Edge Script deployment or DNS
+					update, becomes visible at that edge.
+				</p>
+			</div>
+			<a href={STATUS_URL} target="_blank" rel="noopener" class="status-link surface surface-hover">
+				<span class="chip-dot" aria-hidden="true"></span>
+				Live status <span aria-hidden="true">↗</span>
+			</a>
 		</header>
 
-		<div class="mb-2">
-			<input
-				id="location-filter"
-				type="text"
-				placeholder="Filter locations..."
-				class="w-full max-w-sm px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-sm bg-white dark:bg-gray-900 text-sm"
-			/>
-		</div>
+		<section aria-label="Summary" class="grid grid-cols-3 gap-3">
+			<div class="surface stat">
+				<span class="stat-value value-good">{activeCount}<span class="stat-of">/{rows.length}</span></span>
+				<span class="stat-label">Active agents</span>
+			</div>
+			<div class="surface stat">
+				<span class="stat-value">{regionCount}</span>
+				<span class="stat-label">Regions</span>
+			</div>
+			<div class="surface stat">
+				<span class="stat-value">{oursCount}</span>
+				<span class="stat-label">On our network, AS{OUR_ASN}</span>
+			</div>
+		</section>
 
-		<div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
-			<table class="w-full text-sm border-collapse">
-				<thead>
-					<tr class="border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-						<th class="py-2.5 px-3">IATA</th>
-						<th class="py-2.5 px-3">Location</th>
-						<th class="py-2.5 px-3">Provider</th>
-						<th class="py-2.5 px-3">Active</th>
-					</tr>
-				</thead>
-				<tbody>
-					{orderedGroups.flatMap(([region, locs]) => [
-						<tr class="region-header bg-gray-100 dark:bg-gray-800">
-							<td colspan="4" class="py-1.5 px-3 text-xs font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">
-								{REGION_NAMES[region] ?? region} <span class="font-normal normal-case opacity-60">({region})</span> &mdash; {locs.length} location{locs.length !== 1 ? 's' : ''}
-							</td>
-						</tr>,
-						...locs.map(loc => (
-							<tr id={`${loc.iata}-row`} class={`border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors ${!loc.enabled ? 'opacity-40' : ''}`}>
-								<td class="py-2 px-3">
-									<span class="font-mono font-bold text-sm">{loc.iata}</span>
-								</td>
-								<td class="py-2 px-3">
-									{loc.friendlyLocationName ?? loc.locationName}
-								</td>
-								<td class="py-2 px-3 text-gray-500 dark:text-gray-400">
-									{loc.provider}
-								</td>
-								<td class="py-2 px-3">
-									{loc.enabled
-										? <span class="text-green-600 dark:text-green-400 font-semibold">✓</span>
-										: <span class="text-gray-400">✗</span>
-									}
+		<section aria-labelledby="core-heading" class="stack gap-3">
+			<div class="flex flex-wrap items-baseline justify-between gap-2">
+				<h2 id="core-heading" class="text-lg font-semibold">Core regions</h2>
+				<a href={STATUS_URL} target="_blank" rel="noopener" class="text-sm">View on status page ↗</a>
+			</div>
+			<p class="text-sm text-gray-500 dark:text-gray-400 max-w-2xl">
+				The regions that run the API and database behind this site. They serve every data request, and
+				each one is checked on the status page.
+			</p>
+			<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+				{CORE_REGIONS.map(region => (
+					<a href={STATUS_URL} target="_blank" rel="noopener" class="surface surface-hover core-card">
+						<span class="flex items-center gap-2">
+							<span class="font-mono font-bold">{region.key}</span>
+							<span class="font-semibold">{region.label}</span>
+							{region.primary && <span class="tag tag-accent">Primary</span>}
+						</span>
+						<span class="text-sm text-gray-500 dark:text-gray-400">{region.role}</span>
+					</a>
+				))}
+			</div>
+		</section>
+
+		<section aria-labelledby="agents-heading" class="stack gap-3">
+			<h2 id="agents-heading" class="text-lg font-semibold">Monitoring agents</h2>
+			<div class="flex flex-wrap items-center gap-3">
+				<input
+					id="location-filter" aria-label="Filter locations"
+					type="search"
+					placeholder="Filter by city, IATA, provider or ASN…"
+					class="w-full sm:w-80 px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-900 text-sm"
+				/>
+				<div class="flex flex-wrap gap-2" role="group" aria-label="Show">
+					{FILTERS.map((f, i) => (
+						<button type="button" class="filter-chip" data-filter={f.key} aria-pressed={i === 0 ? 'true' : 'false'}>
+							{f.label} <span class="filter-count">{f.count}</span>
+						</button>
+					))}
+				</div>
+			</div>
+
+			<div class="overflow-x-auto surface">
+				<table class="w-full text-sm border-collapse">
+					<thead>
+						<tr class="border-b border-gray-200 dark:border-gray-700 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+							<th class="py-2.5 px-3">Location</th>
+							<th class="py-2.5 px-3">Status</th>
+							<th class="py-2.5 px-3">Network</th>
+						</tr>
+					</thead>
+					{orderedGroups.map(([region, groupRows]) => (
+						<tbody data-region={region}>
+							<tr class="region-header">
+								<td colspan="3" class="py-1.5 px-3 text-xs font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">
+									{REGION_NAMES[region] ?? region} <span class="font-normal normal-case opacity-60">· <span class="region-count">{groupRows.length}</span></span>
 								</td>
 							</tr>
-						))
-					])}
-				</tbody>
-			</table>
-		</div>
+							{groupRows.map(({ loc, live, ours }) => (
+								<tr
+									id={`${loc.locationName}-row`}
+									class={`agent-row border-t border-gray-100 dark:border-gray-800${live.status !== 'active' ? ' is-inactive' : ''}`}
+									data-status={live.status}
+									data-ours={ours ? '1' : '0'}
+								>
+									<td class="py-2 px-3">
+										<div class="font-mono font-bold">{loc.locationName}</div>
+										<div class="text-xs text-gray-500 dark:text-gray-400">{loc.friendlyLocationName ?? loc.locationName}</div>
+									</td>
+									<td class="py-2 px-3">
+										<span class={`status-chip ${STATUS_CHIP[live.status]}`} title={`Last job run ${timeAgo(live.lastRun, now)}`}>
+											<span class="chip-dot" aria-hidden="true"></span>{STATUS_LABEL[live.status]}
+										</span>
+									</td>
+									<td class="py-2 px-3">
+										<div class="flex flex-wrap items-center gap-1.5">
+											<span>{loc.provider && loc.provider !== 'Unk' ? loc.provider : '—'}</span>
+											<span class={`tag font-mono ${ours ? 'tag-accent' : 'tag-muted'}`} title={ours ? 'Announced from our own ASN' : undefined}>
+												{asnLabel(loc.asn)}
+											</span>
+										</div>
+									</td>
+								</tr>
+							))}
+						</tbody>
+					))}
+				</table>
+				<p id="location-empty" class="px-3 py-6 text-center text-sm text-gray-500" hidden>No locations match.</p>
+			</div>
+			<p class="text-xs text-gray-500 dark:text-gray-400 max-w-3xl">
+				Status is based on job activity: an agent is Active if it has completed a run in the last 10 minutes.
+			</p>
+		</section>
 	</div>
 </BaseLayout>
 
+<style>
+	.status-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.5rem 0.9rem;
+		font-weight: 600;
+		text-decoration: none;
+		color: var(--status-good);
+	}
+	.status-link .chip-dot {
+		width: 0.55rem;
+		height: 0.55rem;
+		border-radius: 999rem;
+		background-color: var(--status-good);
+	}
+	.stat {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		padding: 0.9rem 1rem;
+	}
+	.stat-value {
+		font-size: var(--fs-xl);
+		font-weight: 700;
+		line-height: 1.1;
+		font-variant-numeric: tabular-nums;
+	}
+	.stat-of {
+		font-size: var(--fs-base);
+		font-weight: 500;
+		color: var(--gray-400);
+	}
+	.stat-label {
+		font-size: var(--fs-sm);
+		color: var(--gray-400);
+	}
+	.core-card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+		padding: 0.8rem 1rem;
+		text-decoration: none;
+		color: inherit;
+	}
+	.tag {
+		display: inline-block;
+		padding: 0.1rem 0.45rem;
+		border-radius: 0.375rem;
+		font-size: 0.75rem;
+		font-weight: 600;
+		line-height: 1.4;
+		white-space: nowrap;
+	}
+	.tag-accent {
+		color: var(--accent-regular);
+		background-color: var(--accent-subtle-overlay);
+	}
+	:global(.theme-dark) .tag-accent {
+		color: var(--accent-dark);
+	}
+	.tag-muted {
+		color: var(--gray-400);
+		background-color: var(--surface-bg-hover);
+		font-weight: 500;
+	}
+	.status-chip-muted {
+		color: var(--gray-400);
+		background-color: var(--surface-bg-hover);
+	}
+	.status-chip-muted .chip-dot {
+		background-color: var(--gray-400);
+	}
+	.filter-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.35rem 0.8rem;
+		border-radius: 999rem;
+		border: 1px solid var(--surface-border);
+		background: var(--surface-bg);
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.filter-chip[aria-pressed='true'] {
+		border-color: var(--accent-regular);
+		background: var(--accent-regular);
+		color: #fff;
+	}
+	.filter-count {
+		font-weight: 500;
+		opacity: 0.7;
+		font-variant-numeric: tabular-nums;
+	}
+	.region-header td {
+		background-color: var(--surface-bg-hover);
+	}
+	.agent-row:hover {
+		background-color: var(--surface-bg-hover);
+	}
+	.agent-row.is-inactive > td:not(:nth-child(2)) {
+		opacity: 0.55;
+	}
+</style>
+
 <script>
-	const input = document.getElementById('location-filter') as HTMLInputElement;
-	input?.addEventListener('input', () => {
-		const query = input.value.toLowerCase();
-		document.querySelectorAll<HTMLTableRowElement>('tr[id$="-row"]').forEach(row => {
-			const visible = !query || (row.textContent?.toLowerCase().includes(query) ?? true);
-			row.hidden = !visible;
+	const input = document.getElementById('location-filter') as HTMLInputElement | null;
+	const chips = [...document.querySelectorAll<HTMLButtonElement>('.filter-chip')];
+	const empty = document.getElementById('location-empty');
+	let mode = 'all';
+
+	function matchesMode(row: HTMLElement): boolean {
+		if (mode === 'active') return row.dataset.status === 'active';
+		if (mode === 'ours') return row.dataset.ours === '1';
+		return true;
+	}
+
+	function apply() {
+		const query = input?.value.trim().toLowerCase() ?? '';
+		let shown = 0;
+		document.querySelectorAll<HTMLTableSectionElement>('tbody[data-region]').forEach(group => {
+			let groupShown = 0;
+			group.querySelectorAll<HTMLTableRowElement>('tr.agent-row').forEach(row => {
+				const visible = matchesMode(row) && (!query || (row.textContent?.toLowerCase().includes(query) ?? true));
+				row.hidden = !visible;
+				if (visible) groupShown++;
+			});
+			group.hidden = groupShown === 0;
+			const count = group.querySelector('.region-count');
+			if (count) count.textContent = String(groupShown);
+			shown += groupShown;
 		});
-	});
+		if (empty) empty.hidden = shown !== 0;
+	}
+
+	chips.forEach(chip => chip.addEventListener('click', () => {
+		mode = chip.dataset.filter ?? 'all';
+		chips.forEach(c => c.setAttribute('aria-pressed', c === chip ? 'true' : 'false'));
+		apply();
+	}));
+	input?.addEventListener('input', apply);
 </script>

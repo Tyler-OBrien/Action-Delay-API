@@ -2,28 +2,41 @@
 import Hero from '../components/Hero.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import type { LocationInfo } from '../../models/cloudflare/locationinfo';
+import type { JobLocation } from '../../models/cloudflare/location';
 import type { ColoInfo } from '../../models/cloudflare/colo';
 import ColoTimelineChartLazy from '../components/graph/ColoTimelineChartLazy';
+import {
+	CORE_REGIONS, OUR_ASN, STATUS_URL, asnLabel, liveStatus, resolveColo, timeAgo,
+	type LiveStatus,
+} from '../lib/locationStatus';
 
-const [locResp, coloResp] = await Promise.all([
-	fetch('https://delay.cloudflare.chaika.me/v2/locations'),
-	fetch('https://delay.cloudflare.chaika.me/v2/colos'),
-]);
+const API = 'https://delay.cloudflare.chaika.me';
+// Same Worker served from an Enterprise zone and a Free zone, so the colo each one lands on shows
+// how plan affects routing. Both run every minute, which also tells us which agents are live.
+const ENTERPRISE_JOB = 'cloudflare-worker-uncached-10kb';
+const FREE_JOB = 'cloudflare-worker-uncached-10kb-free-plan';
 
-let locations: LocationInfo[] = [];
-if (locResp.ok) {
-	const json = await locResp.json();
-	locations = json.data ?? [];
-}
-
-// Build coloId → IATA map so we can display the short IATA code
-const coloIdToIATA = new Map<number, string>();
-if (coloResp.ok) {
-	const json = await coloResp.json();
-	for (const colo of (json.results ?? []) as ColoInfo[]) {
-		coloIdToIATA.set(colo.ID, colo.IATA);
+async function getJson<T>(url: string, pick: (json: any) => T[] | undefined): Promise<T[]> {
+	try {
+		const resp = await fetch(url);
+		if (!resp.ok) return [];
+		return pick(await resp.json()) ?? [];
+	} catch {
+		return [];
 	}
 }
+
+const [locations, colos, enterpriseRows, freeRows] = await Promise.all([
+	getJson<LocationInfo>(`${API}/v2/locations`, json => json.data),
+	getJson<ColoInfo>(`${API}/v2/colos`, json => json.results),
+	getJson<JobLocation>(`${API}/v2/jobs/${ENTERPRISE_JOB}/locations`, json => json.data),
+	getJson<JobLocation>(`${API}/v2/jobs/${FREE_JOB}/locations`, json => json.data),
+]);
+
+const coloIdToIATA = new Map<number, string>(colos.map(colo => [colo.ID, colo.IATA]));
+const enterpriseByLocation = new Map(enterpriseRows.map(row => [row.locationName, row]));
+const freeByLocation = new Map(freeRows.map(row => [row.locationName, row]));
+const now = Date.now();
 
 // friendlyRegionName is the meaningful grouping key (EU, NA, AS, OC, SA, AF, ME)
 // region is the CF LB region code (weur, enam, apac, …) — not useful for display
@@ -39,40 +52,45 @@ const REGION_NAMES: Record<string, string> = {
 	ME: 'Middle East',
 };
 
-locations.sort((a, b) => {
-	const ra = a.friendlyRegionName ?? '';
-	const rb = b.friendlyRegionName ?? '';
-	const ri = REGION_ORDER.indexOf(ra) === -1 ? 99 : REGION_ORDER.indexOf(ra);
-	const rj = REGION_ORDER.indexOf(rb) === -1 ? 99 : REGION_ORDER.indexOf(rb);
-	if (ri !== rj) return ri - rj;
-	// Within region: sort by provider, then locationName
-	const pa = (a.provider ?? '').toLowerCase();
-	const pb = (b.provider ?? '').toLowerCase();
-	if (pa < pb) return -1;
-	if (pa > pb) return 1;
-	if (a.locationName < b.locationName) return -1;
-	if (a.locationName > b.locationName) return 1;
-	return 0;
+const regionIndex = (r: string) => (REGION_ORDER.indexOf(r) === -1 ? 99 : REGION_ORDER.indexOf(r));
+
+const rows = locations.map(loc => {
+	const enterpriseRow = enterpriseByLocation.get(loc.locationName);
+	const freeRow = freeByLocation.get(loc.locationName);
+	const live = liveStatus(loc, [enterpriseRow, freeRow], now);
+	const enterprise = resolveColo(enterpriseRow, loc, coloIdToIATA, now);
+	const freeIATA = freeRow?.coloId != null && freeRow.coloId > 0 ? coloIdToIATA.get(freeRow.coloId) ?? null : null;
+	return {
+		loc,
+		live,
+		enterprise,
+		freeIATA,
+		ours: loc.asn === OUR_ASN,
+		planDiffers: !!enterprise.iata && !enterprise.stale && !!freeIATA && enterprise.iata !== freeIATA,
+	};
 });
 
-const regionCount = new Set(locations.map(l => l.friendlyRegionName)).size;
+rows.sort((a, b) => {
+	const ri = regionIndex(a.loc.friendlyRegionName ?? '') - regionIndex(b.loc.friendlyRegionName ?? '');
+	if (ri !== 0) return ri;
+	return (a.loc.friendlyLocationName ?? a.loc.locationName).localeCompare(b.loc.friendlyLocationName ?? b.loc.locationName);
+});
 
-// Group by friendlyRegionName
-const grouped = new Map<string, LocationInfo[]>();
-for (const loc of locations) {
-	const key = loc.friendlyRegionName ?? 'Other';
+const grouped = new Map<string, typeof rows>();
+for (const row of rows) {
+	const key = row.loc.friendlyRegionName || 'Other';
 	if (!grouped.has(key)) grouped.set(key, []);
-	grouped.get(key)!.push(loc);
+	grouped.get(key)!.push(row);
 }
+const orderedGroups = [...grouped.entries()].sort(([a], [b]) => regionIndex(a) - regionIndex(b));
 
-const orderedGroups = [...grouped.entries()].sort(([a], [b]) => {
-	const ai = REGION_ORDER.indexOf(a) === -1 ? 99 : REGION_ORDER.indexOf(a);
-	const bi = REGION_ORDER.indexOf(b) === -1 ? 99 : REGION_ORDER.indexOf(b);
-	return ai - bi;
-});
+const activeCount = rows.filter(r => r.live.status === 'active').length;
+const oursCount = rows.filter(r => r.ours).length;
+const planDiffCount = rows.filter(r => r.planDiffers).length;
+const regionCount = grouped.size;
 
 function normalizePath(p: string | undefined): string {
-	if (!p) return '—';
+	if (!p || p === 'Unk') return '—';
 	if (p === 'IXP') return 'IX';
 	if (p === 'PNI') return 'Peering';
 	return p;
@@ -84,117 +102,349 @@ function pathBg(path: string): string {
 	if (path === 'Transit') return 'bg-yellow-50 dark:bg-yellow-900/20 text-yellow-700 dark:text-yellow-400';
 	return 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400';
 }
+
+const STATUS_LABEL: Record<LiveStatus, string> = { active: 'Active', down: 'Down', disabled: 'Disabled' };
+const STATUS_CHIP: Record<LiveStatus, string> = {
+	active: 'status-chip-good',
+	down: 'status-chip-bad',
+	disabled: 'status-chip-muted',
+};
+
+const FILTERS = [
+	{ key: 'all', label: 'All', count: rows.length },
+	{ key: 'active', label: 'Active', count: activeCount },
+	{ key: 'ours', label: `AS${OUR_ASN}`, count: oursCount },
+	{ key: 'plan', label: 'Enterprise ≠ Free', count: planDiffCount },
+];
 ---
 
 <BaseLayout title="Locations" description="Edge agent locations used for propagation delay monitoring">
 	<main id="main-content" tabindex="-1" class="wrapper stack gap-8">
-		<header>
-			<Hero title="Locations" />
-			<p class="text-gray-500 mt-1">{locations.length} monitoring agents across {regionCount} regions</p>
-			<p class="text-gray-500 dark:text-gray-400 text-sm mt-2 max-w-2xl">
-				These are the distributed monitoring agents used to measure propagation delay of Cloudflare
-				configuration changes. Each agent polls from its location to detect when a change — such as a
-				Worker deployment or DNS update — becomes visible at that edge. Expand a row to view the
-				Cloudflare PoP each location connects through over time.
-			</p>
+		<header class="flex flex-wrap items-end justify-between gap-4">
+			<div class="stack gap-2 min-w-0">
+				<Hero title="Locations" />
+				<p class="text-gray-500 dark:text-gray-400 text-sm max-w-2xl">
+					The distributed agents that measure propagation delay of Cloudflare configuration changes.
+					Each one polls from its own network to see when a change, such as a Worker deployment or DNS
+					update, becomes visible at the Cloudflare PoP it reaches.
+				</p>
+			</div>
+			<a href={STATUS_URL} target="_blank" rel="noopener" class="status-link surface surface-hover">
+				<span class="chip-dot" aria-hidden="true"></span>
+				Live status <span aria-hidden="true">↗</span>
+			</a>
 		</header>
 
-		<div class="mb-2">
-			<input
-				id="location-filter" aria-label="Filter locations"
-				type="text"
-				placeholder="Filter locations..."
-				class="w-full max-w-sm px-3 py-2 border border-gray-300 dark:border-gray-700 rounded bg-white dark:bg-gray-900 text-sm"
-			/>
-		</div>
+		<section aria-label="Summary" class="grid grid-cols-2 md:grid-cols-4 gap-3">
+			<div class="surface stat">
+				<span class="stat-value value-good">{activeCount}<span class="stat-of">/{rows.length}</span></span>
+				<span class="stat-label">Active agents</span>
+			</div>
+			<div class="surface stat">
+				<span class="stat-value">{regionCount}</span>
+				<span class="stat-label">Regions</span>
+			</div>
+			<div class="surface stat">
+				<span class="stat-value">{oursCount}</span>
+				<span class="stat-label">On our network, AS{OUR_ASN}</span>
+			</div>
+			<div class="surface stat">
+				<span class="stat-value">{planDiffCount}</span>
+				<span class="stat-label">Routed differently on Enterprise vs Free</span>
+			</div>
+		</section>
 
-		<div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
-			<table class="w-full text-sm border-collapse">
-				<thead>
-					<tr class="border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-						<th class="py-2.5 px-3">IATA</th>
-						<th class="py-2.5 px-3">Location</th>
-						<th class="py-2.5 px-3">CF Colo</th>
-						<th class="py-2.5 px-3">Provider</th>
-						<th class="py-2.5 px-3">Path to CF</th>
-						<th class="py-2.5 px-3">CF Latency</th>
-						<th class="py-2.5 px-3">Active</th>
-					</tr>
-				</thead>
-				<tbody>
-					{orderedGroups.flatMap(([region, locs]) => [
-						<tr class="region-header bg-gray-100 dark:bg-gray-800">
-							<td colspan="7" class="py-1.5 px-3 text-xs font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">
-								{REGION_NAMES[region] ?? region} <span class="font-normal normal-case opacity-60">({region})</span> &mdash; {locs.length} location{locs.length !== 1 ? 's' : ''}
-							</td>
-						</tr>,
-						...locs.flatMap(loc => {
-							const path = normalizePath(loc.pathToCf);
-							const coloDetailsId = `loc-colo-details-${loc.iata}`;
-							const coloIATA = coloIdToIATA.get(loc.coloId) ?? loc.coloFriendlyLocationName ?? '—';
-							return [
-								<tr id={`${loc.iata}-row`} class={`border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors${!loc.enabled ? ' opacity-40' : ''}`}>
-									<td class="py-2 px-3">
-										<span class="font-mono font-bold text-sm">{loc.iata}</span>
-									</td>
-									<td class="py-2 px-3">
-										{loc.friendlyLocationName ?? loc.locationName}
-									</td>
-									<td class="py-2 px-3">
-										<span class="font-mono font-semibold text-sm">{coloIATA}</span>
-									</td>
-									<td class="py-2 px-3 text-gray-500 dark:text-gray-400">
-										{loc.provider}
-									</td>
-									<td class="py-2 px-3">
-										<span class={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${pathBg(path)}`}>{path}</span>
-									</td>
-									<td class="py-2 px-3 tabular-nums text-gray-700 dark:text-gray-300">
-										{loc.cfLatency != null ? loc.cfLatency.toFixed(1) + ' ms' : '—'}
-									</td>
-									<td class="py-2 px-3">
-										{loc.enabled
-											? <span class="text-green-600 dark:text-green-400 font-semibold">✓</span>
-											: <span class="text-gray-400">✗</span>
-										}
-									</td>
-								</tr>,
-								<tr data-for={loc.iata} class="border-b border-gray-100 dark:border-gray-800">
-									<td colspan="7" class="p-0">
-										<details id={coloDetailsId}>
-											<summary class="cursor-pointer px-3 py-1.5 text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 select-none">
-												&#9658; CF PoP Connection History
-											</summary>
-											<div class="px-2 pb-3">
-												<ColoTimelineChartLazy
-													detailsId={coloDetailsId}
-													locationName={loc.locationName}
-													client:only="preact"
-												/>
+		<section aria-labelledby="core-heading" class="stack gap-3">
+			<div class="flex flex-wrap items-baseline justify-between gap-2">
+				<h2 id="core-heading" class="text-lg font-semibold">Core regions</h2>
+				<a href={STATUS_URL} target="_blank" rel="noopener" class="text-sm">View on status page ↗</a>
+			</div>
+			<p class="text-sm text-gray-500 dark:text-gray-400 max-w-2xl">
+				The regions that run the API and database behind this site. They serve every data request, and
+				each one is checked on the status page.
+			</p>
+			<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+				{CORE_REGIONS.map(region => (
+					<a href={STATUS_URL} target="_blank" rel="noopener" class="surface surface-hover core-card">
+						<span class="flex items-center gap-2">
+							<span class="font-mono font-bold">{region.key}</span>
+							<span class="font-semibold">{region.label}</span>
+							{region.primary && <span class="tag tag-accent">Primary</span>}
+						</span>
+						<span class="text-sm text-gray-500 dark:text-gray-400">{region.role}</span>
+					</a>
+				))}
+			</div>
+		</section>
+
+		<section aria-labelledby="agents-heading" class="stack gap-3">
+			<h2 id="agents-heading" class="text-lg font-semibold">Monitoring agents</h2>
+			<div class="flex flex-wrap items-center gap-3">
+				<input
+					id="location-filter" aria-label="Filter locations"
+					type="search"
+					placeholder="Filter by city, IATA, provider or ASN…"
+					class="w-full sm:w-80"
+				/>
+				<div class="flex flex-wrap gap-2" role="group" aria-label="Show">
+					{FILTERS.map((f, i) => (
+						<button type="button" class="filter-chip" data-filter={f.key} aria-pressed={i === 0 ? 'true' : 'false'}>
+							{f.label} <span class="filter-count">{f.count}</span>
+						</button>
+					))}
+				</div>
+			</div>
+
+			<div class="overflow-x-auto surface">
+				<table class="w-full text-sm border-collapse">
+					<thead>
+						<tr class="border-b border-gray-200 dark:border-gray-700 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+							<th class="py-2.5 px-3">Location</th>
+							<th class="py-2.5 px-3">Status</th>
+							<th class="py-2.5 px-3" title="Cloudflare PoP our Enterprise zone is served from">Enterprise PoP</th>
+							<th class="py-2.5 px-3 hidden md:table-cell" title="Cloudflare PoP the same Worker on a Free zone is served from">Free PoP</th>
+							<th class="py-2.5 px-3">Network</th>
+							<th class="py-2.5 px-3 hidden md:table-cell">Path to CF</th>
+							<th class="py-2.5 px-3 hidden sm:table-cell text-right">CF latency</th>
+						</tr>
+					</thead>
+					{orderedGroups.map(([region, groupRows]) => (
+						<tbody data-region={region}>
+							<tr class="region-header">
+								<td colspan="7" class="py-1.5 px-3 text-xs font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">
+									{REGION_NAMES[region] ?? region} <span class="font-normal normal-case opacity-60">· <span class="region-count">{groupRows.length}</span></span>
+								</td>
+							</tr>
+							{groupRows.flatMap(({ loc, live, enterprise, freeIATA, ours, planDiffers }) => {
+								const path = normalizePath(loc.pathToCf);
+								const coloDetailsId = `loc-colo-details-${loc.locationName}`;
+								const lastRun = timeAgo(live.lastRun, now);
+								return [
+									<tr
+										id={`${loc.locationName}-row`}
+										class={`agent-row border-t border-gray-100 dark:border-gray-800${live.status !== 'active' ? ' is-inactive' : ''}`}
+										data-location={loc.locationName}
+										data-status={live.status}
+										data-ours={ours ? '1' : '0'}
+										data-plan={planDiffers ? '1' : '0'}
+									>
+										<td class="py-2 px-3">
+											<div class="font-mono font-bold">{loc.locationName}</div>
+											<div class="text-xs text-gray-500 dark:text-gray-400">{loc.friendlyLocationName ?? loc.locationName}</div>
+										</td>
+										<td class="py-2 px-3">
+											<span class={`status-chip ${STATUS_CHIP[live.status]}`} title={`Last job run ${lastRun}`}>
+												<span class="chip-dot" aria-hidden="true"></span>{STATUS_LABEL[live.status]}
+											</span>
+										</td>
+										<td class="py-2 px-3 whitespace-nowrap">
+											{enterprise.iata
+												? <span class={`font-mono font-semibold${enterprise.stale ? ' opacity-50' : ''}`} title={enterprise.stale ? `Last confirmed ${timeAgo(new Date(loc.lastUpdate), now)}` : undefined}>
+														{enterprise.iata}{enterprise.stale && <span class="text-xs font-normal"> (stale)</span>}
+													</span>
+												: <span class="text-gray-400">—</span>}
+										</td>
+										<td class="py-2 px-3 hidden md:table-cell whitespace-nowrap">
+											{freeIATA
+												? <span class={`font-mono ${planDiffers ? 'tag tag-warn' : 'text-gray-500 dark:text-gray-400'}`} title={planDiffers ? 'Free plan is routed to a different PoP' : undefined}>{freeIATA}</span>
+												: <span class="text-gray-400">—</span>}
+										</td>
+										<td class="py-2 px-3">
+											<div class="flex flex-wrap items-center gap-1.5">
+												<span>{loc.provider && loc.provider !== 'Unk' ? loc.provider : '—'}</span>
+												<span class={`tag font-mono ${ours ? 'tag-accent' : 'tag-muted'}`} title={ours ? 'Announced from our own ASN' : undefined}>
+													{asnLabel(loc.asn)}
+												</span>
 											</div>
-										</details>
-									</td>
-								</tr>
-							];
-						})
-					])}
-				</tbody>
-			</table>
-		</div>
+										</td>
+										<td class="py-2 px-3 hidden md:table-cell">
+											<span class={`inline-block px-2 py-0.5 rounded-sm text-xs font-semibold ${pathBg(path)}`}>{path}</span>
+										</td>
+										<td class="py-2 px-3 hidden sm:table-cell text-right tabular-nums text-gray-700 dark:text-gray-300 whitespace-nowrap">
+											{loc.cfLatency != null && loc.cfLatency >= 0 ? loc.cfLatency.toFixed(1) + ' ms' : '—'}
+										</td>
+									</tr>,
+									<tr class="agent-detail" data-for={loc.locationName}>
+										<td colspan="7" class="p-0">
+											<details id={coloDetailsId}>
+												<summary class="cursor-pointer px-3 py-1 text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 select-none">
+													PoP connection history
+												</summary>
+												<div class="px-2 pb-3">
+													<ColoTimelineChartLazy
+														detailsId={coloDetailsId}
+														locationName={loc.locationName}
+														client:only="preact"
+													/>
+												</div>
+											</details>
+										</td>
+									</tr>,
+								];
+							})}
+						</tbody>
+					))}
+				</table>
+				<p id="location-empty" class="px-3 py-6 text-center text-sm text-gray-500" hidden>No locations match.</p>
+			</div>
+			<p class="text-xs text-gray-500 dark:text-gray-400 max-w-3xl">
+				Status is based on job activity: an agent is Active if it has completed a run in the last 10 minutes.
+				The Enterprise and Free PoPs come from the latest run of the same Worker on each plan. "Stale" means
+				that job couldn't report a PoP, so the last confirmed one is shown instead. See
+				<a href="/routing">Cloudflare Routing</a> for how this changes over time.
+			</p>
+		</section>
 	</main>
 </BaseLayout>
 
+<style>
+	.status-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.5rem 0.9rem;
+		font-weight: 600;
+		text-decoration: none;
+		color: var(--status-good);
+	}
+	.status-link .chip-dot {
+		width: 0.55rem;
+		height: 0.55rem;
+		border-radius: 999rem;
+		background-color: var(--status-good);
+	}
+	.stat {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		padding: 0.9rem 1rem;
+	}
+	.stat-value {
+		font-size: var(--fs-xl);
+		font-weight: 700;
+		line-height: 1.1;
+		font-variant-numeric: tabular-nums;
+	}
+	.stat-of {
+		font-size: var(--fs-base);
+		font-weight: 500;
+		color: var(--gray-400);
+	}
+	.stat-label {
+		font-size: var(--fs-sm);
+		color: var(--gray-400);
+	}
+	.core-card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+		padding: 0.8rem 1rem;
+		text-decoration: none;
+		color: inherit;
+	}
+	.tag {
+		display: inline-block;
+		padding: 0.1rem 0.45rem;
+		border-radius: 0.375rem;
+		font-size: 0.75rem;
+		font-weight: 600;
+		line-height: 1.4;
+		white-space: nowrap;
+	}
+	.tag-accent {
+		color: var(--accent-regular);
+		background-color: var(--accent-subtle-overlay);
+	}
+	:global(.theme-dark) .tag-accent {
+		color: var(--accent-dark);
+	}
+	.tag-muted {
+		color: var(--gray-400);
+		background-color: var(--surface-bg-hover);
+		font-weight: 500;
+	}
+	.tag-warn {
+		color: var(--status-elevated);
+		background-color: var(--status-elevated-bg);
+	}
+	.status-chip-muted {
+		color: var(--gray-400);
+		background-color: var(--surface-bg-hover);
+	}
+	.status-chip-muted .chip-dot {
+		background-color: var(--gray-400);
+	}
+	.filter-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.35rem 0.8rem;
+		border-radius: 999rem;
+		border: 1px solid var(--surface-border);
+		background: var(--surface-bg);
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.filter-chip[aria-pressed='true'] {
+		border-color: var(--accent-regular);
+		background: var(--accent-regular);
+		color: #fff;
+	}
+	.filter-count {
+		font-weight: 500;
+		opacity: 0.7;
+		font-variant-numeric: tabular-nums;
+	}
+	.region-header td {
+		background-color: var(--surface-bg-hover);
+	}
+	.agent-row:hover,
+	.agent-row:hover + .agent-detail {
+		background-color: var(--surface-bg-hover);
+	}
+	.agent-row.is-inactive > td:not(:nth-child(2)) {
+		opacity: 0.55;
+	}
+</style>
+
 <script>
-	const input = document.getElementById('location-filter') as HTMLInputElement;
-	input?.addEventListener('input', () => {
-		const query = input.value.toLowerCase();
-		document.querySelectorAll<HTMLTableRowElement>('tr[id$="-row"]').forEach(row => {
-			const visible = !query || (row.textContent?.toLowerCase().includes(query) ?? true);
-			row.hidden = !visible;
-			const iata = row.id.replace('-row', '');
-			document.querySelectorAll<HTMLTableRowElement>(`tr[data-for="${iata}"]`).forEach(detailRow => {
-				detailRow.hidden = !visible;
+	const input = document.getElementById('location-filter') as HTMLInputElement | null;
+	const chips = [...document.querySelectorAll<HTMLButtonElement>('.filter-chip')];
+	const empty = document.getElementById('location-empty');
+	let mode = 'all';
+
+	function matchesMode(row: HTMLElement): boolean {
+		if (mode === 'active') return row.dataset.status === 'active';
+		if (mode === 'ours') return row.dataset.ours === '1';
+		if (mode === 'plan') return row.dataset.plan === '1';
+		return true;
+	}
+
+	function apply() {
+		const query = input?.value.trim().toLowerCase() ?? '';
+		let shown = 0;
+		document.querySelectorAll<HTMLTableSectionElement>('tbody[data-region]').forEach(group => {
+			let groupShown = 0;
+			group.querySelectorAll<HTMLTableRowElement>('tr.agent-row').forEach(row => {
+				const visible = matchesMode(row) && (!query || (row.textContent?.toLowerCase().includes(query) ?? true));
+				row.hidden = !visible;
+				const detail = group.querySelector<HTMLTableRowElement>(`tr[data-for="${row.dataset.location}"]`);
+				if (detail) detail.hidden = !visible;
+				if (visible) groupShown++;
 			});
+			group.hidden = groupShown === 0;
+			const count = group.querySelector('.region-count');
+			if (count) count.textContent = String(groupShown);
+			shown += groupShown;
 		});
-	});
+		if (empty) empty.hidden = shown !== 0;
+	}
+
+	chips.forEach(chip => chip.addEventListener('click', () => {
+		mode = chip.dataset.filter ?? 'all';
+		chips.forEach(c => c.setAttribute('aria-pressed', c === chip ? 'true' : 'false'));
+		apply();
+	}));
+	input?.addEventListener('input', apply);
 </script>

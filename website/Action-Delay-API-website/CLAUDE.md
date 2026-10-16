@@ -39,7 +39,7 @@ pnpm pagespreview     # Preview via Wrangler (simulates CF Pages environment)
 - `/ai/[internalJobName]` — AI job detail with SmartGraph, ErrorGraph, location table, RegionGraphLazy
 - `/ai/overview` — AI jobs overview SmartGraph
 - `/status` — Cloudflare status
-- `/locations` — full browser for edge agent locations: region-grouped table with IATA, provider, path-to-CF badge, CF latency; per-location expandable edge latency graph (SmartGraphLazy); text filter
+- `/locations` — edge agent browser: summary tiles, Core regions + status.delay.chaika.me link, region-grouped table with live status, Enterprise vs Free PoP (from the `cloudflare-worker-uncached-10kb` / `-free-plan` jobs' per-location `coloId`), provider + ASN (AS205398 highlighted), path-to-CF, CF latency; per-location PoP history (ColoTimelineChartLazy); text filter + chips. Status/colo logic in `src/lib/locationStatus.ts` (copied in the Bunny site — keep both in sync). "Active" = a job run in the last 10 minutes, not the `LocationData.enabled` flag
 - `/routing` — routing/colo data with `CloudflareRouting.jsx`
 - `/compare` — put any two things on one axis (jobs, providers, models, regions). The only
   page backed by the **GraphQL** endpoint rather than the REST API; see "Comparison" below
