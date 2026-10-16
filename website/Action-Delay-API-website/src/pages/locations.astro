@@ -19,16 +19,24 @@ const FREE_JOB = 'cloudflare-worker-uncached-10kb-free-plan';
 async function getJson<T>(url: string, pick: (json: any) => T[] | undefined): Promise<T[]> {
 	try {
 		const resp = await fetch(url);
-		if (!resp.ok) return [];
-		return pick(await resp.json()) ?? [];
-	} catch {
+		if (!resp.ok) {
+			console.warn(`locations: ${url} returned ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
+			return [];
+		}
+		const rows = pick(await resp.json()) ?? [];
+		if (rows.length === 0) console.warn(`locations: ${url} returned no rows`);
+		return rows;
+	} catch (err) {
+		console.warn(`locations: ${url} failed: ${err}`);
 		return [];
 	}
 }
 
 const [locations, colos, enterpriseRows, freeRows] = await Promise.all([
 	getJson<LocationInfo>(`${API}/v2/locations`, json => json.data),
-	getJson<ColoInfo>(`${API}/v2/colos`, json => json.results),
+	// Public /v2/colos is answered by the cf-colo-handler Worker ({ results }), but a subrequest from this
+	// Worker skips that route and reaches the .NET origin, which wraps the same items as { data }.
+	getJson<ColoInfo>(`${API}/v2/colos`, json => json.results ?? json.data),
 	getJson<JobLocation>(`${API}/v2/jobs/${ENTERPRISE_JOB}/locations`, json => json.data),
 	getJson<JobLocation>(`${API}/v2/jobs/${FREE_JOB}/locations`, json => json.data),
 ]);
