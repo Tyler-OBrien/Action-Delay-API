@@ -162,7 +162,7 @@ const FILTERS = [
 			</div>
 		</section>
 
-		<section aria-labelledby="core-heading" class="stack gap-3">
+		<section aria-labelledby="core-heading" class="stack gap-3" data-api={API}>
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
 				<h2 id="core-heading" class="text-lg font-semibold">Core regions</h2>
 				<a href={STATUS_URL} target="_blank" rel="noopener" class="text-sm">View on status page ↗</a>
@@ -173,16 +173,18 @@ const FILTERS = [
 			</p>
 			<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
 				{CORE_REGIONS.map(region => (
-					<a href={STATUS_URL} target="_blank" rel="noopener" class="surface surface-hover core-card">
-						<span class="flex items-center gap-2">
+					<a href={STATUS_URL} target="_blank" rel="noopener" class="surface surface-hover core-card" data-core={region.key} data-label={region.label}>
+						<span class="flex flex-wrap items-center gap-2">
 							<span class="font-mono font-bold">{region.key}</span>
 							<span class="font-semibold">{region.label}</span>
 							{region.primary && <span class="tag tag-accent">Primary</span>}
+							<span class="tag tag-good" data-connected hidden>You're connected here</span>
 						</span>
 						<span class="text-sm text-gray-500 dark:text-gray-400">{region.role}</span>
 					</a>
 				))}
 			</div>
+			<p id="core-connected" class="text-sm text-gray-500 dark:text-gray-400" hidden></p>
 		</section>
 
 		<section aria-labelledby="agents-heading" class="stack gap-3">
@@ -371,6 +373,13 @@ const FILTERS = [
 		background-color: var(--surface-bg-hover);
 		font-weight: 500;
 	}
+	.tag-good {
+		color: var(--status-good);
+		background-color: var(--status-good-bg);
+	}
+	.core-card.is-connected {
+		border-color: var(--status-good);
+	}
 	.tag-warn {
 		color: var(--status-elevated);
 		background-color: var(--status-elevated-bg);
@@ -448,6 +457,29 @@ const FILTERS = [
 		});
 		if (empty) empty.hidden = shown !== 0;
 	}
+
+	// Each region's nginx tags responses with X-Location-Header, and the API exposes it to CORS reads,
+	// so asking the API from the browser shows which Core region this visitor is routed to.
+	async function markConnectedCore() {
+		const api = document.querySelector<HTMLElement>('[data-api]')?.dataset.api;
+		if (!api) return;
+		try {
+			const resp = await fetch(`${api}/v2/jobs`, { cache: 'no-store' });
+			const region = resp.headers.get('X-Location-Header')?.trim().toUpperCase();
+			const card = region ? document.querySelector<HTMLElement>(`.core-card[data-core="${region}"]`) : null;
+			if (!card) return;
+			card.classList.add('is-connected');
+			card.querySelector<HTMLElement>('[data-connected]')?.removeAttribute('hidden');
+			const line = document.getElementById('core-connected');
+			if (line) {
+				line.textContent = `Your requests are served from ${card.dataset.label} (${region}).`;
+				line.hidden = false;
+			}
+		} catch {
+			// Not knowing the region just leaves the cards as they are.
+		}
+	}
+	markConnectedCore();
 
 	chips.forEach(chip => chip.addEventListener('click', () => {
 		mode = chip.dataset.filter ?? 'all';

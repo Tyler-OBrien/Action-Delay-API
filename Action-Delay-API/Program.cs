@@ -181,6 +181,8 @@ public class Program
                 stopWatch.Stop();
                 context.Response.Headers.Append("X-ResponseTime-Ms", stopWatch.ElapsedMilliseconds.ToString());
                 context.Response.Headers.Append("X-Action-Delay-API-Version", Assembly.GetEntryAssembly().GetName().Version.ToString());
+                // Lets the website read which region served it; X-Location-Header itself is added by each region's nginx.
+                context.Response.Headers.Append("Access-Control-Expose-Headers", "X-Location-Header, X-ResponseTime-Ms, X-Action-Delay-API-Version");
                 return Task.CompletedTask;
             });
 
