@@ -1,29 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { pct, summarise } from '../../lib/servedFrom';
+import { cityColours, pct, summarise } from '../../lib/servedFrom';
 
-const PLANS = [
-  { key: 'enterprise', label: 'Enterprise' },
-  { key: 'free', label: 'Free' },
-];
-
-// Top city first. The same city keeps its colour across both plans in a row, so
-// the Enterprise and Free bars compare directly.
-const PALETTE = ['var(--accent-regular)', '#f59e0b', '#14b8a6', '#ec4899', '#0ea5e9', '#84cc16'];
-// Past the palette, cities get greys rather than reusing a colour from an earlier city.
-const OVERFLOW = ['#64748b', '#94a3b8', '#475569', '#cbd5e1'];
-const UNKNOWN = 'rgba(148,163,184,0.35)';
-
-function colourMap(plans) {
-  const order = [];
-  for (const { key } of PLANS) for (const s of plans[key]?.shares ?? []) {
-    if (s.iata !== '?' && !order.includes(s.iata)) order.push(s.iata);
-  }
-  return (iata) => {
-    if (iata === '?') return UNKNOWN;
-    const i = order.indexOf(iata);
-    return i < PALETTE.length ? PALETTE[i] : OVERFLOW[(i - PALETTE.length) % OVERFLOW.length];
-  };
-}
+/** /locations shows these two; /routing-beta passes the selected plan (+ Enterprise). */
+const DEFAULT_PLANS = ['enterprise', 'free'];
+const DAY = 24 * 60 * 60 * 1000;
 
 const cityText = (s) => (s.iata === '?' ? 'Unknown PoP' : s.iata);
 const fmtMs = (ms) => (ms == null ? '—' : ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`);
@@ -44,7 +24,7 @@ function ShareBar({ shares, colour }) {
   );
 }
 
-function HourStrip({ hourly, colour }) {
+function HourStrip({ hourly, colour, byDate }) {
   if (!hourly?.length) return null;
   return (
     <div>
@@ -53,7 +33,7 @@ function HourStrip({ hourly, colour }) {
           const d = new Date(h.time);
           return (
             <div key={h.time} class="flex flex-col-reverse h-8 rounded-sm overflow-hidden bg-[var(--surface-bg-hover)]"
-              title={`${pad2(d.getHours())}:00 · ${h.shares.map((s) => `${cityText(s)} ${pct(s.share)}`).join(', ')}`}>
+              title={`${byDate ? `${d.toLocaleDateString('default', { month: 'short', day: 'numeric' })} ` : ''}${pad2(d.getHours())}:00 · ${h.shares.map((s) => `${cityText(s)} ${pct(s.share)}`).join(', ')}`}>
               {h.shares.map((s) => <div key={s.iata} style={{ height: `${s.share * 100}%`, background: colour(s.iata) }} />)}
             </div>
           );
@@ -61,7 +41,9 @@ function HourStrip({ hourly, colour }) {
       </div>
       <div class="grid text-[10px] text-gray tabular-nums mt-0.5" style={{ gridTemplateColumns: `repeat(${hourly.length}, minmax(0, 1fr))` }} aria-hidden="true">
         {hourly.map((h, i) => {
-          const hr = new Date(h.time).getHours();
+          const d = new Date(h.time);
+          if (byDate) return <span key={h.time}>{i % 4 === 0 ? d.toLocaleDateString('default', { month: 'short', day: 'numeric' }) : ''}</span>;
+          const hr = d.getHours();
           return <span key={h.time}>{i === 0 || hr % 6 === 0 ? pad2(hr) : ''}</span>;
         })}
       </div>
@@ -69,7 +51,7 @@ function HourStrip({ hourly, colour }) {
   );
 }
 
-function PlanBlock({ label, data, colour, home }) {
+function PlanBlock({ label, data, colour, home, byDate }) {
   if (!data?.shares?.length) return null;
   const sentence = summarise(label, data.shares, undefined, home);
   return (
@@ -103,45 +85,52 @@ function PlanBlock({ label, data, colour, home }) {
           ))}
         </tbody>
       </table>
-      <HourStrip hourly={data.hourly} colour={colour} />
+      <HourStrip hourly={data.hourly} colour={colour} byDate={byDate} />
     </div>
   );
 }
 
 /** "Where requests were served" for one location, loaded when its row is expanded. */
-export default function ServedFromPanel({ detailsId, location }) {
+export default function ServedFromPanel({ detailsId, location, plans = DEFAULT_PLANS, range = null }) {
   const [data, setData] = useState(null);
   const [state, setState] = useState('idle');
-  const started = useRef(false);
+  const loadedKey = useRef(null);
+  const planList = plans.join(',');
+  const query = `location=${encodeURIComponent(location)}`
+    + (plans === DEFAULT_PLANS ? '' : `&plans=${encodeURIComponent(planList)}`)
+    + (range ? `&from=${Math.round(range.from)}&to=${Math.round(range.to)}` : '');
 
   useEffect(() => {
-    const details = document.getElementById(detailsId);
-    if (!details) return;
+    const details = detailsId ? document.getElementById(detailsId) : null;
     const load = () => {
-      if (!details.open || started.current) return;
-      started.current = true;
+      if ((details && !details.open) || loadedKey.current === query) return;
+      loadedKey.current = query;
       setState('loading');
-      fetch(`/api/served-from?location=${encodeURIComponent(location)}`)
+      fetch(`/api/served-from?${query}`)
         .then((r) => (r.ok ? r.json() : null))
-        .then((body) => { setData(body); setState('done'); })
+        .then((body) => { if (loadedKey.current === query) { setData(body); setState('done'); } })
         .catch(() => setState('done'));
     };
     load();
-    details.addEventListener('toggle', load);
-    return () => details.removeEventListener('toggle', load);
-  }, [detailsId, location]);
+    details?.addEventListener('toggle', load);
+    return () => details?.removeEventListener('toggle', load);
+  }, [detailsId, query]);
 
   if (state === 'loading') return <p class="chart-state">Loading where requests were served…</p>;
-  if (!data?.plans || !PLANS.some((p) => data.plans[p.key]?.shares?.length)) return null;
+  if (!data?.plans || !plans.some((k) => data.plans[k]?.shares?.length)) return null;
 
-  const colour = colourMap(data.plans);
+  const keys = plans.filter((k) => data.plans[k]);
+  const colour = cityColours(...keys.map((k) => data.plans[k]?.shares));
+  const span = (data.to ?? 0) - (data.from ?? 0);
+  const byDate = span > 2 * DAY;
+  const spanText = !span || span <= 1.5 * DAY ? 'Last 24 h' : `Last ${Math.round(span / DAY)} days`;
   return (
     <section class="stack gap-4 mb-4" aria-label="Where requests were served">
       <div class="flex items-baseline justify-between gap-2 flex-wrap">
         <h3 class="text-base font-semibold m-0">Where requests were served</h3>
-        <span class="text-xs text-gray">Last 24 h · each hour shown in your time</span>
+        <span class="text-xs text-gray">{spanText} · {byDate ? 'each bar is a slice of the range' : 'each hour shown in your time'}</span>
       </div>
-      {PLANS.map((p) => <PlanBlock key={p.key} label={p.label} data={data.plans[p.key]} colour={colour} home={data.location} />)}
+      {keys.map((k) => <PlanBlock key={k} label={data.plans[k].label ?? k} data={data.plans[k]} colour={colour} home={data.location} byDate={byDate} />)}
     </section>
   );
 }

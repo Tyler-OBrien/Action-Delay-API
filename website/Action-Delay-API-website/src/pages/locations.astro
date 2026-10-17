@@ -8,7 +8,7 @@ import ColoTimelineChartLazy from '../components/graph/ColoTimelineChartLazy';
 import ServedFromPanel from '../components/graph/ServedFromPanel.jsx';
 import { graphqlEndpoint } from '../lib/compare/runtime';
 import {
-	SERVED_FROM_JOBS, isSplit, pct, queryServedFrom, runnerUp, shareLabel, sharesByLocation,
+	SERVED_FROM_JOBS, cityColours, isSplit, pct, queryServedFrom, runnerUp, shareLabel, sharesByLocation,
 	type CityShare, type Plan, type ProbePoint,
 } from '../lib/servedFrom';
 import {
@@ -68,18 +68,8 @@ const [enterprisePoints, freePoints] = await Promise.all([servedFromPoints('ente
 const enterpriseShares = enterprisePoints ? sharesByLocation(enterprisePoints, coloIdToIATA) : new Map<string, CityShare[]>();
 const freeShares = freePoints ? sharesByLocation(freePoints, coloIdToIATA) : new Map<string, CityShare[]>();
 
-// Top city first; the same city keeps its colour in both cells of a row (matches ServedFromPanel).
-const BAR_PALETTE = ['var(--accent-regular)', '#f59e0b', '#14b8a6', '#ec4899', '#0ea5e9', '#84cc16'];
-const BAR_OVERFLOW = ['#64748b', '#94a3b8', '#475569', '#cbd5e1'];
-function rowColour(...lists: (CityShare[] | undefined)[]) {
-	const order: string[] = [];
-	for (const list of lists) for (const s of list ?? []) if (s.iata !== '?' && !order.includes(s.iata)) order.push(s.iata);
-	return (iata: string) => {
-		if (iata === '?') return 'rgba(148,163,184,0.35)';
-		const i = order.indexOf(iata);
-		return i < BAR_PALETTE.length ? BAR_PALETTE[i] : BAR_OVERFLOW[(i - BAR_PALETTE.length) % BAR_OVERFLOW.length];
-	};
-}
+// Top city first; the same city keeps its colour in both cells of a row (shared with ServedFromPanel).
+const rowColour = cityColours;
 const enterpriseByLocation = new Map(enterpriseRows.map(row => [row.locationName, row]));
 const freeByLocation = new Map(freeRows.map(row => [row.locationName, row]));
 const now = Date.now();
