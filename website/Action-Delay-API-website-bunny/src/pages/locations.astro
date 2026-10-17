@@ -2,7 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import type { LocationInfo } from '../../models/cloudflare/locationinfo';
 import type { JobLocation } from '../../models/cloudflare/location';
-import { CORE_REGIONS, OUR_ASN, STATUS_URL, asnLabel, liveStatus, type LiveStatus } from '../lib/locationStatus';
+import { CORE_REGIONS, OUR_ASN, OUR_NETWORK_NOTE, STATUS_URL, asnLabel, liveStatus, type LiveStatus } from '../lib/locationStatus';
 
 const API = 'https://api.bunny.chaika.me';
 // Runs every minute from every agent, so its last run tells us which agents are live.
@@ -77,7 +77,7 @@ const STATUS_CHIP: Record<LiveStatus, string> = {
 const FILTERS = [
 	{ key: 'all', label: 'All', count: rows.length },
 	{ key: 'active', label: 'Active', count: activeCount },
-	{ key: 'ours', label: `AS${OUR_ASN}`, count: oursCount },
+	{ key: 'ours', label: 'On our network', count: oursCount, title: OUR_NETWORK_NOTE },
 ];
 ---
 
@@ -107,9 +107,9 @@ const FILTERS = [
 				<span class="stat-value">{regionCount}</span>
 				<span class="stat-label">Regions</span>
 			</div>
-			<div class="surface stat">
+			<div class="surface stat" title={OUR_NETWORK_NOTE}>
 				<span class="stat-value">{oursCount}</span>
-				<span class="stat-label">On our network, AS{OUR_ASN}</span>
+				<span class="stat-label has-tip">On our network</span>
 			</div>
 		</section>
 
@@ -149,7 +149,7 @@ const FILTERS = [
 				/>
 				<div class="flex flex-wrap gap-2" role="group" aria-label="Show">
 					{FILTERS.map((f, i) => (
-						<button type="button" class="filter-chip" data-filter={f.key} aria-pressed={i === 0 ? 'true' : 'false'}>
+						<button type="button" class="filter-chip" data-filter={f.key} aria-pressed={i === 0 ? 'true' : 'false'} title={f.title}>
 							{f.label} <span class="filter-count">{f.count}</span>
 						</button>
 					))}
@@ -184,14 +184,14 @@ const FILTERS = [
 										<div class="text-xs text-gray-500 dark:text-gray-400">{loc.friendlyLocationName ?? loc.locationName}</div>
 									</td>
 									<td class="py-2 px-3">
-										<span class={`status-chip ${STATUS_CHIP[live.status]}`} title={live.detail}>
+										<span class={`status-chip ${STATUS_CHIP[live.status]}`}>
 											<span class="chip-dot" aria-hidden="true"></span>{STATUS_LABEL[live.status]}
 										</span>
 									</td>
 									<td class="py-2 px-3">
 										<div class="flex flex-wrap items-center gap-1.5">
 											<span>{loc.provider && loc.provider !== 'Unk' ? loc.provider : '—'}</span>
-											<span class={`tag font-mono ${ours ? 'tag-accent' : 'tag-muted'}`} title={ours ? 'Announced from our own ASN' : undefined}>
+											<span class={`tag font-mono ${ours ? 'tag-accent' : 'tag-muted'}`} title={ours ? OUR_NETWORK_NOTE : undefined}>
 												{asnLabel(loc.asn)}
 											</span>
 										</div>
@@ -203,10 +203,6 @@ const FILTERS = [
 				</table>
 				<p id="location-empty" class="px-3 py-6 text-center text-sm text-gray-500" hidden>No locations match.</p>
 			</div>
-			<p class="text-xs text-gray-500 dark:text-gray-400 max-w-3xl">
-				Status comes from the location health checks that decide which agents Core uses. If those can't be
-				reached, it falls back to job activity: Active means a completed run in the last 10 minutes.
-			</p>
 		</section>
 	</div>
 </BaseLayout>
@@ -243,6 +239,11 @@ const FILTERS = [
 		font-size: var(--fs-base);
 		font-weight: 500;
 		color: var(--gray-400);
+	}
+	.has-tip {
+		cursor: help;
+		text-decoration: underline dotted;
+		text-underline-offset: 3px;
 	}
 	.stat-label {
 		font-size: var(--fs-sm);

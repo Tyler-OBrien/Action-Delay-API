@@ -7,6 +7,9 @@ export const OUR_ASN = 205398;
 
 export const STATUS_URL = 'https://status.delay.chaika.me';
 
+export const OUR_NETWORK_NOTE =
+	"Runs on our own network (AS205398), which gives us more control over how it connects than relying on a hosting provider's network.";
+
 /** The API/data regions, matching the "Core" group on the status page. */
 export const CORE_REGIONS = [
 	{ key: 'AMS', label: 'Amsterdam', role: 'Serves data requests, live replica' },
@@ -24,9 +27,6 @@ export type LiveStatus = 'active' | 'degraded' | 'down' | 'disabled';
 
 export interface LiveStatusResult {
 	status: LiveStatus;
-	lastRun: Date | null;
-	/** Where the verdict came from, for the tooltip. */
-	detail: string;
 }
 
 function latestRun(row: JobLocation): { time: number; status: string } {
@@ -38,10 +38,6 @@ function latestRun(row: JobLocation): { time: number; status: string } {
 }
 
 const ROSTER_STATUS: Record<string, LiveStatus> = { ok: 'active', degraded: 'degraded', down: 'down' };
-
-function familyLabel(name: string, up: boolean | null | undefined): string | null {
-	return up == null ? null : `${name} ${up ? 'up' : 'down'}`;
-}
 
 /**
  * Whether a location is actually being polled right now. The roster health checks (attached to
@@ -57,24 +53,13 @@ export function liveStatus(loc: LocationInfo, jobRows: (JobLocation | undefined)
 		if (Number.isNaN(run.time)) continue;
 		if (!newest || run.time > newest.time) newest = run;
 	}
-	const lastRun = newest ? new Date(newest.time) : null;
 
-	const roster = loc.roster;
-	const rosterStatus = roster ? ROSTER_STATUS[roster.health] : undefined;
-	if (roster && rosterStatus) {
-		const since = roster.sinceUtc ? Date.parse(roster.sinceUtc) : NaN;
-		const parts = [
-			`Health checks: ${roster.health}${Number.isNaN(since) ? '' : ` since ${timeAgo(new Date(since), now)}`}`,
-			familyLabel('IPv4', roster.ipv4Up),
-			familyLabel('IPv6', roster.ipv6Up),
-		].filter(Boolean);
-		return { status: rosterStatus, lastRun, detail: parts.join(' · ') };
-	}
+	const rosterStatus = loc.roster ? ROSTER_STATUS[loc.roster.health] : undefined;
+	if (rosterStatus) return { status: rosterStatus };
 
-	const detail = `Last job run ${timeAgo(lastRun, now)}`;
 	if (newest && now - newest.time <= ACTIVE_WINDOW_MS && !/error|fail/i.test(newest.status ?? ''))
-		return { status: 'active', lastRun, detail };
-	return { status: loc.enabled ? 'down' : 'disabled', lastRun, detail };
+		return { status: 'active' };
+	return { status: loc.enabled ? 'down' : 'disabled' };
 }
 
 export interface ResolvedColo {
@@ -98,17 +83,6 @@ export function resolveColo(
 		return { iata, stale: Number.isNaN(updated) || now - updated > COLO_STALE_MS };
 	}
 	return { iata: null, stale: false };
-}
-
-export function timeAgo(date: Date | null, now: number): string {
-	if (!date) return 'never';
-	const seconds = Math.max(0, Math.round((now - date.getTime()) / 1000));
-	if (seconds < 90) return `${seconds}s ago`;
-	const minutes = Math.round(seconds / 60);
-	if (minutes < 90) return `${minutes}m ago`;
-	const hours = Math.round(minutes / 60);
-	if (hours < 48) return `${hours}h ago`;
-	return `${Math.round(hours / 24)}d ago`;
 }
 
 export function asnLabel(asn: number | undefined): string {
