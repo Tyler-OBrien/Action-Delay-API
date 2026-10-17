@@ -156,16 +156,10 @@ const PlotlyChart = ({ data, timeRange, customRange, label, height, onZoom, regi
           rawCount: d.rawCount,
           percentage: d.rawCount > 0 && showPercentage ? d.y : null
         })),
+        // The unified hover box header already shows the date.
         hovertemplate: showPercentage
-          ? `<b>%{fullData.name}</b><br>` +
-            `Date: %{x|%b %d, %Y %H:%M}<br>` +
-            `Percentage: %{y:.1f}%<br>` +
-            `Requests: %{customdata.rawCount:,}<br>` +
-            `<extra></extra>`
-          : `<b>%{fullData.name}</b><br>` +
-            `Date: %{x|%b %d, %Y %H:%M}<br>` +
-            `Requests: %{y:,}<br>` +
-            `<extra></extra>`
+          ? `<b>%{fullData.name}</b>: %{y:.1f}% (%{customdata.rawCount:,} requests)<extra></extra>`
+          : `<b>%{fullData.name}</b>: %{y:,} requests<extra></extra>`
       };
     });
 
