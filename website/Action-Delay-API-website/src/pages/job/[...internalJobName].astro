@@ -7,6 +7,7 @@ import SmartGraph from '../../components/graph/SmartGraph.js';
 import ErrorGraphLazy from '../../components/graph/ErrorGraphLazy.js';
 import RegionGraphLazy from '../../components/graph/RegionGraphLazy.js';
 import JobDetailHeader from '../../components/JobDetailHeader.astro';
+import { PROPAGATION_DELAY_JOBS } from '../../data/jobCategories';
 
 interface Props {
 	internalJobName: string;
@@ -28,6 +29,8 @@ if (quickAnalyticsResponse.ok) {
 }
 
 const enc = job.internalJobName;
+// Edge latency is recorded per probe location, which only propagation jobs have.
+const hasEdgeLatency = PROPAGATION_DELAY_JOBS.has(job.internalJobName) || job.internalJobName === 'workertesting';
 ---
 
 <BaseLayout title={job?.jobName ?? ""} description={job?.jobDescription ?? ""}>
@@ -49,9 +52,11 @@ const enc = job.internalJobName;
 				<div class="surface p-4">
 					<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={job.jobName} options={["AvgApiResponseLatency", "MedianApiResponseLatency", "MinApiResponseLatency", "MaxApiResponseLatency"]} sharedRange client:only="preact"/>
 				</div>
-				<div class="surface p-4 lg:col-span-2">
-					<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={job.jobName} options={["MedianEdgeResponseLatency", "AvgEdgeResponseLatency", "MinEdgeResponseLatency", "MaxEdgeResponseLatency"]} sharedRange client:only="preact"/>
-				</div>
+				{hasEdgeLatency && (
+					<div class="surface p-4 lg:col-span-2">
+						<SmartGraph endpoint={`v2/jobs/${enc}/locations/analytics`} label={job.jobName} options={["MedianEdgeResponseLatency", "AvgEdgeResponseLatency", "MinEdgeResponseLatency", "MaxEdgeResponseLatency"]} sharedRange client:only="preact"/>
+					</div>
+				)}
 			</div>
 
 			<details id="error-history" class="surface p-4">

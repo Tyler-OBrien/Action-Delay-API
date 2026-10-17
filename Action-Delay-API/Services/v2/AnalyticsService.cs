@@ -383,6 +383,26 @@ public class AnalyticsService : IAnalyticsService
             return Result.Fail(new ErrorResponse(404,
                 "Could not find any locs for region", "no_locations_for_region"));
 
+        return await GetJobAnalyticsForLocations(jobNames, tryGetLocs, regionName, startDateTime, endDateTime, options, token, maxPoints);
+    }
+
+    /// <summary>Edge (per-location) analytics for a job merged across every known location.</summary>
+    public async Task<Result<DataResponse<NormalJobLocationAnalyticsDTO>>> GetJobAnalyticsAllLocations(string jobName, DateTime startDateTime, DateTime endDateTime, JobAnalyticsRequestOptions options, CancellationToken token, int maxPoints = 100)
+    {
+        var tryValidate = ValidateParams(startDateTime, endDateTime, options, maxPoints);
+        if (tryValidate.IsFailed)
+            return Result.Fail(tryValidate.Errors.First());
+
+        var locations = (await _cacheSingletonService.GetLocationNames(token)).ToArray();
+        if (locations.Length == 0)
+            return Result.Fail(new ErrorResponse(404,
+                "Could not find any locations", "no_locations"));
+
+        return await GetJobAnalyticsForLocations(new[] { jobName }, locations, "all", startDateTime, endDateTime, options, token, maxPoints);
+    }
+
+    private async Task<Result<DataResponse<NormalJobLocationAnalyticsDTO>>> GetJobAnalyticsForLocations(string[] jobNames, string[] locations, string locationLabel, DateTime startDateTime, DateTime endDateTime, JobAnalyticsRequestOptions options, CancellationToken token, int maxPoints)
+    {
         string? currentJobType = null;
         List<string> newJobList = new List<string>();
         foreach (var jobName in jobNames)
@@ -418,15 +438,15 @@ public class AnalyticsService : IAnalyticsService
         Task<NormalJobAnalytics> tryGetAnalytics = null;
 
         if (currentJobType.Equals("AI", StringComparison.OrdinalIgnoreCase))
-            tryGetAnalytics = _clickhouseService.GetNormalJobLocationAnalytics(newJobList.ToArray(), tryGetLocs, startDateTime, endDateTime, JobLocationAnalyticsAIConfig, maxPoints, options, token);
+            tryGetAnalytics = _clickhouseService.GetNormalJobLocationAnalytics(newJobList.ToArray(), locations, startDateTime, endDateTime, JobLocationAnalyticsAIConfig, maxPoints, options, token);
         else if (currentJobType.Equals("Perf", StringComparison.OrdinalIgnoreCase))
-            tryGetAnalytics = _clickhouseService.GetNormalJobLocationAnalytics(newJobList.ToArray(), tryGetLocs, startDateTime, endDateTime, JobLocationAnalyticsPerfConfig, maxPoints, options, token);
+            tryGetAnalytics = _clickhouseService.GetNormalJobLocationAnalytics(newJobList.ToArray(), locations, startDateTime, endDateTime, JobLocationAnalyticsPerfConfig, maxPoints, options, token);
         else
-            tryGetAnalytics = _clickhouseService.GetNormalJobLocationAnalytics(newJobList.ToArray(), tryGetLocs, startDateTime, endDateTime, JobLocationAnalyticsWorkersDelayConfig, maxPoints, options, token);
+            tryGetAnalytics = _clickhouseService.GetNormalJobLocationAnalytics(newJobList.ToArray(), locations, startDateTime, endDateTime, JobLocationAnalyticsWorkersDelayConfig, maxPoints, options, token);
 
         var getAnalytics = await tryGetAnalytics;
 
-        return new DataResponse<NormalJobLocationAnalyticsDTO>(new NormalJobLocationAnalyticsDTO(getAnalytics, regionName, String.Join(",", newJobList)));
+        return new DataResponse<NormalJobLocationAnalyticsDTO>(new NormalJobLocationAnalyticsDTO(getAnalytics, locationLabel, String.Join(",", newJobList)));
     }
 
 

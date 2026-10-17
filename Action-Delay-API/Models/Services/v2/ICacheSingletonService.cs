@@ -13,6 +13,8 @@ namespace Action_Delay_API.Models.Services.v2
 
         public ValueTask<bool> DoesLocationExist(string locationName, CancellationToken token);
 
+        public ValueTask<HashSet<string>> GetLocationNames(CancellationToken token);
+
         public ValueTask<string[]> GetLocationsForRegion(string regionName, CancellationToken token);
 
         public ValueTask<Dictionary<string, string[]>> GetRegions(CancellationToken token);

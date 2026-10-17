@@ -391,3 +391,11 @@ function sortJobs<T extends JobLike>(jobs: T[]): T[] {
     a.internalJobName.localeCompare(b.internalJobName)
   );
 }
+
+/**
+ * Bunny jobs that measure propagation, mirroring Core's BasePropagationJob subclasses. Only these
+ * record per-location (edge) results, so only they get the edge latency graph.
+ */
+export const PROPAGATION_DELAY_JOBS = new Set<string>([
+  "bunnypurge", "bunnydns", "bunnyedgerule", "bunnyedgescript", "bunnystoragereplication",
+]);

@@ -175,6 +175,78 @@ public class AnalyticsServiceTests
     }
 
     [Fact]
+    public async Task GetJobAnalyticsAllLocations_QueriesEveryKnownLocation()
+    {
+        var startDate = DateTime.UtcNow.AddDays(-1);
+        var endDate = DateTime.UtcNow;
+        var options = JobAnalyticsRequestOptions.MedianResponseLatency;
+        var allLocations = new HashSet<string> { "AMS", "PDX", "SIN" };
+        string[]? queriedLocations = null;
+
+        _mockCacheService
+            .Setup(s => s.GetLocationNames(_cancellationToken))
+            .ReturnsAsync(allLocations);
+        _mockClickHouseService
+            .Setup(s => s.GetNormalJobLocationAnalytics(
+                new[] { "internal-test-job" },
+                It.IsAny<string[]>(),
+                startDate,
+                endDate,
+                It.IsAny<JobAnalyticsConfiguration>(),
+                100,
+                options,
+                _cancellationToken))
+            .Callback<string[], string[], DateTime, DateTime, JobAnalyticsConfiguration, int, JobAnalyticsRequestOptions, CancellationToken>(
+                (_, locations, _, _, _, _, _, _) => queriedLocations = locations)
+            .ReturnsAsync(new NormalJobAnalytics { Points = new List<NormalJobAnalyticsPoint>() });
+
+        var result = await _service.GetJobAnalyticsAllLocations("test-job", startDate, endDate, options, _cancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(queriedLocations);
+        Assert.Equal(allLocations.OrderBy(l => l), queriedLocations!.OrderBy(l => l));
+    }
+
+    [Fact]
+    public async Task GetJobAnalyticsAllLocations_UnknownJob_ReturnsNotFound()
+    {
+        _mockCacheService
+            .Setup(s => s.GetLocationNames(_cancellationToken))
+            .ReturnsAsync(new HashSet<string> { "AMS" });
+
+        var result = await _service.GetJobAnalyticsAllLocations("no-such-job", DateTime.UtcNow.AddDays(-1), DateTime.UtcNow,
+            JobAnalyticsRequestOptions.MedianResponseLatency, _cancellationToken);
+
+        Assert.True(result.IsFailed);
+        Assert.Equal(404, Assert.IsType<ErrorResponse>(result.Errors.First()).Error?.Code);
+    }
+
+    [Fact]
+    public async Task GetJobAnalyticsLocationRegion_StillQueriesRegionLocations()
+    {
+        var startDate = DateTime.UtcNow.AddDays(-1);
+        var endDate = DateTime.UtcNow;
+        var options = JobAnalyticsRequestOptions.MedianResponseLatency;
+        string[]? queriedLocations = null;
+
+        _mockCacheService
+            .Setup(s => s.GetLocationsForRegion("EU", _cancellationToken))
+            .ReturnsAsync(new[] { "AMS", "FRA" });
+        _mockClickHouseService
+            .Setup(s => s.GetNormalJobLocationAnalytics(
+                It.IsAny<string[]>(), It.IsAny<string[]>(), startDate, endDate,
+                It.IsAny<JobAnalyticsConfiguration>(), 100, options, _cancellationToken))
+            .Callback<string[], string[], DateTime, DateTime, JobAnalyticsConfiguration, int, JobAnalyticsRequestOptions, CancellationToken>(
+                (_, locations, _, _, _, _, _, _) => queriedLocations = locations)
+            .ReturnsAsync(new NormalJobAnalytics { Points = new List<NormalJobAnalyticsPoint>() });
+
+        var result = await _service.GetJobAnalyticsLocationRegion(new[] { "test-job" }, "EU", startDate, endDate, options, _cancellationToken);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(new[] { "AMS", "FRA" }, queriedLocations);
+    }
+
+    [Fact]
     public async Task GetErrorAnalyticsForJobType_ValidParameters_ReturnsSuccess()
     {
         // Arrange

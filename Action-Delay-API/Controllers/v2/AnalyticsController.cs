@@ -262,6 +262,19 @@ public class AnalyticsController : CustomBaseController
         return (await _analyticsService.GetJobAnalyticsLocationRegion(new []{ jobName }, regionName, queryParams.StartDateTime!.Value, queryParams.EndDateTime!.Value, tryGetRequestOptions.Value, token, queryParams.MaxPoints)).MapToResult();
     }
 
+    [HttpGet("{jobName}/locations/analytics")]
+    [SwaggerResponse(200, Type = typeof(DataResponse<NormalJobLocationAnalyticsDTO>),
+        Description = "On success, return adaptively sampled edge (per-location) analytics merged across every location")]
+    public async Task<IActionResult> GetJobLocationAnalyticsAllLocations(string jobName, [FromQuery] AnalyticsQueryParamsLocations queryParams, CancellationToken token)
+    {
+        var tryGetRequestOptions = ProcessQueryParameters(queryParams);
+
+        if (tryGetRequestOptions.IsFailed)
+            return tryGetRequestOptions.MapToResult();
+
+        return (await _analyticsService.GetJobAnalyticsAllLocations(jobName, queryParams.StartDateTime!.Value, queryParams.EndDateTime!.Value, tryGetRequestOptions.Value, token, queryParams.MaxPoints)).MapToResult();
+    }
+
     // GetCountJobAnalyticsLocationRegionByRegion
 
     [HttpGet("{jobName}/locations/region/{regionName}/requestRoutingRegionAnalytics")]

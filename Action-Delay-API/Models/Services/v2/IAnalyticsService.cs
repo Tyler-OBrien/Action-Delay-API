@@ -24,6 +24,10 @@ namespace Action_Delay_API.Models.Services.v2
             string regionName, DateTime startDateTime, DateTime endDateTime, JobAnalyticsRequestOptions options,
             CancellationToken token, int maxPoints = 100);
 
+        Task<Result<DataResponse<NormalJobLocationAnalyticsDTO>>> GetJobAnalyticsAllLocations(string jobName,
+            DateTime startDateTime, DateTime endDateTime, JobAnalyticsRequestOptions options,
+            CancellationToken token, int maxPoints = 100);
+
         Task<Result<DataResponse<ErrorJobAnalyticsDTO>>> GetErrorAnalyticsForJob(string jobName,
             DateTime startDateTime, DateTime endDateTime, CancellationToken token, int maxPoints = 100);
 
