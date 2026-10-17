@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import RouteGraph from './RouteGraph';
-import LocationMap from './LocationMap';
 import PlanComparison from './PlanComparison';
 import RerouteList from './RerouteList';
 import { ROUTING_PLANS } from '../../lib/servedFrom';
@@ -162,12 +161,8 @@ const CloudflareRoutingBeta = ({ fullscreen = false }) => {
   const [customRange, setCustomRange] = useState(null);
   const [customLabel, setCustomLabel] = useState(null);
   const [locationsByRegion, setLocationsByRegion] = useState({});
-  const [baseLocations, setBaseLocations] = useState([]);
-  const [jobLocationStatus, setJobLocationStatus] = useState({});
-  const [allLocations, setAllLocations] = useState([]);
   const [loadingLocations, setLoadingLocations] = useState(true);
   const [showPercentage, setShowPercentage] = useState(true);
-  const [coloMap, setColoMap] = useState({});
   const [summary, setSummary] = useState(null);
   const planKey = ROUTING_PLANS.find((p) => p.job === selectedJob)?.key;
   const servedRange = servedWindow(timeRange, customRange);
@@ -182,24 +177,6 @@ const CloudflareRoutingBeta = ({ fullscreen = false }) => {
     return () => { alive = false; };
   }, [servedRange.from, servedRange.to]);
 
-  // Fetch all CF PoP metadata once for topology lookups
-  useEffect(() => {
-    fetch('https://delay.cloudflare.chaika.me/v2/colos')
-      .then(r => r.json())
-      .then(data => {
-        const map = {};
-        for (const colo of (data.results ?? [])) {
-          map[colo.ID] = {
-            coloFriendlyLocationName: colo.niceName || colo.IATA,
-            coloLatitude: colo.lat,
-            coloLongitude: colo.long,
-          };
-        }
-        setColoMap(map);
-      })
-      .catch(() => {});
-  }, []);
-
   // Fetch base location topology once (colo connections don't change per plan)
   useEffect(() => {
     const fetchLocations = async () => {
@@ -208,7 +185,6 @@ const CloudflareRoutingBeta = ({ fullscreen = false }) => {
         const data = await response.json();
 
         const enabledLocations = data.data.filter(location => location.enabled);
-        setBaseLocations(enabledLocations);
 
         // Group enabled locations by friendlyRegionName (just names for the region lists)
         const grouped = {};
@@ -234,39 +210,6 @@ const CloudflareRoutingBeta = ({ fullscreen = false }) => {
 
     fetchLocations();
   }, []);
-
-  // Fetch per-plan location status whenever the selected job changes
-  useEffect(() => {
-    if (!selectedJob) return;
-    setJobLocationStatus({});
-    fetch(`https://delay.cloudflare.chaika.me/v2/jobs/${selectedJob}/locations`)
-      .then(r => r.json())
-      .then(data => {
-        const byName = {};
-        for (const loc of (data.data ?? [])) {
-          byName[loc.locationName] = loc;
-        }
-        setJobLocationStatus(byName);
-      })
-      .catch(() => {});
-  }, [selectedJob]);
-
-  // Merge base location topology with per-plan run status
-  useEffect(() => {
-    if (!baseLocations.length) return;
-
-    const merged = baseLocations.map(loc => {
-      const jobStatus = jobLocationStatus[loc.locationName];
-      const jobColoId = jobStatus?.coloId ?? 0;
-      // Only use job's colo; null out if no valid per-plan coloId
-      const coloFields = jobColoId > 0
-        ? { coloId: jobColoId, ...(coloMap[jobColoId] ?? { coloFriendlyLocationName: null, coloLatitude: null, coloLongitude: null }) }
-        : { coloId: 0, coloFriendlyLocationName: null, coloLatitude: null, coloLongitude: null };
-      return { ...loc, ...(jobStatus ?? {}), ...coloFields };
-    });
-
-    setAllLocations(merged);
-  }, [baseLocations, jobLocationStatus, coloMap]);
 
   const handleJobChange = (event) => {
     setSelectedJob(event.target.value);
@@ -379,6 +322,7 @@ const CloudflareRoutingBeta = ({ fullscreen = false }) => {
                   regionCode={region.code}
                   locations={iataList}
                   allPlans={summary.plans}
+                  locationContinents={summary.locationContinents}
                   planKey={planKey}
                   planLabel={selectedJobLabel}
                   locationNames={summary.locationNames}
@@ -390,17 +334,6 @@ const CloudflareRoutingBeta = ({ fullscreen = false }) => {
         })}
       </div>
 
-      {allLocations.length > 0 && (
-        <div className="mt-8">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-1">
-            Testing Locations → CF PoP Connections
-          </h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">
-            Shows which Cloudflare PoP each testing location connects to for the <strong>{selectedJobLabel}</strong>. Hover for latest run status. Color groups testing locations with their destination PoP — diamonds are CF PoPs, circles are testing locations.
-          </p>
-          <LocationMap locations={allLocations} planLabel={selectedJobLabel} />
-        </div>
-      )}
     </div>
   );
 };

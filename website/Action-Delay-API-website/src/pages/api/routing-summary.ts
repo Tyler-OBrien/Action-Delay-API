@@ -6,8 +6,7 @@
 import type { APIRoute } from "astro";
 import { graphqlEndpoint, json } from "../../lib/compare/runtime";
 import {
-  ROUTING_PLANS, clampWindow, placeShares, queryPlansServedFrom, rerouteStats, sharesByLocation,
-  type PlacedShare,
+  ROUTING_PLANS, clampWindow, continentStats, placeShares, queryPlansServedFrom, sharesByLocation,
 } from "../../lib/servedFrom";
 import { edgeCache, loadPlaces, msParam } from "../../lib/servedFromServer";
 
@@ -38,22 +37,22 @@ export const GET: APIRoute = async ({ request, url }) => {
   const raw = await queryPlansServedFrom(endpoint, ROUTING_PLANS, { from: window.from, to: window.to, maxPoints: 1 });
   if (!raw) return json({ from: window.from, to: window.to, clamped: window.clamped, plans: null });
 
-  const byPlan: Record<string, Map<string, PlacedShare[]>> = {};
   const plans: Record<string, Record<string, ReturnType<typeof placeShares>>> = {};
   for (const plan of ROUTING_PLANS) {
     const byLocation = sharesByLocation(raw[plan.key] ?? [], places.coloIdToIATA);
-    const placed = new Map<string, ReturnType<typeof placeShares>>();
-    for (const [loc, shares] of byLocation) placed.set(loc, placeShares(shares, places.locationByName.get(loc.toUpperCase()), places.coloByIATA));
-    byPlan[plan.key] = placed;
-    plans[plan.key] = Object.fromEntries(placed);
+    plans[plan.key] = Object.fromEntries([...byLocation].map(([loc, shares]) =>
+      [loc, placeShares(shares, places.locationByName.get(loc.toUpperCase()), places.coloByIATA)]));
   }
+  // Continents use the same grouping as the region charts: the location's friendlyRegionName.
+  const locationContinents = Object.fromEntries(places.locations.map((l) => [l.locationName, l.friendlyRegionName ?? null]));
 
   const resp = json({
     from: window.from,
     to: window.to,
     clamped: window.clamped,
     plans,
-    stats: rerouteStats(byPlan),
+    stats: continentStats(plans, locationContinents),
+    locationContinents,
     locationNames: Object.fromEntries(places.locations.map((l) => [l.locationName, l.friendlyLocationName ?? l.locationName])),
   });
   resp.headers.set("cache-control", "public, max-age=60, s-maxage=300");

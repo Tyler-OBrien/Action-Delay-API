@@ -223,81 +223,23 @@ export function summarise(
   return sentence;
 }
 
-/** A city share with its distance from the probe, as the routing APIs return it. */
+/** Cloudflare's load-balancing regions, folded into the continents locations use. */
+export const CONTINENT_BY_LB_REGION: Record<string, string> = {
+  WNAM: 'NA', ENAM: 'NA',
+  WEU: 'EU', EEU: 'EU',
+  SSAM: 'SA', NSAM: 'SA',
+  SEAS: 'AS', NEAS: 'AS', SAS: 'AS',
+  OC: 'OC', ME: 'ME',
+  SAF: 'AF', NAF: 'AF',
+};
+export function continentOf(cfRegionLB: string | null | undefined): string | null {
+  return cfRegionLB ? CONTINENT_BY_LB_REGION[cfRegionLB.toUpperCase()] ?? null : null;
+}
+
+/** A city share with its distance from the probe and its continent, as the routing APIs return it. */
 export interface PlacedShare extends CityShare {
   km: number | null;
-}
-
-/** Extra distance beyond a location's best PoP that counts as rerouted. */
-export const REROUTE_KM = 500;
-
-export interface PlanRerouteStats {
-  plan: string;
-  /** Share of probes served from the location's best (closest observed) city. */
-  bestShare: number;
-  /** Share served more than REROUTE_KM farther than the best city. */
-  reroutedShare: number;
-  /** Median extra latency of rerouted probes vs the same location's best city, in ms. */
-  medianExtraMs: number | null;
-  splitCount: number;
-  locationCount: number;
-}
-
-/**
- * Rerouting per plan, judged against each location's best PoP: the closest city any
- * plan served it from in the window. Raw distance would count unavoidable distance
- * (LIM has no PoP nearer than SCL) as rerouting.
- */
-export function rerouteStats(byPlan: Record<string, Map<string, PlacedShare[]> | null>): PlanRerouteStats[] {
-  const best = new Map<string, { iata: string; km: number; medianByPlan: Map<string, number | null> }>();
-  for (const byLocation of Object.values(byPlan)) {
-    for (const [loc, shares] of byLocation ?? []) {
-      for (const s of shares) {
-        if (s.iata === '?' || s.km == null) continue;
-        const cur = best.get(loc);
-        if (!cur || s.km < cur.km) best.set(loc, { iata: s.iata, km: s.km, medianByPlan: new Map() });
-      }
-    }
-  }
-  // Each plan's latency at the best city, where that plan used it.
-  for (const [plan, byLocation] of Object.entries(byPlan)) {
-    for (const [loc, shares] of byLocation ?? []) {
-      const b = best.get(loc);
-      const at = b && shares.find((s) => s.iata === b.iata);
-      if (b && at) b.medianByPlan.set(plan, at.medianMs);
-    }
-  }
-  return Object.entries(byPlan).map(([plan, byLocation]) => {
-    let total = 0, atBest = 0, rerouted = 0, split = 0, locations = 0;
-    const extras: { value: number; weight: number }[] = [];
-    for (const [loc, shares] of byLocation ?? []) {
-      const b = best.get(loc);
-      const known = shares.filter((s) => s.iata !== '?');
-      if (!b || !known.length) continue;
-      locations++;
-      if (isSplit(shares)) split++;
-      // Baseline latency: this plan at the best city, else the fastest plan that used it.
-      const own = b.medianByPlan.get(plan);
-      const others = [...b.medianByPlan.values()].filter((v): v is number => v != null);
-      const baseline = own ?? (others.length ? Math.min(...others) : null);
-      for (const s of known) {
-        total += s.count;
-        if (s.iata === b.iata) atBest += s.count;
-        if (s.km != null && s.km - b.km > REROUTE_KM) {
-          rerouted += s.count;
-          if (s.medianMs != null && baseline != null) extras.push({ value: s.medianMs - baseline, weight: s.count });
-        }
-      }
-    }
-    return {
-      plan,
-      bestShare: total ? atBest / total : 0,
-      reroutedShare: total ? rerouted / total : 0,
-      medianExtraMs: weightedMedian(extras),
-      splitCount: split,
-      locationCount: locations,
-    };
-  });
+  continent?: string | null;
 }
 
 /**
@@ -331,77 +273,150 @@ export async function queryPlansServedFrom(
   }
 }
 
-export interface ColoPlace { IATA: string; niceName?: string; lat?: number; long?: number }
+export interface ColoPlace { IATA: string; niceName?: string; lat?: number; long?: number; cfRegionLB?: string }
 export interface LocationPlace { locationName: string; locationLatitude: number; locationLongitude: number }
 
-/** Adds each city's distance from the probe (km, rounded) to its shares. */
+/** Adds each city's distance from the probe (km, rounded), name and continent to its shares. */
 export function placeShares(shares: CityShare[], loc: LocationPlace | undefined, coloByIATA: Map<string, ColoPlace>): (PlacedShare & { name: string | null })[] {
   return shares.map((s) => {
     const colo = s.iata === '?' ? undefined : coloByIATA.get(s.iata);
     const km = colo?.lat != null && colo?.long != null && loc?.locationLatitude != null
       ? Math.round(distanceKm(loc.locationLatitude, loc.locationLongitude, colo.lat, colo.long))
       : null;
-    return { ...s, km, name: colo?.niceName ?? null };
+    return { ...s, km, name: colo?.niceName ?? null, continent: continentOf(colo?.cfRegionLB) };
   });
 }
 
-export interface RerouteRow {
-  location: string;
-  best: PlacedShare;
-  /** This plan's share at the best city (0 when it never used it). */
-  atBest: number;
-  /** The biggest city this plan used instead of the best one. */
-  movedTo: PlacedShare | null;
-  /** movedTo's median latency minus the best city's (this plan's, else the fastest plan's). */
-  extraMs: number | null;
-  extraKm: number | null;
+type PlanShares = Record<string, PlacedShare[]> | null | undefined;
+
+/** A location's nearest PoP: the closest city any plan served it from in the window. */
+function nearestCity(allPlans: Record<string, PlanShares>, location: string): PlacedShare | null {
+  let best: PlacedShare | null = null;
+  for (const plan of Object.values(allPlans)) {
+    for (const s of plan?.[location] ?? []) {
+      if (s.iata !== '?' && s.km != null && (!best || s.km < best.km!)) best = s;
+    }
+  }
+  return best;
 }
 
-/** A city at least this much farther than the nearest PoP counts as a move worth listing. */
-export const ROW_MOVE_KM = 250;
+/** Latency at the nearest PoP: this plan's own, else the fastest plan that used it. */
+function nearestBaseline(allPlans: Record<string, PlanShares>, planKey: string, location: string, nearest: PlacedShare): number | null {
+  const own = allPlans[planKey]?.[location]?.find((s) => s.iata === nearest.iata)?.medianMs;
+  if (own != null) return own;
+  const others = Object.values(allPlans)
+    .map((p) => p?.[location]?.find((s) => s.iata === nearest.iata)?.medianMs)
+    .filter((v): v is number => v != null);
+  return others.length ? Math.min(...others) : null;
+}
+
+/** A share of a location's traffic this big or more counts as the location being sent elsewhere. */
+export const NOTABLE_SHARE = 0.05;
+
+export interface PlanContinentStats {
+  plan: string;
+  /** Share of probes served on the location's own continent. */
+  inContinentShare: number;
+  /** Share served from another continent. */
+  crossShare: number;
+  /** Median latency added to traffic not served at the location's nearest PoP, in ms. */
+  medianExtraMs: number | null;
+  /** Locations that sent at least NOTABLE_SHARE of their traffic to another continent. */
+  abroadCount: number;
+  locationCount: number;
+}
 
 /**
- * For one plan, the locations that sent at least 5% of their traffic more than
- * ROW_MOVE_KM farther than their nearest PoP (the closest city any plan used),
- * worst first. Moves between near-equal neighbours (Detroit: Toronto vs Chicago)
- * are not rerouting and are left out.
+ * Per plan: how much traffic left its continent, and what any reroute away from a
+ * location's nearest PoP cost in latency.
+ */
+export function continentStats(
+  allPlans: Record<string, PlanShares>,
+  locationContinents: Record<string, string | null | undefined>,
+): PlanContinentStats[] {
+  return Object.keys(allPlans).map((plan) => {
+    let total = 0, cross = 0, abroad = 0, locations = 0;
+    const extras: { value: number; weight: number }[] = [];
+    for (const [location, shares] of Object.entries(allPlans[plan] ?? {})) {
+      const home = locationContinents[location];
+      const known = shares.filter((s) => s.iata !== '?' && s.continent);
+      if (!home || !known.length) continue;
+      locations++;
+      const locTotal = known.reduce((a, s) => a + s.count, 0);
+      const locCross = known.filter((s) => s.continent !== home).reduce((a, s) => a + s.count, 0);
+      total += locTotal;
+      cross += locCross;
+      if (locTotal && locCross / locTotal >= NOTABLE_SHARE) abroad++;
+      const nearest = nearestCity(allPlans, location);
+      const baseline = nearest && nearestBaseline(allPlans, plan, location, nearest);
+      if (!nearest || baseline == null) continue;
+      for (const s of known) {
+        if (s.iata !== nearest.iata && s.medianMs != null) extras.push({ value: s.medianMs - baseline, weight: s.count });
+      }
+    }
+    return {
+      plan,
+      inContinentShare: total ? 1 - cross / total : 0,
+      crossShare: total ? cross / total : 0,
+      medianExtraMs: weightedMedian(extras),
+      abroadCount: abroad,
+      locationCount: locations,
+    };
+  });
+}
+
+/** A city at least this much slower than the nearest PoP makes a move worth listing. */
+export const SLOW_MOVE_MS = 20;
+
+export interface RerouteRow {
+  location: string;
+  nearest: PlacedShare;
+  /** This plan's share at the nearest city (0 when it never used it). */
+  atNearest: number;
+  /** The biggest city this plan used that was slow or on another continent. */
+  movedTo: PlacedShare | null;
+  /** movedTo's median latency minus the nearest PoP's. */
+  extraMs: number | null;
+  /** movedTo is on a different continent from the probe location. */
+  crossContinent: boolean;
+  /** Traffic-weighted extra ms across all of this plan's moves, for ordering. */
+  weightedExtraMs: number;
+}
+
+/**
+ * For one plan, locations that sent at least NOTABLE_SHARE of their traffic somewhere
+ * that cost SLOW_MOVE_MS or more over their nearest PoP, or to another continent.
+ * Worst (most latency added overall) first.
  */
 export function rerouteRows(
   planKey: string,
-  allPlans: Record<string, Record<string, PlacedShare[]> | null | undefined>,
+  allPlans: Record<string, PlanShares>,
   locations: string[],
+  locationContinents: Record<string, string | null | undefined> = {},
 ): RerouteRow[] {
   const rows: RerouteRow[] = [];
   for (const location of locations) {
-    let best: PlacedShare | null = null;
-    const medianAtBest: number[] = [];
-    for (const plan of Object.values(allPlans)) {
-      for (const s of plan?.[location] ?? []) {
-        if (s.iata !== '?' && s.km != null && (!best || s.km < best.km!)) best = s;
-      }
-    }
+    const nearest = nearestCity(allPlans, location);
     const own = allPlans[planKey]?.[location]?.filter((s) => s.iata !== '?');
-    if (!best || !own?.length) continue;
-    for (const plan of Object.values(allPlans)) {
-      const at = plan?.[location]?.find((s) => s.iata === best!.iata);
-      if (at?.medianMs != null) medianAtBest.push(at.medianMs);
-    }
-    const ownTotal = own.reduce((a, s) => a + s.share, 0);
-    const atBestShare = (own.find((s) => s.iata === best!.iata)?.share ?? 0) / (ownTotal || 1);
-    const far = own.filter((s) => s.km != null && s.km - best!.km! > ROW_MOVE_KM);
-    const farShare = far.reduce((a, s) => a + s.share, 0) / (ownTotal || 1);
-    if (farShare < 1 - SPLIT_THRESHOLD) continue;
-    const movedTo = far.sort((a, b) => b.share - a.share)[0] ?? null;
-    const ownAtBest = own.find((s) => s.iata === best!.iata)?.medianMs;
-    const baseline = ownAtBest ?? (medianAtBest.length ? Math.min(...medianAtBest) : null);
+    if (!nearest || !own?.length) continue;
+    const baseline = nearestBaseline(allPlans, planKey, location, nearest);
+    const home = locationContinents[location];
+    const total = own.reduce((a, s) => a + s.share, 0) || 1;
+    const extraOf = (s: PlacedShare) => (s.medianMs != null && baseline != null ? s.medianMs - baseline : null);
+    const isCross = (s: PlacedShare) => !!home && !!s.continent && s.continent !== home;
+    const moves = own.filter((s) => s.iata !== nearest.iata && (isCross(s) || (extraOf(s) ?? 0) >= SLOW_MOVE_MS));
+    const movedShare = moves.reduce((a, s) => a + s.share, 0) / total;
+    if (movedShare < NOTABLE_SHARE) continue;
+    const movedTo = [...moves].sort((a, b) => b.share - a.share)[0];
     rows.push({
       location,
-      best,
-      atBest: atBestShare,
+      nearest,
+      atNearest: (own.find((s) => s.iata === nearest.iata)?.share ?? 0) / total,
       movedTo,
-      extraMs: movedTo?.medianMs != null && baseline != null ? Math.round(movedTo.medianMs - baseline) : null,
-      extraKm: movedTo?.km != null && best.km != null ? movedTo.km - best.km : null,
+      extraMs: extraOf(movedTo) != null ? Math.round(extraOf(movedTo)!) : null,
+      crossContinent: isCross(movedTo),
+      weightedExtraMs: moves.reduce((a, s) => a + Math.max(0, extraOf(s) ?? 0) * (s.share / total), 0),
     });
   }
-  return rows.sort((a, b) => a.atBest - b.atBest);
+  return rows.sort((a, b) => b.weightedExtraMs - a.weightedExtraMs);
 }

@@ -1,20 +1,22 @@
 import { cityColours, pct, rerouteRows } from '../../lib/servedFrom';
 import ServedFromPanel from './ServedFromPanel';
 
+const CONTINENT_NAMES = { NA: 'North America', EU: 'Europe', AS: 'Asia', OC: 'Oceania', SA: 'South America', AF: 'Africa', ME: 'Middle East' };
+
 /**
- * The selected plan's locations that were sent far from their nearest PoP (the
- * closest city any plan used): where the traffic went instead and what it cost. Each row
+ * The selected plan's locations whose requests were sent somewhere slow (or off the
+ * continent) instead of their nearest PoP: where they went and what it cost. Each row
  * expands to the full "where requests were served" panel beside Enterprise.
  */
-export default function RerouteList({ regionCode, locations, allPlans, planKey, planLabel, locationNames, range }) {
+export default function RerouteList({ regionCode, locations, allPlans, locationContinents, planKey, planLabel, locationNames, range }) {
   if (!allPlans?.[planKey]) return null;
-  const rows = rerouteRows(planKey, allPlans, locations ?? []);
+  const rows = rerouteRows(planKey, allPlans, locations ?? [], locationContinents);
   const panelPlans = planKey === 'enterprise' ? ['enterprise'] : [planKey, 'enterprise'];
 
   return (
     <div class="mt-4">
       <h4 class="text-sm font-semibold m-0 mb-2">Rerouted locations · {planLabel}</h4>
-      {!rows.length && <p class="text-sm text-gray m-0">No location in this region was moved far from its nearest PoP in this range.</p>}
+      {!rows.length && <p class="text-sm text-gray m-0">No location in this region was slowed by rerouting in this range.</p>}
       {rows.map((r) => {
         const shares = allPlans[planKey][r.location];
         // Same order as the expanded panel (this plan's cities, largest first).
@@ -30,13 +32,17 @@ export default function RerouteList({ regionCode, locations, allPlans, planKey, 
                 {shares.map((x) => <span key={x.iata} style={{ width: `${x.share * 100}%`, background: colour(x.iata) }} />)}
               </span>
               <span class="text-sm">
-                <span class="text-gray">nearest </span><span class="font-mono font-semibold">{r.best.iata}</span> {pct(r.atBest)}
-                {r.movedTo && (
-                  <span class="text-[var(--status-elevated)]"> → <span class="font-mono font-semibold">{r.movedTo.iata}</span> {pct(r.movedTo.share)}</span>
-                )}
+                <span class="text-gray">nearest </span><span class="font-mono font-semibold">{r.nearest.iata}</span> {pct(r.atNearest)}
+                {r.movedTo && <> → <span class="font-mono font-semibold">{r.movedTo.iata}</span> {pct(r.movedTo.share)}</>}
               </span>
-              {r.extraMs != null && r.extraMs >= 1 && <span class="text-xs tabular-nums text-[var(--status-bad)]">+{r.extraMs} ms</span>}
-              {r.extraKm != null && r.extraKm > 100 && <span class="text-xs tabular-nums text-gray">+{r.extraKm.toLocaleString()} km</span>}
+              {r.extraMs != null && r.extraMs >= 1 && (
+                <span class="text-sm font-semibold tabular-nums text-[var(--status-bad)]">+{r.extraMs} ms</span>
+              )}
+              {r.crossContinent && (
+                <span class="tag text-xs px-1.5 py-0.5 rounded-md bg-[var(--status-bad-bg)] text-[var(--status-bad)]">
+                  other continent · {CONTINENT_NAMES[r.movedTo?.continent] ?? r.movedTo?.continent}
+                </span>
+              )}
             </summary>
             <div class="pb-3">
               <ServedFromPanel detailsId={id} location={r.location} plans={panelPlans} range={range} />
