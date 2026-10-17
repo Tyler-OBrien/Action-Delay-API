@@ -20,11 +20,13 @@ const ACTIVE_WINDOW_MS = 10 * 60_000;
 /** ColoDataUpdateService refreshes every 30 minutes; a few missed cycles means its colo is stale. */
 const COLO_STALE_MS = 2 * 60 * 60_000;
 
-export type LiveStatus = 'active' | 'down' | 'disabled';
+export type LiveStatus = 'active' | 'degraded' | 'down' | 'disabled';
 
 export interface LiveStatusResult {
 	status: LiveStatus;
 	lastRun: Date | null;
+	/** Where the verdict came from, for the tooltip. */
+	detail: string;
 }
 
 function latestRun(row: JobLocation): { time: number; status: string } {
@@ -35,9 +37,17 @@ function latestRun(row: JobLocation): { time: number; status: string } {
 	return { time: last, status: row.lastRunStatus };
 }
 
+const ROSTER_STATUS: Record<string, LiveStatus> = { ok: 'active', degraded: 'degraded', down: 'down' };
+
+function familyLabel(name: string, up: boolean | null | undefined): string | null {
+	return up == null ? null : `${name} ${up ? 'up' : 'down'}`;
+}
+
 /**
- * Whether a location is actually being polled right now. Recent job activity wins over the
- * LocationData Enabled flag, which only changes on a successful colo lookup.
+ * Whether a location is actually being polled right now. The roster health checks (attached to
+ * /v2/locations by the API) are the same verdict Core uses, so they win; without them, recent job
+ * activity stands in. Either beats the LocationData Enabled flag, which only changes on a
+ * successful colo lookup.
  */
 export function liveStatus(loc: LocationInfo, jobRows: (JobLocation | undefined)[], now: number): LiveStatusResult {
 	let newest: { time: number; status: string } | null = null;
@@ -48,9 +58,23 @@ export function liveStatus(loc: LocationInfo, jobRows: (JobLocation | undefined)
 		if (!newest || run.time > newest.time) newest = run;
 	}
 	const lastRun = newest ? new Date(newest.time) : null;
+
+	const roster = loc.roster;
+	const rosterStatus = roster ? ROSTER_STATUS[roster.health] : undefined;
+	if (roster && rosterStatus) {
+		const since = roster.sinceUtc ? Date.parse(roster.sinceUtc) : NaN;
+		const parts = [
+			`Health checks: ${roster.health}${Number.isNaN(since) ? '' : ` since ${timeAgo(new Date(since), now)}`}`,
+			familyLabel('IPv4', roster.ipv4Up),
+			familyLabel('IPv6', roster.ipv6Up),
+		].filter(Boolean);
+		return { status: rosterStatus, lastRun, detail: parts.join(' · ') };
+	}
+
+	const detail = `Last job run ${timeAgo(lastRun, now)}`;
 	if (newest && now - newest.time <= ACTIVE_WINDOW_MS && !/error|fail/i.test(newest.status ?? ''))
-		return { status: 'active', lastRun };
-	return { status: loc.enabled ? 'down' : 'disabled', lastRun };
+		return { status: 'active', lastRun, detail };
+	return { status: loc.enabled ? 'down' : 'disabled', lastRun, detail };
 }
 
 export interface ResolvedColo {

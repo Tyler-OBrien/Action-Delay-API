@@ -17,4 +17,15 @@ export interface LocationInfo {
   enabled: boolean;
   coloLatitude: number;
   coloLongitude: number;
+  /** Live verdict from the roster health checks, when the API can reach them. */
+  roster?: LocationRoster | null;
+}
+
+export interface LocationRoster {
+  health: 'ok' | 'degraded' | 'down' | string;
+  disabled: boolean;
+  sinceUtc?: string | null;
+  ipv4Up?: boolean | null;
+  ipv6Up?: boolean | null;
+  producer?: string | null;
 }

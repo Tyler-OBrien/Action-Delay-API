@@ -25,5 +25,8 @@ namespace Action_Delay_API.Models.API.Local
 
         public string CoreName { get; set; }
 
+        // The roster health check service runs on every machine; empty disables roster status on /v2/locations.
+        public string LocationRosterURL { get; set; } = "http://127.0.0.1:5199/internal/locations";
+
     }
 }

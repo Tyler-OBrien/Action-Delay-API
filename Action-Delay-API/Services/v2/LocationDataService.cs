@@ -10,15 +10,17 @@ namespace Action_Delay_API.Services.v2;
 public class LocationDataService : ILocationDataService
 {
     private readonly ICacheSingletonService _cacheSingletonService;
+    private readonly ILocationRosterService _locationRoster;
     private readonly ActionDelayDatabaseContext _genericServersContext;
 
     private readonly ILogger _logger;
 
 
     public LocationDataService(ActionDelayDatabaseContext genericServersContext, ILogger<LocationDataService> logger,
-        ICacheSingletonService cacheSingletonService)
+        ICacheSingletonService cacheSingletonService, ILocationRosterService locationRoster)
     {
         _cacheSingletonService = cacheSingletonService;
+        _locationRoster = locationRoster;
         _genericServersContext = genericServersContext;
         _logger = logger;
     }
@@ -26,8 +28,10 @@ public class LocationDataService : ILocationDataService
 
     public async Task<Result<DataResponse<LocationDataResponse[]>>> GetLocations(CancellationToken token)
     {
-        return new DataResponse<LocationDataResponse[]>((await _genericServersContext.LocationData.ToListAsync(token))
-            .Select(LocationDataResponse.FromLocationData).ToArray());
+        var locations = (await _genericServersContext.LocationData.ToListAsync(token))
+            .Select(LocationDataResponse.FromLocationData).ToArray();
+        await AttachRoster(locations, token);
+        return new DataResponse<LocationDataResponse[]>(locations);
     }
 
     public async Task<Result<DataResponse<LocationDataResponse>>> GetLocation(string locationName,
@@ -46,7 +50,18 @@ public class LocationDataService : ILocationDataService
                 "Could not find location", "location_not_found"));
         }
 
-        return new DataResponse<LocationDataResponse>(LocationDataResponse.FromLocationData(tryGetLocation));
+        var location = LocationDataResponse.FromLocationData(tryGetLocation);
+        await AttachRoster(new[] { location }, token);
+        return new DataResponse<LocationDataResponse>(location);
+    }
+
+    private async Task AttachRoster(IEnumerable<LocationDataResponse> locations, CancellationToken token)
+    {
+        var roster = await _locationRoster.GetRoster(token);
+        if (roster == null)
+            return;
+        foreach (var location in locations)
+            location.Roster = roster.GetValueOrDefault(location.LocationName);
     }
 
 

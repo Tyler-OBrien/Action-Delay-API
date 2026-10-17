@@ -21,6 +21,9 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
     <DebugType>embedded</DebugType>
 	  <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+	  <!-- Hosts run a single file (/opt/.../<binary>) with no .NET installed, so a plain Release publish must bundle the runtime. -->
+	  <PublishSingleFile>true</PublishSingleFile>
+	  <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
 
   <ItemGroup>

@@ -31,6 +31,15 @@ namespace Action_Delay_API.Models.API.Responses.DTOs
                     ColoLongitude = -74.1687011719,
                     Region = "enam",
                     FriendlyRegionName = "NA",
+                    Roster = new LocationRosterResponse
+                    {
+                        Health = "ok",
+                        Disabled = false,
+                        SinceUtc = DateTime.Parse("2024-03-18T11:02:10Z"),
+                        IPv4Up = true,
+                        IPv6Up = true,
+                        Producer = "PDX",
+                    },
                 }
             );
         }
@@ -164,6 +173,10 @@ namespace Action_Delay_API.Models.API.Responses.DTOs
         public double ColoLatitude { get; set; }
         [JsonPropertyName("coloLongitude")]
         public double ColoLongitude { get; set; }
+
+        /// <summary>Live verdict from the roster health checks; null when the roster isn't available.</summary>
+        [JsonPropertyName("roster")]
+        public LocationRosterResponse? Roster { get; set; }
 
         public static LocationDataResponse FromLocationData(LocationData data)
         {

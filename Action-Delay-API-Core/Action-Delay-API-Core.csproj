@@ -25,6 +25,9 @@
 	  <Optimize>true</Optimize>
 	  <EnableSourceLink>false</EnableSourceLink>
 	  <DeterministicSourcePaths>true</DeterministicSourcePaths>
+	  <!-- Hosts run a single file (/opt/.../<binary>) with no .NET installed, so a plain Release publish must bundle the runtime. -->
+	  <PublishSingleFile>true</PublishSingleFile>
+	  <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">

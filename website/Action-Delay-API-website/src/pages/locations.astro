@@ -24,7 +24,6 @@ async function getJson<T>(url: string, pick: (json: any) => T[] | undefined): Pr
 			return [];
 		}
 		const rows = pick(await resp.json()) ?? [];
-		if (rows.length === 0) console.warn(`locations: ${url} returned no rows`);
 		return rows;
 	} catch (err) {
 		console.warn(`locations: ${url} failed: ${err}`);
@@ -111,9 +110,10 @@ function pathBg(path: string): string {
 	return 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400';
 }
 
-const STATUS_LABEL: Record<LiveStatus, string> = { active: 'Active', down: 'Down', disabled: 'Disabled' };
+const STATUS_LABEL: Record<LiveStatus, string> = { active: 'Active', degraded: 'Degraded', down: 'Down', disabled: 'Disabled' };
 const STATUS_CHIP: Record<LiveStatus, string> = {
 	active: 'status-chip-good',
+	degraded: 'status-chip-elevated',
 	down: 'status-chip-bad',
 	disabled: 'status-chip-muted',
 };
@@ -228,11 +228,10 @@ const FILTERS = [
 							{groupRows.flatMap(({ loc, live, enterprise, freeIATA, ours, planDiffers }) => {
 								const path = normalizePath(loc.pathToCf);
 								const coloDetailsId = `loc-colo-details-${loc.locationName}`;
-								const lastRun = timeAgo(live.lastRun, now);
 								return [
 									<tr
 										id={`${loc.locationName}-row`}
-										class={`agent-row border-t border-gray-100 dark:border-gray-800${live.status !== 'active' ? ' is-inactive' : ''}`}
+										class={`agent-row border-t border-gray-100 dark:border-gray-800${live.status === 'down' || live.status === 'disabled' ? ' is-inactive' : ''}`}
 										data-location={loc.locationName}
 										data-status={live.status}
 										data-ours={ours ? '1' : '0'}
@@ -243,7 +242,7 @@ const FILTERS = [
 											<div class="text-xs text-gray-500 dark:text-gray-400">{loc.friendlyLocationName ?? loc.locationName}</div>
 										</td>
 										<td class="py-2 px-3">
-											<span class={`status-chip ${STATUS_CHIP[live.status]}`} title={`Last job run ${lastRun}`}>
+											<span class={`status-chip ${STATUS_CHIP[live.status]}`} title={live.detail}>
 												<span class="chip-dot" aria-hidden="true"></span>{STATUS_LABEL[live.status]}
 											</span>
 										</td>
@@ -298,7 +297,8 @@ const FILTERS = [
 				<p id="location-empty" class="px-3 py-6 text-center text-sm text-gray-500" hidden>No locations match.</p>
 			</div>
 			<p class="text-xs text-gray-500 dark:text-gray-400 max-w-3xl">
-				Status is based on job activity: an agent is Active if it has completed a run in the last 10 minutes.
+				Status comes from the location health checks that decide which agents Core uses. If those can't be
+				reached, it falls back to job activity: Active means a completed run in the last 10 minutes.
 				The Enterprise and Free PoPs come from the latest run of the same Worker on each plan. "Stale" means
 				that job couldn't report a PoP, so the last confirmed one is shown instead. See
 				<a href="/routing">Cloudflare Routing</a> for how this changes over time.
