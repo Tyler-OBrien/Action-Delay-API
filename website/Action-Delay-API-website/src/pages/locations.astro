@@ -5,6 +5,12 @@ import type { LocationInfo } from '../../models/cloudflare/locationinfo';
 import type { JobLocation } from '../../models/cloudflare/location';
 import type { ColoInfo } from '../../models/cloudflare/colo';
 import ColoTimelineChartLazy from '../components/graph/ColoTimelineChartLazy';
+import ServedFromPanel from '../components/graph/ServedFromPanel.jsx';
+import { graphqlEndpoint } from '../lib/compare/runtime';
+import {
+	SERVED_FROM_JOBS, isSplit, pct, queryServedFrom, runnerUp, shareLabel, sharesByLocation,
+	type CityShare, type Plan, type ProbePoint,
+} from '../lib/servedFrom';
 import {
 	CORE_REGIONS, OUR_ASN, OUR_NETWORK_NOTE, STATUS_URL, asnLabel, liveStatus, resolveColo,
 	type LiveStatus,
@@ -41,6 +47,39 @@ const [locations, colos, enterpriseRows, freeRows] = await Promise.all([
 ]);
 
 const coloIdToIATA = new Map<number, string>(colos.map(colo => [colo.ID, colo.IATA]));
+
+// 24 h of "which city served this probe" per plan, from adp-proxy's perfProbes. Edge-cached
+// for 5 minutes so page views don't each scan ClickHouse; any failure just hides the bars.
+async function servedFromPoints(plan: Plan): Promise<ProbePoint[] | null> {
+	let cache: Cache | null = null;
+	try { cache = (globalThis as any).caches?.default ?? null; } catch { cache = null; }
+	const key = new Request(`https://cache.internal/served-from/table/${plan}`);
+	const hit = await cache?.match(key).catch(() => undefined);
+	if (hit) return hit.json();
+	let endpoint: string;
+	try { endpoint = graphqlEndpoint(); } catch { return null; }
+	const points = await queryServedFrom(endpoint, SERVED_FROM_JOBS[plan], { maxPoints: 1 });
+	if (points?.length && cache) {
+		await cache.put(key, new Response(JSON.stringify(points), { headers: { 'cache-control': 'public, s-maxage=300' } })).catch(() => undefined);
+	}
+	return points;
+}
+const [enterprisePoints, freePoints] = await Promise.all([servedFromPoints('enterprise'), servedFromPoints('free')]);
+const enterpriseShares = enterprisePoints ? sharesByLocation(enterprisePoints, coloIdToIATA) : new Map<string, CityShare[]>();
+const freeShares = freePoints ? sharesByLocation(freePoints, coloIdToIATA) : new Map<string, CityShare[]>();
+
+// Top city first; the same city keeps its colour in both cells of a row (matches ServedFromPanel).
+const BAR_PALETTE = ['var(--accent-regular)', '#f59e0b', '#14b8a6', '#ec4899', '#0ea5e9', '#84cc16'];
+const BAR_OVERFLOW = ['#64748b', '#94a3b8', '#475569', '#cbd5e1'];
+function rowColour(...lists: (CityShare[] | undefined)[]) {
+	const order: string[] = [];
+	for (const list of lists) for (const s of list ?? []) if (s.iata !== '?' && !order.includes(s.iata)) order.push(s.iata);
+	return (iata: string) => {
+		if (iata === '?') return 'rgba(148,163,184,0.35)';
+		const i = order.indexOf(iata);
+		return i < BAR_PALETTE.length ? BAR_PALETTE[i] : BAR_OVERFLOW[(i - BAR_PALETTE.length) % BAR_OVERFLOW.length];
+	};
+}
 const enterpriseByLocation = new Map(enterpriseRows.map(row => [row.locationName, row]));
 const freeByLocation = new Map(freeRows.map(row => [row.locationName, row]));
 const now = Date.now();
@@ -74,6 +113,9 @@ const rows = locations.map(loc => {
 		freeIATA,
 		ours: loc.asn === OUR_ASN,
 		planDiffers: !!enterprise.iata && !enterprise.stale && !!freeIATA && enterprise.iata !== freeIATA,
+		entShares: enterpriseShares.get(loc.locationName),
+		freeShares: freeShares.get(loc.locationName),
+		split: isSplit(enterpriseShares.get(loc.locationName)) || isSplit(freeShares.get(loc.locationName)),
 	};
 });
 
@@ -94,6 +136,7 @@ const orderedGroups = [...grouped.entries()].sort(([a], [b]) => regionIndex(a) -
 const activeCount = rows.filter(r => r.live.status === 'active').length;
 const oursCount = rows.filter(r => r.ours).length;
 const planDiffCount = rows.filter(r => r.planDiffers).length;
+const splitCount = rows.filter(r => r.split).length;
 const regionCount = grouped.size;
 
 function normalizePath(p: string | undefined): string {
@@ -123,6 +166,7 @@ const FILTERS = [
 	{ key: 'active', label: 'Active', count: activeCount },
 	{ key: 'ours', label: 'On our network', count: oursCount, title: OUR_NETWORK_NOTE },
 	{ key: 'plan', label: 'Enterprise ≠ Free', count: planDiffCount },
+	...(splitCount ? [{ key: 'split', label: 'Split routing', count: splitCount, title: 'Served from more than one city in the last 24 h (Enterprise or Free)' }] : []),
 ];
 ---
 
@@ -225,7 +269,8 @@ const FILTERS = [
 									{REGION_NAMES[region] ?? region} <span class="font-normal normal-case opacity-60">· <span class="region-count">{groupRows.length}</span></span>
 								</td>
 							</tr>
-							{groupRows.flatMap(({ loc, live, enterprise, freeIATA, ours, planDiffers }) => {
+							{groupRows.flatMap(({ loc, live, enterprise, freeIATA, ours, planDiffers, entShares, freeShares, split }) => {
+								const colour = rowColour(entShares, freeShares);
 								const path = normalizePath(loc.pathToCf);
 								const coloDetailsId = `loc-colo-details-${loc.locationName}`;
 								return [
@@ -236,6 +281,7 @@ const FILTERS = [
 										data-status={live.status}
 										data-ours={ours ? '1' : '0'}
 										data-plan={planDiffers ? '1' : '0'}
+										data-split={split ? '1' : '0'}
 									>
 										<td class="py-2 px-3">
 											<div class="font-mono font-bold">{loc.locationName}</div>
@@ -252,11 +298,31 @@ const FILTERS = [
 														{enterprise.iata}{enterprise.stale && <span class="text-xs font-normal"> (stale)</span>}
 													</span>
 												: <span class="text-gray-400">—</span>}
+												{entShares?.length ? (
+													<div class="served-mini" title={`Last 24 h: ${shareLabel(entShares)}`}>
+														<div class="served-bar">
+															{entShares.map((s) => <span style={`width:${s.share * 100}%;background:${colour(s.iata)}`}></span>)}
+														</div>
+														{isSplit(entShares) && runnerUp(entShares) && (
+															<span class="served-runner">{runnerUp(entShares)!.iata} {pct(runnerUp(entShares)!.share)}</span>
+														)}
+													</div>
+												) : null}
 										</td>
 										<td class="py-2 px-3 hidden md:table-cell whitespace-nowrap">
 											{freeIATA
 												? <span class={`font-mono ${planDiffers ? 'tag tag-warn' : 'text-gray-500 dark:text-gray-400'}`}>{freeIATA}</span>
 												: <span class="text-gray-400">—</span>}
+												{freeShares?.length ? (
+													<div class="served-mini" title={`Last 24 h: ${shareLabel(freeShares)}`}>
+														<div class="served-bar">
+															{freeShares.map((s) => <span style={`width:${s.share * 100}%;background:${colour(s.iata)}`}></span>)}
+														</div>
+														{isSplit(freeShares) && runnerUp(freeShares) && (
+															<span class="served-runner">{runnerUp(freeShares)!.iata} {pct(runnerUp(freeShares)!.share)}</span>
+														)}
+													</div>
+												) : null}
 										</td>
 										<td class="py-2 px-3">
 											<div class="flex flex-wrap items-center gap-1.5">
@@ -277,9 +343,10 @@ const FILTERS = [
 										<td colspan="7" class="p-0">
 											<details id={coloDetailsId}>
 												<summary class="cursor-pointer px-3 py-1 text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 select-none">
-													PoP connection history
+													Where it's served from
 												</summary>
-												<div class="px-2 pb-3">
+												<div class="px-3 pb-3">
+													<ServedFromPanel detailsId={coloDetailsId} location={loc.locationName} client:only="preact" />
 													<ColoTimelineChartLazy
 														detailsId={coloDetailsId}
 														locationName={loc.locationName}
@@ -411,6 +478,30 @@ const FILTERS = [
 		opacity: 0.7;
 		font-variant-numeric: tabular-nums;
 	}
+	.served-mini {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		margin-top: 0.25rem;
+	}
+	.served-bar {
+		display: flex;
+		width: 4.5rem;
+		height: 0.375rem;
+		border-radius: 999rem;
+		overflow: hidden;
+		background: var(--surface-bg-hover);
+	}
+	.served-bar span {
+		display: block;
+		height: 100%;
+	}
+	.served-runner {
+		font-size: 0.7rem;
+		font-family: var(--font-mono, ui-monospace, monospace);
+		color: var(--status-elevated);
+		white-space: nowrap;
+	}
 	.region-header td {
 		background-color: var(--surface-bg-hover);
 	}
@@ -433,6 +524,7 @@ const FILTERS = [
 		if (mode === 'active') return row.dataset.status === 'active';
 		if (mode === 'ours') return row.dataset.ours === '1';
 		if (mode === 'plan') return row.dataset.plan === '1';
+		if (mode === 'split') return row.dataset.split === '1';
 		return true;
 	}
 
