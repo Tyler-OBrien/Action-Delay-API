@@ -151,7 +151,7 @@ const LocationGraph = (props) => {
         line: { shape: 'spline', width: 2, color },
         marker: { size: 4, color },
         connectgaps: true,
-        hovertemplate: `<b>${loc}</b><br>Time: %{x}<br>Latency: %{customdata}<br>Raw: %{y:,.3f} ms<extra></extra>`,
+        hovertemplate: `<b>${loc}</b>: %{customdata}<extra></extra>`,
         customdata: y.map(v => formatTime(v)),
       };
     });

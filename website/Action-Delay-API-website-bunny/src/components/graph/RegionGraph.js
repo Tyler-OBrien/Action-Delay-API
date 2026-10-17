@@ -135,7 +135,7 @@ const RegionGraph = (props) => {
         line: { shape: 'spline', width: 2, color: REGION_COLORS[region] },
         marker: { size: 4, color: REGION_COLORS[region] },
         connectgaps: true,
-        hovertemplate: `<b>${region}</b><br>Time: %{x}<br>Duration: %{customdata}<extra></extra>`,
+        hovertemplate: `<b>${region}</b>: %{customdata}<extra></extra>`,
         customdata: y.map(v => formatTime(v)),
       };
     });

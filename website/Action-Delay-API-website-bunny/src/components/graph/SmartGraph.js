@@ -172,10 +172,7 @@ const SmartGraph = (props) => {
     };
 
     // Custom hover template with time formatting
-    data[0].hovertemplate = '<b>%{fullData.name}</b><br>' +
-                           'Time: %{x}<br>' +
-                           'Duration: %{customdata}<br>' +
-                           '<extra></extra>';
+    data[0].hovertemplate = '<b>%{fullData.name}</b>: %{customdata}<extra></extra>';
     data[0].customdata = y.map(val => formatTime(val));
 
     // Custom y-axis tick formatting with appropriate units

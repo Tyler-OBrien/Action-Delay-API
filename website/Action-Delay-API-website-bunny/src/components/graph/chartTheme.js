@@ -25,6 +25,9 @@ export function themeColors(isDark) {
     textStrong: isDark ? "#e3e6ee" : "#283044",
     grid: isDark ? "rgba(255,255,255,0.05)" : "rgba(9,11,17,0.05)",
     transparent: "rgba(0,0,0,0)",
+    // Opaque tooltip box: the transparent paper would otherwise show through it.
+    hoverBg: isDark ? "#1b1b1f" : "#ffffff",
+    hoverBorder: isDark ? "rgba(255,255,255,0.12)" : "rgba(9,11,17,0.12)",
   };
 }
 
@@ -52,6 +55,11 @@ export function baseLayout(isDark) {
     font: { color: c.text, family: FONT_FAMILY },
     margin: { l: 70, r: 30, t: 60, b: 70 },
     hovermode: "x unified",
+    hoverlabel: {
+      bgcolor: c.hoverBg,
+      bordercolor: c.hoverBorder,
+      font: { color: c.textStrong, family: FONT_FAMILY, size: 13 },
+    },
     // Transparent paper means Plotly can't infer the toolbar color, so set it
     // explicitly to follow the active theme.
     modebar: {
@@ -86,6 +94,9 @@ export function themeRelayout(isDark) {
     "modebar.color": c.text,
     "modebar.activecolor": c.textStrong,
     "modebar.bgcolor": "rgba(0,0,0,0)",
+    "hoverlabel.bgcolor": c.hoverBg,
+    "hoverlabel.bordercolor": c.hoverBorder,
+    "hoverlabel.font.color": c.textStrong,
   };
 }
 
