@@ -334,7 +334,7 @@ ORDER BY time_period";
             string commandText = "";
             if (agg == false)
                 commandText =
-                    $"SELECT {String.Join(",", columns)}, toStartOfInterval(run_time, INTERVAL {output.Interval} MINUTES) as time_period FROM \"default\".\"{dataSetName}\" WHERE run_time > {{startDateTime:DateTime}} and  run_time < {{endDateTime:DateTime}} and job_name in {{jobs:Array(String)}} and run_status = 'Deployed' and location_name in {{locations:Array(String)}}  Group by time_period  ORDER BY time_period";
+                    $"SELECT {String.Join(",", columns)}, toStartOfInterval(run_time, INTERVAL {output.Interval} MINUTES) as time_period FROM \"default\".\"{dataSetName}\" WHERE run_time > {{startDateTime:DateTime}} and  run_time < {{endDateTime:DateTime}} and job_name in {{jobs:Array(String)}} and run_status = {{runStatus:String}} and location_name in {{locations:Array(String)}}  Group by time_period  ORDER BY time_period";
             else commandText =
                 $"SELECT {String.Join(",", columns)}, toStartOfInterval(average_time, INTERVAL {output.Interval} MINUTES) as time_period  FROM \"default\".\"{dataSetName}\" WHERE average_time > {{startDateTime:DateTime}} and  average_time < {{endDateTime:DateTime}} and job_name in {{jobs:Array(String)}} and location_name in {{locations:Array(String)}} Group by time_period  ORDER BY time_period";
 
@@ -346,6 +346,8 @@ ORDER BY time_period";
             command.AddParameter("endDateTime", "DateTime", endTime);
             command.AddParameter("jobs", "Array(String)", jobs);
             command.AddParameter("locations", "Array(String)", locations);
+            // Perf and AI location rows record success as "Success", propagation jobs as "Deployed".
+            command.AddParameter("runStatus", "String", config.NormalDataSetRunStatusFilter ?? "Deployed");
 
 
 

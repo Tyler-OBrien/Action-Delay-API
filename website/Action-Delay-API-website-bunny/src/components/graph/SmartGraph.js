@@ -58,8 +58,11 @@ function formatTime(ms) {
 
 const SmartGraph = (props) => {
   // sharedRange: follow the page-wide range selector instead of this graph's own dropdown.
-  const { endpoint, label, options: propOptions, fullscreen, defaultOption, sharedRange } = props;
+  // hideWhenEmpty: hide the surrounding card while there's nothing to show (error or no points).
+  const { endpoint, label, options: propOptions, fullscreen, defaultOption, sharedRange, hideWhenEmpty } = props;
   const plotRef = useRef(null);
+  const rootRef = useRef(null);
+  const [settled, setSettled] = useState(false);
   
   const options = propOptions 
     ? SELECT_DISPLAY_OPTIONS.filter(option => propOptions.includes(option.value))
@@ -105,11 +108,13 @@ const SmartGraph = (props) => {
       .then(response => {
         setIsLoading(false); 
         setDataPoints(response); 
+        setSettled(true);
       })
       .catch(error => {
         console.error('Error fetching data:', error);
         setIsLoading(false);
         setDataPoints([]); 
+        setSettled(true);
       });
   }, [timeRange, displayOption, customTimeRangeObj, endpoint]);
 
@@ -253,8 +258,14 @@ const SmartGraph = (props) => {
     return () => window.removeEventListener('themeChange', handleThemeChange);
   }, []);
 
+  useEffect(() => {
+    if (!hideWhenEmpty || !rootRef.current) return;
+    const card = rootRef.current.closest('.surface') ?? rootRef.current;
+    card.hidden = settled && !isLoading && dataPoints.length === 0;
+  }, [hideWhenEmpty, settled, isLoading, dataPoints]);
+
   return (
-    <div className="w-full">
+    <div className="w-full" ref={rootRef}>
       <div className="flex gap-2 mb-4">
         {!sharedRange && <select 
           value={timeRange} 

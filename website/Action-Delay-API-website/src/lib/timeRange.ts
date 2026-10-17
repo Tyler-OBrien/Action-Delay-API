@@ -128,3 +128,10 @@ export function useSharedRangeSync(shared: boolean | undefined, apply: (state: G
     return subscribeSharedRange(() => apply(toGraphState(getSharedRange())));
   }, [shared]);
 }
+
+/** The concrete [start, end] in ms for a shared range, with "All data" starting at ALL_DATA_START. */
+export function resolveRange(range: SharedRange, now = Date.now()): { start: number; end: number } {
+  if (isCustom(range)) return { start: range.from, end: range.to };
+  const ms = presetMs(range.preset);
+  return { start: ms === Number.MAX_VALUE ? ALL_DATA_START : now - ms, end: now };
+}

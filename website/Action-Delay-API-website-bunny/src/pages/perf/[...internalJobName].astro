@@ -5,7 +5,7 @@ import Icon from '../../components/Icon.astro';
 import type { Job } from '../../../models/cloudflare/job';
 import SmartGraph from '../../components/graph/SmartGraph.js';
 import ErrorGraph from '../../components/graph/ErrorGraph';
-import RegionGraphLazy from '../../components/graph/RegionGraphLazy.js';
+import RegionGraph from '../../components/graph/RegionGraph.js';
 import JobDetailHeader from '../../components/JobDetailHeader.astro';
 import JobLocationsTable from '../../components/JobLocationsTable.astro';
 
@@ -53,10 +53,10 @@ const enc = job.internalJobName;
 
 			<JobLocationsTable jobName={job.internalJobName} />
 
-			<details id="region-breakdown" class="surface p-4" open>
-				<summary class="cursor-pointer font-semibold text-lg">Regional Breakdown</summary>
-				<RegionGraphLazy detailsId="region-breakdown" jobName={job.internalJobName} label={job.jobName} defaultMetric="MedianApiResponseLatency" sharedRange client:only="preact"/>
-			</details>
+			<section class="surface p-4 stack gap-2">
+				<h2 class="font-semibold text-lg">Regional Breakdown</h2>
+				<RegionGraph jobName={job.internalJobName} label={job.jobName} defaultMetric="MedianEdgeResponseLatency" options={["MedianEdgeResponseLatency", "AvgEdgeResponseLatency", "MinEdgeResponseLatency", "MaxEdgeResponseLatency"]} sharedRange client:only="preact"/>
+			</section>
 
 			<details class="surface p-4" open>
 				<summary class="cursor-pointer font-semibold text-lg">Geographic Map</summary>

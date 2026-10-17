@@ -40,8 +40,10 @@ const SELECT_DISPLAY_OPTIONS = [
 
 const SmartGraph = (props) => {
   // sharedRange: follow the page-wide range selector instead of this graph's own dropdown.
-  const { endpoint, label, options: propOptions, fullscreen, defaultOption, sharedRange } = props;
+  // hideWhenEmpty: hide the surrounding card while there's nothing to show (error or no points).
+  const { endpoint, label, options: propOptions, fullscreen, defaultOption, sharedRange, hideWhenEmpty } = props;
   const plotRef = useRef(null);
+  const rootRef = useRef(null);
 
   const requestedOptions = propOptions
     ? SELECT_DISPLAY_OPTIONS.filter(option => propOptions.includes(option.value))
@@ -245,6 +247,12 @@ const SmartGraph = (props) => {
   }, []);
 
   useEffect(() => {
+    if (!hideWhenEmpty || !rootRef.current) return;
+    const card = rootRef.current.closest('.surface') ?? rootRef.current;
+    card.hidden = !isLoading && (loadError || dataPoints.length === 0);
+  }, [hideWhenEmpty, isLoading, loadError, dataPoints]);
+
+  useEffect(() => {
     function handleThemeChange() {
       if (!plotRef.current) return;
       // Series color is metric-based (not theme-based), so only relayout chrome.
@@ -256,7 +264,7 @@ const SmartGraph = (props) => {
   }, []);
 
   return (
-    <div className="w-full">
+    <div className="w-full" ref={rootRef}>
       <h3 className="text-base font-semibold mb-3">{displayOptionLabel}</h3>
       <div className="flex gap-2 mb-4">
         {!sharedRange && <select aria-label="Time range"

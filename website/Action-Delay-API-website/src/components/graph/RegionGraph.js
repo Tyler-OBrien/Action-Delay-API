@@ -26,6 +26,11 @@ const SELECT_DISPLAY_OPTIONS = [
   { value: "AvgRunLength", label: "Average Job Time" },
   { value: "MinRunLength", label: "Min Job Time" },
   { value: "MaxRunLength", label: "Max Job Time" },
+  // Per-probe response time: what perf location tables record (they have no job time).
+  { value: "MedianEdgeResponseLatency", label: "Median Edge Response Time" },
+  { value: "AvgEdgeResponseLatency", label: "Average Edge Response Time" },
+  { value: "MinEdgeResponseLatency", label: "Min Edge Response Time" },
+  { value: "MaxEdgeResponseLatency", label: "Max Edge Response Time" },
 ];
 
 const REGIONS = ['NA', 'EU', 'AS', 'OC', 'SA'];
@@ -55,11 +60,13 @@ async function fetchRegionData(jobName, region, start, end, metric) {
 
 const RegionGraph = (props) => {
   // sharedRange: follow the page-wide range selector instead of this graph's own dropdown.
-  const { jobName, label, defaultMetric = 'MedianRunLength', sharedRange } = props;
+  // options: limit the metric picker (e.g. edge latency only for perf jobs).
+  const { jobName, label, defaultMetric = 'MedianRunLength', sharedRange, options } = props;
+  const metricOptions = options ? SELECT_DISPLAY_OPTIONS.filter(o => options.includes(o.value)) : SELECT_DISPLAY_OPTIONS.slice(0, 4);
   const plotRef = useRef(null);
   const [hidden, setHidden] = useState(new Set());
 
-  const defaultOptionObj = SELECT_DISPLAY_OPTIONS.find(o => o.value === defaultMetric) ?? SELECT_DISPLAY_OPTIONS[0];
+  const defaultOptionObj = metricOptions.find(o => o.value === defaultMetric) ?? metricOptions[0];
 
   const [regionData, setRegionData] = useState({ NA: [], EU: [], AS: [], OC: [], SA: [] });
   const [isLoading, setIsLoading] = useState(true);
@@ -255,11 +262,11 @@ const RegionGraph = (props) => {
           value={displayOption}
           onChange={event => {
             setDisplayOption(event.target.value);
-            setDisplayOptionLabel(SELECT_DISPLAY_OPTIONS.find(o => o.value === event.target.value).label);
+            setDisplayOptionLabel(metricOptions.find(o => o.value === event.target.value).label);
           }}
           className="bg-gray-50 dark:bg-slate-800 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-blue-500 dark:focus:border-blue-500"
         >
-          {SELECT_DISPLAY_OPTIONS.map(option => (
+          {metricOptions.map(option => (
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
         </select>

@@ -253,6 +253,7 @@ public class AnalyticsService : IAnalyticsService
 
     public static JobAnalyticsConfiguration JobLocationAnalyticsWorkersDelayConfig = new JobAnalyticsConfiguration()
     {
+        NormalDataSetRunStatusFilter = "Deployed",
         NormalDataSet = "job_runs_locations",
         ThirtyMinDataSet = "job_runs_locations_mv_30_mins",
         TwelthHourDataSet = "job_runs_locations_mv_12_hours",
@@ -281,6 +282,7 @@ public class AnalyticsService : IAnalyticsService
     };
     public static JobAnalyticsConfiguration JobLocationAnalyticsAIConfig = new JobAnalyticsConfiguration()
     {
+        NormalDataSetRunStatusFilter = "Success",
         NormalDataSet = "job_runs_locations_ai",
         ThirtyMinDataSet = "job_runs_locations_ai_mv_30_mins",
         TwelthHourDataSet = "job_runs_locations_ai_mv_12_hours",
@@ -310,6 +312,7 @@ public class AnalyticsService : IAnalyticsService
 
     public static JobAnalyticsConfiguration JobLocationAnalyticsPerfConfig = new JobAnalyticsConfiguration()
     {
+        NormalDataSetRunStatusFilter = "Success",
         NormalDataSet = "job_runs_locations_perf",
         ThirtyMinDataSet = "job_runs_locations_perf_mv_30_mins",
         TwelthHourDataSet = "job_runs_locations_perf_mv_12_hours",
@@ -339,6 +342,7 @@ public class AnalyticsService : IAnalyticsService
 
     public static JobAnalyticsConfiguration JobLocationAnalyticsPerfRegionConfig = new JobAnalyticsConfiguration()
     {
+        NormalDataSetRunStatusFilter = "Success",
         NormalDataSet = "job_runs_locations_perf",
         ThirtyMinDataSet = "job_runs_locations_perf_regions_mv_30_mins",
         TwelthHourDataSet = "job_runs_locations_perf_regions_mv_12_hours",

@@ -5,7 +5,7 @@ import Icon from '../../components/Icon.astro';
 import type { Job } from '../../../models/cloudflare/job';
 import SmartGraph from '../../components/graph/SmartGraph.js';
 import ErrorGraph from '../../components/graph/ErrorGraph';
-import RegionGraphLazy from '../../components/graph/RegionGraphLazy.js';
+import RegionGraph from '../../components/graph/RegionGraph.js';
 import JobDetailHeader from '../../components/JobDetailHeader.astro';
 import { PROPAGATION_DELAY_JOBS } from '../../data/jobCategories';
 
@@ -54,7 +54,7 @@ const hasEdgeLatency = PROPAGATION_DELAY_JOBS.has(job.internalJobName) || job.in
 				</div>
 				{hasEdgeLatency && (
 					<div class="surface p-4 lg:col-span-2">
-						<SmartGraph endpoint={`v2/jobs/${enc}/locations/analytics`} label={job.jobName} options={["MedianEdgeResponseLatency", "AvgEdgeResponseLatency", "MinEdgeResponseLatency", "MaxEdgeResponseLatency"]} sharedRange client:only="preact"/>
+						<SmartGraph endpoint={`v2/jobs/${enc}/locations/analytics`} label={job.jobName} options={["MedianEdgeResponseLatency", "AvgEdgeResponseLatency", "MinEdgeResponseLatency", "MaxEdgeResponseLatency"]} sharedRange hideWhenEmpty client:only="preact"/>
 					</div>
 				)}
 			</div>
@@ -63,10 +63,10 @@ const hasEdgeLatency = PROPAGATION_DELAY_JOBS.has(job.internalJobName) || job.in
 				<ErrorGraph endpoint={`v2/jobs/${enc}/erroranalytics`} label={job.jobName} sharedRange client:only="preact"/>
 			</div>
 
-			<details id="region-breakdown" class="surface p-4" open>
-				<summary class="cursor-pointer font-semibold text-lg">Regional Breakdown</summary>
-				<RegionGraphLazy detailsId="region-breakdown" jobName={job.internalJobName} label={job.jobName} sharedRange client:only="preact"/>
-			</details>
+			<section class="surface p-4 stack gap-2">
+				<h2 class="font-semibold text-lg">Regional Breakdown</h2>
+				<RegionGraph jobName={job.internalJobName} label={job.jobName} sharedRange client:only="preact"/>
+			</section>
 
 			<details class="surface p-4" open>
 				<summary class="cursor-pointer font-semibold text-lg">Geographic Map</summary>
