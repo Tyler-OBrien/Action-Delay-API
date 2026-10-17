@@ -3,6 +3,7 @@ import  { useEffect, useState, useRef } from 'react';
 import Plotly from 'plotly.js-basic-dist-min'
 import { isDarkMode, themeColors, baseLayout, axis, seriesColor, themeRelayout } from './chartTheme';
 import { seriesFromResponse } from './analytics';
+import { initialGraphState, setSharedRange, useSharedRangeSync } from '../../lib/timeRange';
 
 const SELECT_OPTIONS = [
   { value: 30 * 60 * 1000, label: 'Last 30 minutes' },
@@ -38,7 +39,8 @@ const SELECT_DISPLAY_OPTIONS = [
 
 
 const SmartGraph = (props) => {
-  const { endpoint, label, options: propOptions, fullscreen, defaultOption } = props;
+  // sharedRange: follow the page-wide range selector instead of this graph's own dropdown.
+  const { endpoint, label, options: propOptions, fullscreen, defaultOption, sharedRange } = props;
   const plotRef = useRef(null);
 
   const requestedOptions = propOptions
@@ -51,11 +53,18 @@ const SmartGraph = (props) => {
   const [dataPoints, setDataPoints] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [timeRange, setTimeRange] = useState(24 * 60 * 60 * 1000);
-  const [customTimeRange, setCustomTimeRange] = useState(null);
-  const [customTimeRangeObj, setCustomTimeRangeObj] = useState(null);
+  const [initialRange] = useState(() => initialGraphState(sharedRange, 24 * 60 * 60 * 1000));
+  const [timeRange, setTimeRange] = useState(initialRange.timeRange);
+  const [customTimeRange, setCustomTimeRange] = useState(initialRange.label);
+  const [customTimeRangeObj, setCustomTimeRangeObj] = useState(initialRange.custom);
   const [displayOption, setDisplayOption] = useState(defaultOptionObj.value);
   const [displayOptionLabel, setDisplayOptionLabel] = useState(defaultOptionObj.label);
+
+  useSharedRangeSync(sharedRange, (range) => {
+    setTimeRange(range.timeRange);
+    setCustomTimeRangeObj(range.custom);
+    setCustomTimeRange(range.label);
+  });
 
   useEffect(() => {
     let endDate = Date.now();
@@ -189,6 +198,7 @@ const SmartGraph = (props) => {
     observer.observe(node);
     Plotly.newPlot(node, data, layout, config).then(() => {
       if (disposed) return;
+      node.removeAllListeners?.('plotly_relayout');
       node.on('plotly_relayout', (eventData) => {
         if (eventData['xaxis.range[0]'] && eventData['xaxis.range[1]']) {
           const minDate = new Date(eventData['xaxis.range[0]']);
@@ -197,6 +207,11 @@ const SmartGraph = (props) => {
           const timeDiffInSecond = Math.ceil(timeDiff / 1000);
 
           if (timeDiffInSecond < 5 * 60) {
+            return;
+          }
+
+          if (sharedRange) {
+            setSharedRange({ from: minDate.getTime(), to: maxDate.getTime() });
             return;
           }
 
@@ -218,8 +233,16 @@ const SmartGraph = (props) => {
       });
     });
 
-    return () => { disposed = true; observer.disconnect(); Plotly.purge(node); };
+    return () => { disposed = true; observer.disconnect(); };
   }, [dataPoints, displayOptionLabel, label, timeRange, customTimeRangeObj]);
+
+  // Purge only on unmount: newPlot already replaces the previous plot, and purging between
+  // redraws breaks a newPlot that is still finishing (several graphs redraw at once when the
+  // shared range changes).
+  useEffect(() => {
+    const node = plotRef.current;
+    return () => { if (node) Plotly.purge(node); };
+  }, []);
 
   useEffect(() => {
     function handleThemeChange() {
@@ -236,7 +259,7 @@ const SmartGraph = (props) => {
     <div className="w-full">
       <h3 className="text-base font-semibold mb-3">{displayOptionLabel}</h3>
       <div className="flex gap-2 mb-4">
-        <select aria-label="Time range"
+        {!sharedRange && <select aria-label="Time range"
           value={timeRange}
           onChange={event => {
             setCustomTimeRange(null);
@@ -251,7 +274,7 @@ const SmartGraph = (props) => {
           {customTimeRange && (
             <option value="custom">{customTimeRange}</option>
           )}
-        </select>
+        </select>}
 
         <select aria-label="Metric"
           value={displayOption}

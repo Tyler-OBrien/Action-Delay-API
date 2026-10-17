@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import Plotly from 'plotly.js-basic-dist-min'
 import { isDarkMode, themeColors, baseLayout, axis, themeRelayout } from './chartTheme';
 import { completeBuckets } from './analytics';
+import { ALL_DATA_START, initialGraphState, useSharedRangeSync } from '../../lib/timeRange';
 
 // Success-rate-over-time graph for a single job (used on AI job detail pages).
 // Fetches the /successrate endpoint and plots % successful runs per bucket on a
@@ -47,19 +48,33 @@ async function fetchSuccessRate(jobName, start, end) {
   }
 }
 
+/** Start and end for a preset in ms (Number.MAX_VALUE = all data) or a {min, max} custom range. */
+function windowFor(timeRange, custom) {
+  if (custom) return [custom.min, custom.max];
+  const end = Date.now();
+  return [timeRange === Number.MAX_VALUE ? ALL_DATA_START : end - timeRange, end];
+}
+
 const SuccessRateGraph = (props) => {
-  const { jobName, label } = props;
+  // sharedRange: follow the page-wide range selector instead of this graph's own dropdown.
+  const { jobName, label, sharedRange } = props;
   const plotRef = useRef(null);
 
   const [points, setPoints] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [timeRange, setTimeRange] = useState(24 * 60 * 60 * 1000);
+  const [initialRange] = useState(() => initialGraphState(sharedRange, 24 * 60 * 60 * 1000));
+  const [timeRange, setTimeRange] = useState(initialRange.timeRange);
+  const [customRange, setCustomRange] = useState(initialRange.custom);
+
+  useSharedRangeSync(sharedRange, (range) => {
+    setTimeRange(range.timeRange);
+    setCustomRange(range.custom);
+  });
 
   useEffect(() => {
     let alive = true;
-    const endDate = Date.now();
-    const startDate = endDate - timeRange;
+    const [startDate, endDate] = windowFor(timeRange, customRange);
     setIsLoading(true);
     setLoadError(false);
     setPoints([]);
@@ -67,14 +82,13 @@ const SuccessRateGraph = (props) => {
       .then(data => { if (alive) { setPoints(data); setIsLoading(false); } })
       .catch(() => { if (alive) { setLoadError(true); setIsLoading(false); } });
     return () => { alive = false; };
-  }, [jobName, timeRange]);
+  }, [jobName, timeRange, customRange]);
 
   useEffect(() => {
     if (!plotRef.current) return;
     const isDark = isDarkMode();
 
-    const endDate = new Date();
-    const xRange = [new Date(endDate.getTime() - timeRange), endDate];
+    const xRange = windowFor(timeRange, customRange).map(ms => new Date(ms));
 
     const valid = points.filter(p => p.y != null);
 
@@ -140,8 +154,16 @@ const SuccessRateGraph = (props) => {
     const observer = new ResizeObserver(() => { if (node._fullLayout) Plotly.Plots.resize(node); });
     observer.observe(node);
     Plotly.newPlot(node, [...segments, markerTrace], layout, config);
-    return () => { observer.disconnect(); Plotly.purge(node); };
-  }, [points, label, timeRange]);
+    return () => { observer.disconnect(); };
+  }, [points, label, timeRange, customRange]);
+
+  // Purge only on unmount: newPlot already replaces the previous plot, and purging between
+  // redraws breaks a newPlot that is still finishing (several graphs redraw at once when the
+  // shared range changes).
+  useEffect(() => {
+    const node = plotRef.current;
+    return () => { if (node) Plotly.purge(node); };
+  }, []);
 
   useEffect(() => {
     function handleThemeChange() {
@@ -155,7 +177,7 @@ const SuccessRateGraph = (props) => {
   return (
     <div className="w-full">
       <div className="flex gap-2 mb-4">
-        <select aria-label="Time range"
+        {!sharedRange && <select aria-label="Time range"
           value={timeRange}
           onChange={event => setTimeRange(Number(event.target.value))}
           className="bg-gray-50 dark:bg-slate-800 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-blue-500 dark:focus:border-blue-500"
@@ -163,7 +185,7 @@ const SuccessRateGraph = (props) => {
           {SELECT_OPTIONS.map(option => (
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
-        </select>
+        </select>}
       </div>
 
       <div role="status" className="chart-state">{isLoading ? 'Loading chart…' : loadError ? 'Chart unavailable. Try another range or reload.' : !points.some(p => p.y != null) ? 'No readings in this period.' : null}</div>

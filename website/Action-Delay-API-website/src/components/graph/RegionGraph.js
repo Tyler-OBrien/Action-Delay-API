@@ -3,6 +3,7 @@ import { useEffect, useState, useRef } from 'react';
 import Plotly from 'plotly.js-basic-dist-min'
 import { isDarkMode, themeColors, baseLayout, axis, themeRelayout, REGION_COLORS } from './chartTheme';
 import { seriesFromResponse } from './analytics';
+import { initialGraphState, setSharedRange, useSharedRangeSync } from '../../lib/timeRange';
 
 const SELECT_OPTIONS = [
   { value: 30 * 60 * 1000, label: 'Last 30 minutes' },
@@ -53,7 +54,8 @@ async function fetchRegionData(jobName, region, start, end, metric) {
 }
 
 const RegionGraph = (props) => {
-  const { jobName, label, defaultMetric = 'MedianRunLength' } = props;
+  // sharedRange: follow the page-wide range selector instead of this graph's own dropdown.
+  const { jobName, label, defaultMetric = 'MedianRunLength', sharedRange } = props;
   const plotRef = useRef(null);
   const [hidden, setHidden] = useState(new Set());
 
@@ -62,11 +64,18 @@ const RegionGraph = (props) => {
   const [regionData, setRegionData] = useState({ NA: [], EU: [], AS: [], OC: [], SA: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [timeRange, setTimeRange] = useState(24 * 60 * 60 * 1000);
-  const [customTimeRange, setCustomTimeRange] = useState(null);
-  const [customTimeRangeObj, setCustomTimeRangeObj] = useState(null);
+  const [initialRange] = useState(() => initialGraphState(sharedRange, 24 * 60 * 60 * 1000));
+  const [timeRange, setTimeRange] = useState(initialRange.timeRange);
+  const [customTimeRange, setCustomTimeRange] = useState(initialRange.label);
+  const [customTimeRangeObj, setCustomTimeRangeObj] = useState(initialRange.custom);
   const [displayOption, setDisplayOption] = useState(defaultOptionObj.value);
   const [displayOptionLabel, setDisplayOptionLabel] = useState(defaultOptionObj.label);
+
+  useSharedRangeSync(sharedRange, (range) => {
+    setTimeRange(range.timeRange);
+    setCustomTimeRangeObj(range.custom);
+    setCustomTimeRange(range.label);
+  });
 
   useEffect(() => {
     let endDate = Date.now();
@@ -179,12 +188,17 @@ const RegionGraph = (props) => {
     observer.observe(node);
     Plotly.newPlot(node, traces, layout, config).then(() => {
       if (disposed) return;
+      node.removeAllListeners?.('plotly_relayout');
       node.on('plotly_relayout', (eventData) => {
         if (eventData['xaxis.range[0]'] && eventData['xaxis.range[1]']) {
           const minDate = new Date(eventData['xaxis.range[0]']);
           const maxDate = new Date(eventData['xaxis.range[1]']);
           const timeDiff = Math.abs(maxDate.getTime() - minDate.getTime());
           if (Math.ceil(timeDiff / 1000) < 5 * 60) return;
+          if (sharedRange) {
+            setSharedRange({ from: minDate.getTime(), to: maxDate.getTime() });
+            return;
+          }
 
           setCustomTimeRangeObj({ min: minDate.getTime(), max: maxDate.getTime() });
           const fmt = d => `${d.toLocaleString("default", { month: 'short' })} ${d.getDate()} ${d.toLocaleTimeString('default', {
@@ -196,8 +210,16 @@ const RegionGraph = (props) => {
         }
       });
     });
-    return () => { disposed = true; observer.disconnect(); Plotly.purge(node); };
+    return () => { disposed = true; observer.disconnect(); };
   }, [hidden, regionData, displayOptionLabel, label, timeRange, customTimeRangeObj]);
+
+  // Purge only on unmount: newPlot already replaces the previous plot, and purging between
+  // redraws breaks a newPlot that is still finishing (several graphs redraw at once when the
+  // shared range changes).
+  useEffect(() => {
+    const node = plotRef.current;
+    return () => { if (node) Plotly.purge(node); };
+  }, []);
 
   useEffect(() => {
     function handleThemeChange() {
@@ -212,7 +234,7 @@ const RegionGraph = (props) => {
     <div className="w-full">
       <h3 className="text-base font-semibold mb-3">{displayOptionLabel}</h3>
       <div className="flex gap-2 mb-4">
-        <select aria-label="Time range"
+        {!sharedRange && <select aria-label="Time range"
           value={timeRange}
           onChange={event => {
             setCustomTimeRange(null);
@@ -227,7 +249,7 @@ const RegionGraph = (props) => {
           {customTimeRange && (
             <option value="custom">{customTimeRange}</option>
           )}
-        </select>
+        </select>}
 
         <select aria-label="Metric"
           value={displayOption}

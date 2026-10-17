@@ -52,22 +52,22 @@ try {
 			<Hero title={job?.jobName} align="start">
 				<p>{job?.jobDescription}</p>
 			</Hero>
-			<JobDetailHeader job={job} stats={quickAnalyticsData} type="ai" successRate={successRate} />
+			<JobDetailHeader job={job} stats={quickAnalyticsData} type="ai" successRate={successRate} showRangeSelector />
 		</header>
 
 		<div class="wrapper stack gap-6">
 			<div class="surface p-4">
-				<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={job.jobName} options={["MedianApiResponseLatency", "AvgApiResponseLatency", "MinApiResponseLatency", "MaxApiResponseLatency"]} defaultOption="MedianApiResponseLatency" client:only="preact"/>
+				<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={job.jobName} options={["MedianApiResponseLatency", "AvgApiResponseLatency", "MinApiResponseLatency", "MaxApiResponseLatency"]} defaultOption="MedianApiResponseLatency" sharedRange client:only="preact"/>
 			</div>
 
 			<details id="error-history" class="surface p-4">
                 <summary class="cursor-pointer font-semibold text-lg">Error history</summary>
-				<ErrorGraphLazy detailsId="error-history" endpoint={`v2/jobs/${enc}/erroranalytics`} label={job.jobName} client:only="preact"/>
+				<ErrorGraphLazy detailsId="error-history" endpoint={`v2/jobs/${enc}/erroranalytics`} label={job.jobName} sharedRange client:only="preact"/>
 			</details>
 
 			<details id="success-rate" class="surface p-4" open>
 				<summary class="cursor-pointer font-semibold text-lg">Success Rate</summary>
-				<SuccessRateGraphLazy detailsId="success-rate" jobName={job.internalJobName} label={job.jobName} client:only="preact"/>
+				<SuccessRateGraphLazy detailsId="success-rate" jobName={job.internalJobName} label={job.jobName} sharedRange client:only="preact"/>
 			</details>
 
 			<JobLocationsTable jobName={job.internalJobName} />

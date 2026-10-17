@@ -3,15 +3,18 @@ import { formatDuration as formatTime, durationParts as formatTimeReturnUnit, ra
 import type { Job } from '../../models/cloudflare/job';
 import { jobHealth, dotClass } from '../data/jobHealth';
 import Sparkline from './graph/Sparkline.jsx';
+import SharedRangeSelector from './graph/SharedRangeSelector.jsx';
 
 interface Props {
 	job: Job;
 	stats: any[];
 	type: string;
 	successRate?: number | null;
+	/** Shows the page-wide graph range picker; graphs on the page must be given `sharedRange`. */
+	showRangeSelector?: boolean;
 }
 
-const { job, stats, type, successRate = null } = Astro.props;
+const { job, stats, type, successRate = null, showRangeSelector = false } = Astro.props;
 
 
 
@@ -154,4 +157,10 @@ const predicted = job.predictedDelayLengthMs && job.predictedDelayLengthMs > 0
 			</div>
 		)}
 	</div>
+
+	{showRangeSelector && (
+		<div class="md:ml-auto shrink-0">
+			<SharedRangeSelector client:only="preact" />
+		</div>
+	)}
 </div>

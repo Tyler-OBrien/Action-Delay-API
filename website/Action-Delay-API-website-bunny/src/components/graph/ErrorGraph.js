@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import * as Plotly from 'plotly.js-basic-dist-min'
 import { isDarkMode, themeColors, baseLayout, axis, ERROR_COLORS } from './chartTheme';
+import { initialGraphState, setSharedRange, useSharedRangeSync } from '../../lib/timeRange';
 
 const SELECT_OPTIONS = [
   { value: 30 * 60 * 1000, label: 'Last 30 Minutes' },
@@ -63,7 +64,7 @@ const PlotlyChart = ({ data, timeRange, customRange, label, height, onZoom }) =>
   const updateChart = useCallback(() => {
     if (!chartRef.current || !data.length) return;
 
-    const endDate = Date.now();
+    const endDate = customRange?.max ?? Date.now();
     const startDate = customRange?.min ?? 
       (timeRange === Number.MAX_VALUE ? new Date(2023, 8).getTime() : endDate - timeRange);
 
@@ -109,6 +110,7 @@ const PlotlyChart = ({ data, timeRange, customRange, label, height, onZoom }) =>
     };
 
     Plotly.newPlot(chartRef.current, plotlyData, layout, config).then(() => {
+      chartRef.current?.removeAllListeners?.('plotly_relayout');
       const handleRelayout = (eventData) => {
         if (eventData['xaxis.range[0]'] && eventData['xaxis.range[1]']) {
           const minDate = new Date(eventData['xaxis.range[0]']);
@@ -168,10 +170,12 @@ const PlotlyChart = ({ data, timeRange, customRange, label, height, onZoom }) =>
   );
 };
 
-const ErrorGraph = ({ endpoint = 'api/errors', label = 'Error Graph', fullscreen = false }) => {
-  const [timeRange, setTimeRange] = useState(24 * 60 * 60 * 1000);
-  const [customRange, setCustomRange] = useState(null);
-  const [customLabel, setCustomLabel] = useState(null);
+// sharedRange: follow the page-wide range selector instead of this graph's own dropdown.
+const ErrorGraph = ({ endpoint = 'api/errors', label = 'Error Graph', fullscreen = false, sharedRange = false }) => {
+  const [initialRange] = useState(() => initialGraphState(sharedRange, 24 * 60 * 60 * 1000));
+  const [timeRange, setTimeRange] = useState(initialRange.timeRange);
+  const [customRange, setCustomRange] = useState(initialRange.custom);
+  const [customLabel, setCustomLabel] = useState(initialRange.label);
   const [data, setData] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const lastFetchRef = useRef(null);
@@ -182,7 +186,7 @@ const ErrorGraph = ({ endpoint = 'api/errors', label = 'Error Graph', fullscreen
     setIsLoading(true);
 
     try {
-      const endDateFetch = Date.now();
+      const endDateFetch = customRange?.max ?? Date.now();
       const startDateFetch = customRange?.min ??
         (timeRange === Number.MAX_VALUE ? new Date(2023, 8).getTime() : endDateFetch - timeRange);
 
@@ -214,7 +218,17 @@ const ErrorGraph = ({ endpoint = 'api/errors', label = 'Error Graph', fullscreen
     setCustomLabel(null);
   };
 
+  useSharedRangeSync(sharedRange, (range) => {
+    setTimeRange(range.timeRange);
+    setCustomRange(range.custom);
+    setCustomLabel(range.label);
+  });
+
   const handleZoomed = (range) => {
+    if (sharedRange) {
+      setSharedRange({ from: range.min, to: range.max });
+      return;
+    }
     const minDate = new Date(range.min);
     const maxDate = new Date(range.max);
     const monthDay = new Intl.DateTimeFormat('default', { month: 'short', day: 'numeric' });
@@ -231,13 +245,13 @@ const ErrorGraph = ({ endpoint = 'api/errors', label = 'Error Graph', fullscreen
 
   return (
     <div className="w-full p-4">
-      <div className="mb-4">
+      {!sharedRange && <div className="mb-4">
         <TimeRangeSelector 
           value={timeRange}
           onChange={handleTimeRangeChange}
           customLabel={customLabel}
         />
-      </div>
+      </div>}
 
       <div className="w-full">
         {isLoading && data.length === 0 ? (

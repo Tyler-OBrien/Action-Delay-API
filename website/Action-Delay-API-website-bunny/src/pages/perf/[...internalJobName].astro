@@ -34,28 +34,28 @@ const enc = job.internalJobName;
 			<Hero title={job?.jobName} align="start">
 				<p>{job?.jobDescription}</p>
 			</Hero>
-			<JobDetailHeader job={job} stats={quickAnalyticsData} type="perf" />
+			<JobDetailHeader job={job} stats={quickAnalyticsData} type="perf" showRangeSelector />
 		</header>
 
 		<main class="wrapper stack gap-6">
 			<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
 				<div class="surface p-4">
-					<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={job.jobName} options={["MedianRunLength", "MinRunLength", "MaxRunLength", "AvgRunLength"]} client:only="preact"/>
+					<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={job.jobName} options={["MedianRunLength", "MinRunLength", "MaxRunLength", "AvgRunLength"]} sharedRange client:only="preact"/>
 				</div>
 				<div class="surface p-4">
-					<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={job.jobName} options={["AvgApiResponseLatency", "MedianApiResponseLatency", "MinApiResponseLatency", "MaxApiResponseLatency"]} client:only="preact"/>
+					<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={job.jobName} options={["AvgApiResponseLatency", "MedianApiResponseLatency", "MinApiResponseLatency", "MaxApiResponseLatency"]} sharedRange client:only="preact"/>
 				</div>
 			</div>
 
 			<div class="surface p-2">
-				<ErrorGraph endpoint={`v2/jobs/${enc}/erroranalytics`} label={job.jobName} client:only="preact"/>
+				<ErrorGraph endpoint={`v2/jobs/${enc}/erroranalytics`} label={job.jobName} sharedRange client:only="preact"/>
 			</div>
 
 			<JobLocationsTable jobName={job.internalJobName} />
 
 			<details id="region-breakdown" class="surface p-4" open>
 				<summary class="cursor-pointer font-semibold text-lg">Regional Breakdown</summary>
-				<RegionGraphLazy detailsId="region-breakdown" jobName={job.internalJobName} label={job.jobName} defaultMetric="MedianApiResponseLatency" client:only="preact"/>
+				<RegionGraphLazy detailsId="region-breakdown" jobName={job.internalJobName} label={job.jobName} defaultMetric="MedianApiResponseLatency" sharedRange client:only="preact"/>
 			</details>
 
 			<details class="surface p-4" open>
