@@ -8,7 +8,16 @@
     "build": "astro check && astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "pagespreview": "wrangler pages dev ./dist"
+    "pagespreview": "wrangler pages dev ./dist",
+    "test:compare": "node --loader ./scripts/compare-loader.mjs scripts/compare-logic.mjs",
+    "test:overview": "node --loader ./scripts/compare-loader.mjs scripts/overview-logic.mjs",
+    "probe:compare": "node --loader ./scripts/compare-loader.mjs scripts/compare-live.mjs",
+    "test:compare:mutations": "node scripts/compare-mutations.mjs",
+    "test:compare:ui": "node scripts/compare-dom.mjs",
+    "test:compare:visual": "node scripts/compare-visual.mjs",
+    "test:site": "node --loader ./scripts/compare-loader.mjs scripts/site-check.mjs",
+    "test:site:visual": "node scripts/site-visual.mjs",
+    "probe:site": "node scripts/site-live.mjs"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.10",
