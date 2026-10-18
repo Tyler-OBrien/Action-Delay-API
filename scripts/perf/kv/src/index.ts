@@ -4,6 +4,10 @@ export interface Env {
 	AE: AnalyticsEngineDataset;
 }
 
+// Probes read each "uncached" key about once a minute, all locations at once. KV's minimum cacheTtl
+// is 30 s (it was 60, which let every other minute's read hit the colo cache), so each read misses.
+const UNCACHED_TTL = 30;
+
 const handler = {
 	async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
 		if ((req.headers.get('apikey') == env.API_KEY) == false) {
@@ -70,15 +74,15 @@ const handler = {
 		}
 		if (url.pathname.startsWith('/uncached/')) {
 			if (url.pathname === '/uncached/500kb') {
-				return await getKeyResponse(env.KV, 'uncached/500Kb', 60, env.AE);
+				return await getKeyResponse(env.KV, 'uncached/500Kb', UNCACHED_TTL, env.AE);
 			} else if (url.pathname === '/uncached/5mb') {
-				return await getKeyResponse(env.KV, 'uncached/5mb', 60, env.AE);
+				return await getKeyResponse(env.KV, 'uncached/5mb', UNCACHED_TTL, env.AE);
 			} else if (url.pathname === '/uncached/10kb') {
-				return await getKeyResponse(env.KV, 'uncached/10Kb', 60, env.AE);
+				return await getKeyResponse(env.KV, 'uncached/10Kb', UNCACHED_TTL, env.AE);
 			} else if (url.pathname === '/uncached/100b') {
-				return await getKeyResponse(env.KV, 'uncached/100b', 60, env.AE);
+				return await getKeyResponse(env.KV, 'uncached/100b', UNCACHED_TTL, env.AE);
 			} else if (url.pathname === '/uncached/1mb') {
-				return await getKeyResponse(env.KV, 'uncached/1mb', 60, env.AE);
+				return await getKeyResponse(env.KV, 'uncached/1mb', UNCACHED_TTL, env.AE);
 			}
 		}
 		return new Response('404, Bad Robot.', { status: 404 });
