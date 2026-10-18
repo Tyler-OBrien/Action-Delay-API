@@ -1,4 +1,4 @@
-import { cityColours, pct, rerouteRows } from '../../lib/servedFrom';
+import { BASELINE_LABELS, cityColours, panelPlansFor, pct, rerouteRows } from '../../lib/servedFrom';
 import ServedFromPanel from './ServedFromPanel';
 
 const CONTINENT_NAMES = { NA: 'North America', EU: 'Europe', AS: 'Asia', OC: 'Oceania', SA: 'South America', AF: 'Africa', ME: 'Middle East' };
@@ -8,15 +8,29 @@ const CONTINENT_NAMES = { NA: 'North America', EU: 'Europe', AS: 'Asia', OC: 'Oc
  * continent) instead of their nearest PoP: where they went and what it cost. Each row
  * expands to the full "where requests were served" panel beside Enterprise.
  */
-export default function RerouteList({ regionCode, locations, allPlans, locationContinents, planKey, planLabel, locationNames, range }) {
+export default function RerouteList({ regionCode = 'all', locations, allPlans, locationContinents, planKey, planLabel, locationNames, range, loading = false, showContinent = false }) {
+  if (loading) {
+    return (
+      <div class="mt-4" aria-busy="true">
+        <h4 class="text-sm font-semibold m-0 mb-2">Rerouted locations · {planLabel}</h4>
+        {[0, 1].map((i) => (
+          <div key={i} class="border-t border-gray-100 dark:border-gray-800 py-2 flex items-center gap-3">
+            <span class="h-5 w-12 rounded bg-[var(--surface-bg-hover)] animate-pulse" />
+            <span class="h-2 w-28 rounded-full bg-[var(--surface-bg-hover)] animate-pulse" />
+            <span class="h-4 w-40 rounded bg-[var(--surface-bg-hover)] animate-pulse" />
+          </div>
+        ))}
+      </div>
+    );
+  }
   if (!allPlans?.[planKey]) return null;
   const rows = rerouteRows(planKey, allPlans, locations ?? [], locationContinents);
-  const panelPlans = planKey === 'enterprise' ? ['enterprise'] : [planKey, 'enterprise'];
+  const panelPlans = panelPlansFor(planKey);
 
   return (
     <div class="mt-4">
       <h4 class="text-sm font-semibold m-0 mb-2">Rerouted locations · {planLabel}</h4>
-      {!rows.length && <p class="text-sm text-gray m-0">No location in this region was slowed by rerouting in this range.</p>}
+      {!rows.length && <p class="text-sm text-gray m-0">No location was slowed by rerouting in this range.</p>}
       {rows.map((r) => {
         const shares = allPlans[planKey][r.location];
         // Same order as the expanded panel (this plan's cities, largest first).
@@ -26,6 +40,7 @@ export default function RerouteList({ regionCode, locations, allPlans, locationC
           <details key={r.location} id={id} class="border-t border-gray-100 dark:border-gray-800">
             <summary class="cursor-pointer py-2 flex items-center gap-x-3 gap-y-1 flex-wrap list-none">
               <span class="font-mono font-bold w-12">{r.location}</span>
+              {showContinent && <span class="text-xs text-gray w-6">{locationContinents?.[r.location] ?? ''}</span>}
               <span class="text-xs text-gray w-40 truncate hidden sm:inline">{locationNames?.[r.location] ?? ''}</span>
               <span class="flex h-2 w-28 overflow-hidden rounded-full bg-[var(--surface-bg-hover)]"
                 title={shares.map((x) => `${x.iata === '?' ? 'unknown' : x.iata} ${pct(x.share)}`).join(' · ')}>
@@ -45,7 +60,7 @@ export default function RerouteList({ regionCode, locations, allPlans, locationC
               )}
             </summary>
             <div class="pb-3">
-              <ServedFromPanel detailsId={id} location={r.location} plans={panelPlans} range={range} />
+              <ServedFromPanel detailsId={id} location={r.location} plans={panelPlans} range={range} labels={BASELINE_LABELS} />
             </div>
           </details>
         );

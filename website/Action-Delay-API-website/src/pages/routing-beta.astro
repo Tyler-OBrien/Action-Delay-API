@@ -24,7 +24,10 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       >
             <a href="/delay"></a>
       </Hero>
-   <CloudflareRoutingBeta client:only="preact"/>
+   <CloudflareRoutingBeta client:only="preact">
+     <!-- Holds the footer below the fold until the charts mount. -->
+     <div slot="fallback" style="min-height: 100vh" aria-busy="true"></div>
+   </CloudflareRoutingBeta>
     </main>
   </div>
 </BaseLayout>

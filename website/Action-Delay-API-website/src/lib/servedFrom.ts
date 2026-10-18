@@ -5,9 +5,12 @@
 // The query is fixed. The only caller-influenced value is a location name, which
 // the API route validates against /v2/locations before it gets here.
 
-/** The jobs behind the /locations Enterprise and Free PoP columns. */
+/**
+ * The jobs behind the /locations Enterprise and Free PoP columns. "Enterprise" there is
+ * the Spectrum job: Enterprise's best routing tier, the best case a site can get.
+ */
 export const SERVED_FROM_JOBS = {
-  enterprise: 'cloudflare-worker-uncached-10kb',
+  enterprise: 'cloudflare-worker-uncached-10kb-spectrum',
   free: 'cloudflare-worker-uncached-10kb-free-plan',
 } as const;
 export type Plan = keyof typeof SERVED_FROM_JOBS;
@@ -22,6 +25,13 @@ export const ROUTING_PLANS = [
   { key: 'spectrum', label: 'Spectrum', job: 'cloudflare-worker-uncached-10kb-spectrum' },
 ] as const;
 export type RoutingPlanKey = (typeof ROUTING_PLANS)[number]['key'];
+
+/** The best routing level: the served-from popups show it beside the selected plan. */
+export const BASELINE_PLAN = 'spectrum';
+export function panelPlansFor(planKey: string): string[] {
+  return planKey === BASELINE_PLAN ? [BASELINE_PLAN] : [planKey, BASELINE_PLAN];
+}
+export const BASELINE_LABELS = { [BASELINE_PLAN]: 'Spectrum (best case)' };
 
 /** perfProbes reads raw rows, so windows are capped; snapped so cache keys repeat. */
 export const MAX_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -109,16 +119,20 @@ export function coloIdOf(value: ProbePoint['locationId']): number {
   return Number.isFinite(n) && n >= 0 && n < 2 ** 31 ? n : -1;
 }
 
-function weightedMedian(items: { value: number; weight: number }[]): number | null {
+function weightedQuantile(items: { value: number; weight: number }[], q: number): number | null {
   const v = items.filter((i) => Number.isFinite(i.value) && i.weight > 0).sort((a, b) => a.value - b.value);
   const total = v.reduce((s, i) => s + i.weight, 0);
   if (!total) return null;
   let acc = 0;
   for (const i of v) {
     acc += i.weight;
-    if (acc >= total / 2) return i.value;
+    if (acc >= total * q) return i.value;
   }
   return v[v.length - 1].value;
+}
+
+function weightedMedian(items: { value: number; weight: number }[]): number | null {
+  return weightedQuantile(items, 0.5);
 }
 
 /** City shares for one set of points (one location, any number of time buckets). */
@@ -250,7 +264,7 @@ export interface PlacedShare extends CityShare {
 export async function queryPlansServedFrom(
   endpoint: string,
   plans: readonly { key: string; job: string }[],
-  opts: { from: number; to: number; maxPoints: number; locationName?: string },
+  opts: { from: number; to: number; maxPoints: number; locationName?: string; timeoutMs?: number },
 ): Promise<Record<string, ProbePoint[]> | null> {
   const from = JSON.stringify(new Date(opts.from).toISOString());
   const to = JSON.stringify(new Date(opts.to).toISOString());
@@ -262,7 +276,7 @@ export async function queryPlansServedFrom(
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ query: `{ ${roots.join(' ')} }` }),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 8000),
     });
     if (!resp.ok) return null;
     const json = await resp.json();
@@ -319,48 +333,53 @@ export interface PlanContinentStats {
   inContinentShare: number;
   /** Share served from another continent. */
   crossShare: number;
-  /** Median latency added to traffic not served at the location's nearest PoP, in ms. */
-  medianExtraMs: number | null;
-  /** Locations that sent at least NOTABLE_SHARE of their traffic to another continent. */
-  abroadCount: number;
-  locationCount: number;
+  /** Average latency added per request by not being served at the location's nearest PoP, in ms. */
+  avgAddedMs: number | null;
+  /** The added latency the slowest 5% of requests reach, judged by the city they were served from, in ms. */
+  p95AddedMs: number | null;
+  /** Share of requests served somewhere at least SLOW_MOVE_MS slower than the nearest PoP. */
+  slowShare: number | null;
 }
 
 /**
- * Per plan: how much traffic left its continent, and what any reroute away from a
- * location's nearest PoP cost in latency.
+ * Per plan: how much traffic left its continent, and the latency that serving
+ * requests away from their location's nearest PoP added, averaged over all requests.
  */
 export function continentStats(
   allPlans: Record<string, PlanShares>,
   locationContinents: Record<string, string | null | undefined>,
 ): PlanContinentStats[] {
   return Object.keys(allPlans).map((plan) => {
-    let total = 0, cross = 0, abroad = 0, locations = 0;
-    const extras: { value: number; weight: number }[] = [];
+    let total = 0, cross = 0;
+    // Faster-than-nearest moves count as no cost, so this never goes negative.
+    let addedMs = 0, addedCount = 0;
+    const added: { value: number; weight: number }[] = [];
     for (const [location, shares] of Object.entries(allPlans[plan] ?? {})) {
       const home = locationContinents[location];
       const known = shares.filter((s) => s.iata !== '?' && s.continent);
       if (!home || !known.length) continue;
-      locations++;
       const locTotal = known.reduce((a, s) => a + s.count, 0);
       const locCross = known.filter((s) => s.continent !== home).reduce((a, s) => a + s.count, 0);
       total += locTotal;
       cross += locCross;
-      if (locTotal && locCross / locTotal >= NOTABLE_SHARE) abroad++;
       const nearest = nearestCity(allPlans, location);
       const baseline = nearest && nearestBaseline(allPlans, plan, location, nearest);
       if (!nearest || baseline == null) continue;
       for (const s of known) {
-        if (s.iata !== nearest.iata && s.medianMs != null) extras.push({ value: s.medianMs - baseline, weight: s.count });
+        if (s.medianMs == null) continue;
+        const extra = s.iata === nearest.iata ? 0 : Math.max(0, s.medianMs - baseline);
+        addedCount += s.count;
+        addedMs += extra * s.count;
+        added.push({ value: extra, weight: s.count });
       }
     }
     return {
       plan,
       inContinentShare: total ? 1 - cross / total : 0,
       crossShare: total ? cross / total : 0,
-      medianExtraMs: weightedMedian(extras),
-      abroadCount: abroad,
-      locationCount: locations,
+      avgAddedMs: addedCount ? addedMs / addedCount : null,
+      p95AddedMs: weightedQuantile(added, 0.95),
+      slowShare: addedCount ? added.filter((a) => a.value >= SLOW_MOVE_MS).reduce((n, a) => n + a.weight, 0) / addedCount : null,
     };
   });
 }
@@ -419,4 +438,226 @@ export function rerouteRows(
     });
   }
   return rows.sort((a, b) => b.weightedExtraMs - a.weightedExtraMs);
+}
+
+export interface CrossHours {
+  /** Every location pooled. */
+  all: (number | null)[];
+  /** Keyed by the probe location's continent. */
+  byContinent: Record<string, (number | null)[]>;
+}
+
+/**
+ * Share of requests served from another continent than the probe's, per UTC hour of
+ * day (index 0 = 00:00 UTC), pooled over every day in the points: for all locations
+ * and per location continent. Hours with no classifiable requests are null.
+ */
+export function crossByHour(
+  points: ProbePoint[],
+  coloContinent: Map<number, string | null>,
+  locationContinents: Record<string, string | null | undefined>,
+): CrossHours {
+  const empty = () => ({ total: new Array(24).fill(0), cross: new Array(24).fill(0) });
+  const all = empty();
+  const groups = new Map<string, ReturnType<typeof empty>>();
+  for (const p of points) {
+    const home = locationContinents[p.locationName];
+    const served = coloContinent.get(coloIdOf(p.locationId));
+    if (!p.count || !home || !served) continue;
+    const hour = new Date(p.time).getUTCHours();
+    if (!Number.isFinite(hour)) continue;
+    if (!groups.has(home)) groups.set(home, empty());
+    for (const g of [all, groups.get(home)!]) {
+      g.total[hour] += p.count;
+      if (served !== home) g.cross[hour] += p.count;
+    }
+  }
+  const shares = (g: ReturnType<typeof empty>) => g.total.map((t, h) => (t ? g.cross[h] / t : null));
+  return { all: shares(all), byContinent: Object.fromEntries([...groups].map(([k, g]) => [k, shares(g)])) };
+}
+
+/** A city needs this share on some plan before its latency can set a location's best. */
+const BEST_MIN_SHARE = 0.01;
+
+/** The fastest city median any plan reached for a location, ignoring cities with a sliver of traffic. */
+export function bestLatency(allPlans: Record<string, PlanShares>, location: string): number | null {
+  let best: number | null = null;
+  for (const plan of Object.values(allPlans)) {
+    for (const s of plan?.[location] ?? []) {
+      if (s.iata !== '?' && s.medianMs != null && s.share >= BEST_MIN_SHARE && (best == null || s.medianMs < best)) best = s.medianMs;
+    }
+  }
+  return best;
+}
+
+export type CellKind = 'fast' | 'slowSameContinent' | 'otherContinent' | 'unknown';
+
+/**
+ * Where a city falls for a location: another continent; else within SLOW_MOVE_MS of the
+ * location's best latency ("fast"); else slower on the same continent.
+ */
+export function cellKind(s: PlacedShare, bestMs: number | null, home: string | null | undefined): CellKind {
+  if (s.iata === '?' || !s.continent || !home) return 'unknown';
+  if (s.continent !== home) return 'otherContinent';
+  if (bestMs == null || s.medianMs == null) return 'unknown';
+  return s.medianMs - bestMs < SLOW_MOVE_MS ? 'fast' : 'slowSameContinent';
+}
+
+/** How one plan split a location's traffic between the cellKind buckets (shares sum to 1). */
+export function cellSegments(shares: PlacedShare[], bestMs: number | null, home: string | null | undefined): Record<CellKind, number> {
+  const out: Record<CellKind, number> = { fast: 0, slowSameContinent: 0, otherContinent: 0, unknown: 0 };
+  const total = shares.reduce((a, s) => a + s.count, 0);
+  if (!total) return out;
+  for (const s of shares) out[cellKind(s, bestMs, home)] += s.count / total;
+  return out;
+}
+
+/** Live mode: minutes in the strip, minutes counted as "right now", and the share that makes a location rerouted. */
+export const LIVE_MINUTES = 15;
+export const LIVE_RECENT_MINUTES = 5;
+export const LIVE_REROUTED_SHARE = 0.2;
+/** A minute counts as complete once it holds this share of a typical minute's requests. */
+const LIVE_COMPLETE_MINUTE = 0.8;
+const MINUTE = 60 * 1000;
+
+export interface LiveMinute { off: number; cross: number }
+export interface LiveLocation {
+  /** Last LIVE_RECENT_MINUTES, largest first; medianMs is the city's median over the whole window. */
+  recent: PlacedShare[];
+  /** One cell per minute in `minutes`: share not fast / on another continent, null with no data. */
+  strip: (LiveMinute | null)[];
+  off: number;
+  cross: number;
+  rerouted: boolean;
+  /** The biggest recent city that wasn't fast, with its extra ms over the location's best. */
+  movedTo: (PlacedShare & { extraMs: number | null }) | null;
+  /** First minute of the current rerouted streak; sinceStart when it began before the window. */
+  since: string | null;
+  sinceStart: boolean;
+}
+export interface LivePlan {
+  minute: (LiveMinute | null)[];
+  recent: LiveMinute & { rerouted: number; locations: number };
+  locations: Record<string, LiveLocation>;
+}
+export interface LiveSnapshot {
+  newest: string | null;
+  minutes: string[];
+  plans: Record<string, LivePlan>;
+  /** Last LIVE_RECENT_MINUTES per plan and location, in the RoutingMatrix shape. */
+  shares: Record<string, Record<string, PlacedShare[]>>;
+}
+
+/**
+ * The last LIVE_MINUTES one-minute buckets for every plan. Minutes still filling (at or
+ * after `now`'s minute, or with too few requests yet) are dropped. Each city is judged once, from its
+ * median over the whole window (5 probes a minute is too few to judge a minute alone).
+ */
+export function liveSnapshot(
+  raw: Record<string, ProbePoint[]>,
+  ctx: {
+    coloIdToIATA: Map<number, string>;
+    coloByIATA: Map<string, ColoPlace>;
+    locationByName: Map<string, LocationPlace>;
+    locationContinents: Record<string, string | null | undefined>;
+  },
+  now = Date.now(),
+): LiveSnapshot {
+  const filling = Math.floor(now / MINUTE) * MINUTE;
+  const timeOf = (p: ProbePoint) => Math.floor(Date.parse(p.time) / MINUTE) * MINUTE;
+  // Probes land over a minute or two, so the latest buckets are often partial. The newest
+  // minute shown is the latest one holding most of a typical minute's requests.
+  const perMinute = new Map<number, number>();
+  for (const pts of Object.values(raw)) for (const p of pts) {
+    const t = timeOf(p);
+    if (t < filling) perMinute.set(t, (perMinute.get(t) ?? 0) + (p.count || 0));
+  }
+  const totals = [...perMinute.values()].sort((a, b) => a - b);
+  const typical = totals.length ? totals[Math.floor(totals.length / 2)] : 0;
+  let newest = -Infinity;
+  for (const [t, n] of perMinute) if (n >= LIVE_COMPLETE_MINUTE * typical && t > newest) newest = t;
+  if (!Number.isFinite(newest)) return { newest: null, minutes: [], plans: {}, shares: {} };
+  const minuteTimes = Array.from({ length: LIVE_MINUTES }, (_, i) => newest - (LIVE_MINUTES - 1 - i) * MINUTE);
+  const first = minuteTimes[0];
+  const recentFrom = newest - (LIVE_RECENT_MINUTES - 1) * MINUTE;
+  const place = (pts: ProbePoint[], loc: string) =>
+    placeShares(citySharesOf(pts, ctx.coloIdToIATA), ctx.locationByName.get(loc.toUpperCase()), ctx.coloByIATA);
+
+  // Points in the window, per plan and location.
+  const byPlan: Record<string, Map<string, ProbePoint[]>> = {};
+  for (const [plan, pts] of Object.entries(raw)) {
+    const m = new Map<string, ProbePoint[]>();
+    for (const p of pts) {
+      const t = timeOf(p);
+      if (t < first || t > newest || !p.count) continue;
+      if (!m.has(p.locationName)) m.set(p.locationName, []);
+      m.get(p.locationName)!.push(p);
+    }
+    byPlan[plan] = m;
+  }
+  const window: Record<string, Record<string, PlacedShare[]>> = {};
+  for (const [plan, m] of Object.entries(byPlan)) window[plan] = Object.fromEntries([...m].map(([loc, pts]) => [loc, place(pts, loc)]));
+
+  const plans: Record<string, LivePlan> = {};
+  const shares: Record<string, Record<string, PlacedShare[]>> = {};
+  for (const [plan, m] of Object.entries(byPlan)) {
+    const minuteTotals = minuteTimes.map(() => ({ known: 0, off: 0, cross: 0 }));
+    const recentTotals = { known: 0, off: 0, cross: 0 };
+    const locations: Record<string, LiveLocation> = {};
+    shares[plan] = {};
+    for (const [loc, pts] of m) {
+      const home = ctx.locationContinents[loc];
+      const bestMs = bestLatency(window, loc);
+      const cities = new Map(window[plan][loc].map((s) => [s.iata, s]));
+      const kindOf = (iata: string): CellKind => {
+        const s = cities.get(iata);
+        return s ? cellKind(s, bestMs, home) : 'unknown';
+      };
+      const cells = minuteTimes.map(() => ({ known: 0, off: 0, cross: 0 }));
+      const recentCell = { known: 0, off: 0, cross: 0 };
+      for (const p of pts) {
+        const kind = kindOf(ctx.coloIdToIATA.get(coloIdOf(p.locationId)) ?? '?');
+        if (kind === 'unknown') continue;
+        const off = kind !== 'fast' ? p.count : 0, cross = kind === 'otherContinent' ? p.count : 0;
+        const i = (timeOf(p) - first) / MINUTE;
+        for (const c of [cells[i], minuteTotals[i], ...(timeOf(p) >= recentFrom ? [recentCell, recentTotals] : [])]) {
+          c.known += p.count; c.off += off; c.cross += cross;
+        }
+      }
+      const recentPts = pts.filter((p) => timeOf(p) >= recentFrom);
+      if (!recentPts.length) continue;
+      // Recent shares, judged by the whole window's medians so they agree with the strip.
+      const recent = place(recentPts, loc).map((s) => ({ ...s, medianMs: cities.get(s.iata)?.medianMs ?? s.medianMs }));
+      shares[plan][loc] = recent;
+      if (!recentCell.known) continue;
+      const strip = cells.map((c) => (c.known ? { off: c.off / c.known, cross: c.cross / c.known } : null));
+      const off = recentCell.off / recentCell.known;
+      const rerouted = off >= LIVE_REROUTED_SHARE;
+      let start = strip.length;
+      while (start > 0 && (strip[start - 1]?.off ?? 0) >= LIVE_REROUTED_SHARE) start--;
+      const moved = recent.find((s) => s.iata !== '?' && cellKind(s, bestMs, home) !== 'fast');
+      locations[loc] = {
+        recent,
+        strip,
+        off,
+        cross: recentCell.cross / recentCell.known,
+        rerouted,
+        movedTo: moved ? { ...moved, extraMs: moved.medianMs != null && bestMs != null ? Math.round(moved.medianMs - bestMs) : null } : null,
+        since: rerouted && start < strip.length ? new Date(minuteTimes[start]).toISOString() : null,
+        sinceStart: rerouted && start === 0,
+      };
+    }
+    const values = Object.values(locations);
+    plans[plan] = {
+      minute: minuteTotals.map((c) => (c.known ? { off: c.off / c.known, cross: c.cross / c.known } : null)),
+      recent: {
+        off: recentTotals.known ? recentTotals.off / recentTotals.known : 0,
+        cross: recentTotals.known ? recentTotals.cross / recentTotals.known : 0,
+        rerouted: values.filter((l) => l.rerouted).length,
+        locations: values.length,
+      },
+      locations,
+    };
+  }
+  return { newest: new Date(newest).toISOString(), minutes: minuteTimes.map((t) => new Date(t).toISOString()), plans, shares };
 }

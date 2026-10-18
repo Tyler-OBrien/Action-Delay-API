@@ -1,6 +1,6 @@
-// GET /api/served-from?location=BKK[&plans=free,enterprise][&from=&to=] -> where
+// GET /api/served-from?location=BKK[&plans=free,spectrum][&from=&to=] -> where
 // Cloudflare served that probe location, per plan: city shares, per-bucket shares,
-// latency and distance. Defaults (Enterprise + Free, last 24 h) are what /locations
+// latency and distance. Defaults (Spectrum + Free, last 24 h) are what /locations
 // uses; /routing-beta passes plans and its time range.
 //
 // The location and plans are checked against known values before they reach the
@@ -15,7 +15,8 @@ import { edgeCache, loadPlaces, msParam } from "../../lib/servedFromServer";
 
 export const prerender = false;
 
-const DEFAULT_PLANS = ["enterprise", "free"];
+// /locations: Spectrum (shown there as "Enterprise") and Free.
+const DEFAULT_PLANS = ["spectrum", "free"];
 
 export const GET: APIRoute = async ({ request, url }) => {
   const location = url.searchParams.get("location")?.trim().toUpperCase() ?? "";

@@ -19,7 +19,8 @@ import {
 const API = 'https://delay.cloudflare.chaika.me';
 // Same Worker served from an Enterprise zone and a Free zone, so the colo each one lands on shows
 // how plan affects routing. Both run every minute, which also tells us which agents are live.
-const ENTERPRISE_JOB = 'cloudflare-worker-uncached-10kb';
+// "Enterprise" here is the Spectrum job: Enterprise's best routing tier, the best case.
+const ENTERPRISE_JOB = 'cloudflare-worker-uncached-10kb-spectrum';
 const FREE_JOB = 'cloudflare-worker-uncached-10kb-free-plan';
 
 async function getJson<T>(url: string, pick: (json: any) => T[] | undefined): Promise<T[]> {
@@ -53,7 +54,7 @@ const coloIdToIATA = new Map<number, string>(colos.map(colo => [colo.ID, colo.IA
 async function servedFromPoints(plan: Plan): Promise<ProbePoint[] | null> {
 	let cache: Cache | null = null;
 	try { cache = (globalThis as any).caches?.default ?? null; } catch { cache = null; }
-	const key = new Request(`https://cache.internal/served-from/table/${plan}`);
+	const key = new Request(`https://cache.internal/served-from/table/${SERVED_FROM_JOBS[plan]}`);
 	const hit = await cache?.match(key).catch(() => undefined);
 	if (hit) return hit.json();
 	let endpoint: string;

@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cityColours, pct, summarise } from '../../lib/servedFrom';
 
-/** /locations shows these two; /routing-beta passes the selected plan (+ Enterprise). */
-const DEFAULT_PLANS = ['enterprise', 'free'];
+/**
+ * /locations shows these two, calling Spectrum (Enterprise's best routing tier) "Enterprise";
+ * /routing-beta passes the selected plan plus Spectrum.
+ */
+const DEFAULT_PLANS = ['spectrum', 'free'];
+const DEFAULT_LABELS = { spectrum: 'Enterprise' };
 const DAY = 24 * 60 * 60 * 1000;
+const PLAN_BLOCK_REM = 16;
 
 const cityText = (s) => (s.iata === '?' ? 'Unknown PoP' : s.iata);
 const fmtMs = (ms) => (ms == null ? '—' : ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`);
@@ -91,7 +96,7 @@ function PlanBlock({ label, data, colour, home, byDate }) {
 }
 
 /** "Where requests were served" for one location, loaded when its row is expanded. */
-export default function ServedFromPanel({ detailsId, location, plans = DEFAULT_PLANS, range = null }) {
+export default function ServedFromPanel({ detailsId, location, plans = DEFAULT_PLANS, range = null, labels = DEFAULT_LABELS }) {
   const [data, setData] = useState(null);
   const [state, setState] = useState('idle');
   const loadedKey = useRef(null);
@@ -116,7 +121,8 @@ export default function ServedFromPanel({ detailsId, location, plans = DEFAULT_P
     return () => details?.removeEventListener('toggle', load);
   }, [detailsId, query]);
 
-  if (state === 'loading') return <p class="chart-state">Loading where requests were served…</p>;
+  // Roughly the loaded height per plan, so an expanding row opens in one step rather than two.
+  if (state === 'loading') return <p class="chart-state" style={{ minHeight: `${plans.length * PLAN_BLOCK_REM}rem` }}>Loading where requests were served…</p>;
   if (!data?.plans || !plans.some((k) => data.plans[k]?.shares?.length)) return null;
 
   const keys = plans.filter((k) => data.plans[k]);
@@ -130,7 +136,7 @@ export default function ServedFromPanel({ detailsId, location, plans = DEFAULT_P
         <h3 class="text-base font-semibold m-0">Where requests were served</h3>
         <span class="text-xs text-gray">{spanText} · {byDate ? 'each bar is a slice of the range' : 'each hour shown in your time'}</span>
       </div>
-      {keys.map((k) => <PlanBlock key={k} label={data.plans[k].label ?? k} data={data.plans[k]} colour={colour} home={data.location} byDate={byDate} />)}
+      {keys.map((k) => <PlanBlock key={k} label={labels?.[k] ?? data.plans[k].label ?? k} data={data.plans[k]} colour={colour} home={data.location} byDate={byDate} />)}
     </section>
   );
 }
