@@ -197,7 +197,7 @@ const ColoTimelineChart = ({ locationName }) => {
         <select aria-label="Zone plan"
           value={selectedJob}
           onChange={(e) => setSelectedJob(e.target.value)}
-          class="bg-white dark:bg-slate-800 border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white text-xs rounded p-1.5"
+          class="bg-white dark:bg-slate-800 border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white text-xs rounded-sm p-1.5"
         >
           {JOB_OPTIONS.map(opt => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -210,7 +210,7 @@ const ColoTimelineChart = ({ locationName }) => {
             setCustomTimeRangeObj(null);
             setTimeRange(Number(e.target.value));
           }}
-          class="bg-white dark:bg-slate-800 border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white text-xs rounded p-1.5"
+          class="bg-white dark:bg-slate-800 border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-white text-xs rounded-sm p-1.5"
         >
           {SELECT_OPTIONS.map(opt => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>

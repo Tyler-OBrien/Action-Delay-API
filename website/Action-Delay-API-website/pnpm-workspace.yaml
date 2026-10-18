@@ -3,4 +3,4 @@ allowBuilds:
   sharp: true
   workerd: true
 minimumReleaseAgeExclude:
-  - astro@6.4.7
+  - astro@6.4.7 || 7.3.7

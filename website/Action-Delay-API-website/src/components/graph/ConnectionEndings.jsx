@@ -36,7 +36,7 @@ export default function ConnectionEndings({spec,chartSeries=[]}) {
   const category=data?.categories?.find(c=>c.code===code);
   const source=(row,index)=>{
     const chartIndex=chartSeries.findIndex(s=>s.sourceId===row.sourceId);
-    return <CompareTooltip label={row.sourceId}><span className="inline-block w-3 h-3 mr-2 rounded-sm" style={{backgroundColor:compareColor(row.label,chartIndex<0?pendingSourceIndex(spec,row.sourceId,index):chartIndex)}}/>{row.label}</CompareTooltip>;
+    return <CompareTooltip label={row.sourceId}><span className="inline-block w-3 h-3 mr-2 rounded-xs" style={{backgroundColor:compareColor(row.label,chartIndex<0?pendingSourceIndex(spec,row.sourceId,index):chartIndex)}}/>{row.label}</CompareTooltip>;
   };
   const categoryButton=c=><button type="button" className="underline decoration-dotted text-left" title={c.rawCodes.map(v=>v||'(blank)').join(', ')} aria-expanded={code===c.code} aria-controls="ending-lifetime-detail" onClick={()=>choose(c.code)}>{c.label}</button>;
   return <section aria-label="How connections ended" className="mt-5 border-t border-gray-200 dark:border-gray-700 pt-4">
@@ -50,7 +50,7 @@ export default function ConnectionEndings({spec,chartSeries=[]}) {
       </table></div>
       <div className="md:hidden mt-2 space-y-3">{data.rows.map((r,i)=><div key={r.sourceId} className="text-sm"><p className="font-medium">{source(r,i)}</p>{r.cells.map(c=><div key={c.code} className="flex justify-between gap-3 py-1">{categoryButton(data.categories.find(k=>k.code===c.code))}<span className="tabular-nums whitespace-nowrap">{countText(c)}</span></div>)}</div>)}</div>
     </>)}
-    <div id="ending-lifetime-detail">{category&&<div className="mt-3 rounded border border-gray-200 dark:border-gray-700 p-3 text-sm">
+    <div id="ending-lifetime-detail">{category&&<div className="mt-3 rounded-sm border border-gray-200 dark:border-gray-700 p-3 text-sm">
       <h4 className="font-medium">{category.label} · Median reported lifetime</h4>
       {(!detail||detail.loading)&&<p role="status">Loading lifetimes…</p>}
       {detail?.error&&<p role="status">Lifetimes could not be loaded.</p>}

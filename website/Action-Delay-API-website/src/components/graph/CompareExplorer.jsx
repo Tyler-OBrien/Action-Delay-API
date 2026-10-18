@@ -524,7 +524,7 @@ const ManualBuilder = (props) => {
             placeholder="Filter jobs…"
             className={`${SELECT_CLASS} w-full mb-2`}
           />
-          <div className="max-h-48 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded p-2 mb-3">
+          <div className="max-h-48 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-sm p-2 mb-3">
             {shown.map((job) => (
               <label key={job} className="flex items-center gap-2 py-0.5 text-sm cursor-pointer">
                 <input
@@ -598,7 +598,7 @@ const FactsTable = ({ facts }) => (
       <tbody>
         {(highlights(facts)?.ranked ?? facts.series.map((s, index) => ({ ...s, index }))).map((s) => (
           <tr key={s.label} className="border-b border-gray-100 dark:border-gray-800">
-            <td className="py-2 pr-4"><span className="inline-block w-3 h-3 rounded-sm mr-2" style={{ backgroundColor: compareColor(s.label, s.index) }} /><CompareTooltip label={s.sourceId}>{s.label}</CompareTooltip></td>
+            <td className="py-2 pr-4"><span className="inline-block w-3 h-3 rounded-xs mr-2" style={{ backgroundColor: compareColor(s.label, s.index) }} /><CompareTooltip label={s.sourceId}>{s.label}</CompareTooltip></td>
             <td className="py-2 pr-4"><Value value={s.typical} unit={s.unit} /></td>
             <td className="py-2 pr-4"><Value value={s.min} unit={s.unit} /></td>
             <td className="py-2 pr-4"><Value value={s.max} unit={s.unit} /></td>
@@ -666,7 +666,7 @@ function SourceSummaries({ result }) {
       const colorIndex = result.series.findIndex(line => line.sourceId === s.sourceId && line.label === s.label);
       const movement=s.buckets === 0 ? 'No readings in this window' : s.min === s.max ? 'No movement' : s.typical !== null && s.typical !== 0 && (s.max - s.min) / Math.abs(s.typical) < 0.02 ? 'Less than 2% movement' : '';
       return <article data-source-id={s.sourceId} key={`${s.sourceId}:${index}`} className="compare-summary-card min-w-0 flex flex-col rounded-lg border border-gray-200 dark:border-gray-700 p-2.5">
-        <h3 className="text-sm font-medium break-words"><span className="inline-block w-3 h-3 rounded-sm mr-2" style={{ backgroundColor: compareColor(s.label, colorIndex < 0 ? index : colorIndex) }} /><CompareTooltip label={`${s.label} — ${s.sourceId}`}>{view.label}</CompareTooltip></h3>
+        <h3 className="text-sm font-medium break-words"><span className="inline-block w-3 h-3 rounded-xs mr-2" style={{ backgroundColor: compareColor(s.label, colorIndex < 0 ? index : colorIndex) }} /><CompareTooltip label={`${s.label} — ${s.sourceId}`}>{view.label}</CompareTooltip></h3>
         <p className="text-lg font-semibold mt-1"><Value value={s.typical} unit={s.unit} /><span className="text-xs font-normal text-gray-500 dark:text-gray-400 ml-2">Typical value</span></p>
         <p className="compare-summary-status text-xs leading-4 min-h-4 text-gray-500 dark:text-gray-400">{[limitedHistory && 'Limited history', movement].filter(Boolean).join(' · ')}</p>
         <details className="text-xs mt-auto pt-1 text-gray-600 dark:text-gray-300">

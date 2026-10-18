@@ -12,7 +12,7 @@ export default function PerformanceDiscovery({ presets, curated, activePreset, a
   const activeKey=activePreset ? discoveryKey(activePreset.id,activeMetric) : null;
   const entryLink=e=><a key={e.key} data-astro-prefetch="false" data-discovery-key={e.key} href={discoveryHref(e,presets,curated)}
     aria-current={e.key===activeKey?'page':undefined}
-    className="block min-w-0 rounded px-2 py-2 text-left hover:bg-blue-50 dark:hover:bg-blue-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
+    className="block min-w-0 rounded-sm px-2 py-2 text-left hover:bg-blue-50 dark:hover:bg-blue-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
     onClick={event=>{
       if(event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.defaultPrevented) return;
       event.preventDefault();onSelect(e.preset);setSearch('');
@@ -38,6 +38,6 @@ export default function PerformanceDiscovery({ presets, curated, activePreset, a
       })}
     </div>
     {searching && <p role="status" className="text-xs text-gray-500 mt-2">{visible.length ? `${visible.length} comparisons match.` : 'No comparisons match.'}</p>}
-    {!searching && <button type="button" className="mt-4 text-sm underline rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500" aria-expanded={expanded} aria-controls="performance-discovery-list" onClick={()=>setExpanded(v=>!v)}>{expanded?'Show curated comparisons':'Show all comparisons'}</button>}
+    {!searching && <button type="button" className="mt-4 text-sm underline rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500" aria-expanded={expanded} aria-controls="performance-discovery-list" onClick={()=>setExpanded(v=>!v)}>{expanded?'Show curated comparisons':'Show all comparisons'}</button>}
   </section>;
 }

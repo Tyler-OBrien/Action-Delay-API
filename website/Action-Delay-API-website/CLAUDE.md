@@ -20,7 +20,9 @@ pnpm pagespreview     # Preview via Wrangler (simulates CF Pages environment)
 
 ## Architecture
 
-**Stack:** Astro 5 (SSR, server output) + Preact + Tailwind CSS, deployed to Cloudflare Workers via `@astrojs/cloudflare` adapter.
+**Stack:** Astro 7 (SSR, server output) + Preact + Tailwind CSS 4, deployed to Cloudflare Workers via `@astrojs/cloudflare` adapter.
+
+**Tailwind 4:** loaded with `@tailwindcss/vite` and `@import "tailwindcss"` at the top of `src/styles/global.css` (no `tailwind.config`). The site's own size/shadow tokens are `--fs-*` and `--elevation-*`. Don't name CSS variables `--text-*`, `--shadow-*`, `--color-*` etc., because Tailwind reads those names for its utilities, and an unlayered `:root` definition silently changes every `text-xl`/`shadow-md`. Element rules in `global.css` sit in `@layer base` so utilities still override them; class rules stay unlayered and win over utilities, as they did under v3.
 
 **Key architectural decisions:**
 - Pages fetch data server-side at render time from the backend API, then pass it to the client via `define:vars` / `globalThis` for live updates
