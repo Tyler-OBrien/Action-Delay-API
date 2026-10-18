@@ -36,7 +36,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
         public override string JobType => "Perf";
 
         public override string JobDescription => "Generic Perf Job";
-        public override int TargetExecutionSecond => 05;
+        public override int TargetExecutionSecond => 0;
         public override bool Enabled => _config.PerfConfig != null && (_config.PerfConfig.Enabled.HasValue == false || _config.PerfConfig is { Enabled: true });
 
         public override async Task BaseRun()
@@ -54,42 +54,13 @@ namespace Action_Delay_API_Core.Jobs.Performance
 
             var getDownloadTasks = _config.PerfConfig!.BasicDownloadJobList;
 
-            var jobDetails = new List<(DownloadJobGeneric downloadTask, int totalLocationRequests)>();
-            int totalLocationsAcrossAllJobs = 0;
+            var schedule = new PerfSplaySchedule(_config.PerfConfig!, RunLocations, DateTime.UtcNow);
 
             List<Task> runningJobs = new List<Task>();
             foreach (var downloadTask in getDownloadTasks)
             {
-                var allowedLocsHashset = new HashSet<string>(downloadTask.AllowedEdgeLocations ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
-                var locationsToUse = RunLocations.Count(location => location.Disabled == false &&
-                                                                         (allowedLocsHashset.Any() == false || allowedLocsHashset.Contains(location.Name)));
-                var totalLocationRequests = locationsToUse * (downloadTask.CountOfRequests ?? 1);
-
-
-                jobDetails.Add((downloadTask, totalLocationRequests));
-                totalLocationsAcrossAllJobs += totalLocationRequests;
-                //runningJobs.Add(RunSpecificJob(downloadTask));
+                runningJobs.Add(RunSpecificJob(downloadTask, schedule));
             }
-
-            double delayPerLocationMs = totalLocationsAcrossAllJobs > 0 ? (15_000.0 / totalLocationsAcrossAllJobs) : 0;
-            int cumulativeLocations = 0;
-
-            foreach (var (downloadTask, totalLocationRequests) in jobDetails)
-            {
-                int delayMs = (int)(cumulativeLocations * delayPerLocationMs);
-
-                if (delayMs > 0)
-                {
-                    runningJobs.Add(Task.Delay(delayMs).ContinueWith(_ => RunSpecificJob(downloadTask)).Unwrap());
-                }
-                else
-                {
-                    runningJobs.Add(RunSpecificJob(downloadTask));
-                }
-
-                cumulativeLocations += totalLocationRequests;
-            }
-
 
             runningJobs.Add(Task.Delay(5000));
             await Task.WhenAll(runningJobs);
@@ -204,11 +175,9 @@ namespace Action_Delay_API_Core.Jobs.Performance
         }
 
 
-        public async Task RunSpecificJob(DownloadJobGeneric downloadJobConfig)
+        public async Task RunSpecificJob(DownloadJobGeneric downloadJobConfig, PerfSplaySchedule schedule)
         {
-            var allowedLocsHashset = new HashSet<string>(downloadJobConfig.AllowedEdgeLocations ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
-            var locationsToUse = RunLocations.Where(location =>
-                location.Disabled == false && (allowedLocsHashset.Any() == false || allowedLocsHashset.Contains(location.Name) ) ).ToList();
+            var locationsToUse = PerfSplay.LocationsFor(RunLocations, downloadJobConfig.AllowedEdgeLocations, emptyMeansAll: true);
 
             var name = downloadJobConfig.Name;
             var url = downloadJobConfig.Endpoint;
@@ -237,43 +206,8 @@ namespace Action_Delay_API_Core.Jobs.Performance
             }
 
             var cancellationTokenSource = new CancellationTokenSource();
-            if (downloadJobConfig.DisablePrewarmup == false)
-            {
-                try
-                {
-                    Dictionary<Location, Task> preInitWarmTasks = new();
-                    foreach (var location in locationsToUse)
-                    {
-                        preInitWarmTasks.Add(location,
-                            SendRequestWarmup(location, downloadJobConfig, resolvedDnsNameserverIP,
-                                CancellationToken.None));
-                    }
 
-                    foreach (var preInitTask in preInitWarmTasks)
-                    {
-                        try
-                        {
-                            await preInitTask.Value.WaitAsync(TimeSpan.FromMinutes(2), cancellationTokenSource.Token); ;
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger.LogCritical(ex,
-                                $"{name}: Failure warming location: {preInitTask.Key.DisplayName ?? preInitTask.Key.Name}, removing from list..");
-                            locationsToUse.Remove(preInitTask.Key);
-                        }
-                    }
-
-                    _logger.LogInformation(
-                        $"Finished Pre-Warm: {preInitWarmTasks.Count(task => task.Value.IsCompletedSuccessfully)} Locations Completely Successfully. Failed Locations: {string.Join(", ", preInitWarmTasks.Where(task => task.Value.IsFaulted).Select(task => task.Key.DisplayName ?? task.Key.Name))}");
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogCritical(ex,
-                        $"Failure running PreWarmAction for {name}");
-                }
-            }
-
-            var runningLocations = new Dictionary<(Location location, int num), Task<Result<SerializableHttpResponse>>>();
+            var runningLocations = new Dictionary<(Location location, int num), Task<Result<SerializableHttpResponse>?>>();
 
             var finishedLocationStatus = new List<PerformanceLocationReturn>();
 
@@ -285,41 +219,24 @@ namespace Action_Delay_API_Core.Jobs.Performance
 
             var runCounts = locations.Count * requestCount;
 
-            // Start monitoring on each Location
-            if (requestCount == 1)
+            // Each request waits for its slot in the minute. The location is warmed right before its first request.
+            foreach (var location in locations)
             {
-                foreach (var location in locations)
+                Func<Task<bool>>? warm = null;
+                if (downloadJobConfig.DisablePrewarmup == false)
                 {
-
-                    for (int i = 0; i < (downloadJobConfig.CountOfRequests ?? 1); i++)
-                    {
-                        var task = BaseRunLocation(location, downloadJobConfig, resolvedDnsNameserverIP,
-                            cancellationTokenSource.Token);
-                        runningLocations[(location, i)] = task;
-                    }
+                    var warmTask = new Lazy<Task<bool>>(() => TryWarmLocation(location, downloadJobConfig, resolvedDnsNameserverIP, cancellationTokenSource.Token));
+                    warm = () => warmTask.Value;
                 }
-            }
-            else
-            {
-                // Stagger multiple requests over 10 seconds in batches
-                var delayBetweenBatches = TimeSpan.FromSeconds(10.0 / requestCount);
 
                 for (int i = 0; i < requestCount; i++)
                 {
-                    foreach (var location in locations)
-                    {
-                        var task = BaseRunLocation(location, downloadJobConfig, resolvedDnsNameserverIP, cancellationTokenSource.Token);
-                        runningLocations[(location, i)] = task;
-                    }
-
-                    // Wait before starting next batch (except for the last batch)
-                    if (i < requestCount - 1)
-                    {
-                        await Task.Delay(delayBetweenBatches, cancellationTokenSource.Token);
-                    }
+                    var slot = schedule.SlotFor(PerfSplay.KindDownload, name, location.Name, i);
+                    runningLocations[(location, i)] = PerfSplay.RunInSlot(slot, warm,
+                        () => BaseRunLocation(location, downloadJobConfig, resolvedDnsNameserverIP, cancellationTokenSource.Token));
                 }
             }
-            
+
             SentrySdk.AddBreadcrumb($"Started Locations for {name}");
 
             try
@@ -337,6 +254,13 @@ namespace Action_Delay_API_Core.Jobs.Performance
                         try
                         {
                             taskResult = await completedTask.WaitAsync(TimeSpan.FromMinutes(2), cancellationTokenSource.Token); 
+                            if (taskResult == null)
+                            {
+                                // Warmup failed, so this location sits the run out rather than counting as a failure.
+                                runningLocations.Remove(completedKvp);
+                                runCounts--;
+                                continue;
+                            }
                         }
                         catch (OperationCanceledException ex)
                         {
@@ -555,6 +479,22 @@ namespace Action_Delay_API_Core.Jobs.Performance
                     return trySplit[1];
             }
             return null;
+        }
+
+        private async Task<bool> TryWarmLocation(Location location, DownloadJobGeneric jobConfig, string? overridenCustomNameServerResolved, CancellationToken token)
+        {
+            try
+            {
+                await SendRequestWarmup(location, jobConfig, overridenCustomNameServerResolved, CancellationToken.None)
+                    .WaitAsync(TimeSpan.FromMinutes(2), token);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogCritical(ex,
+                    $"{jobConfig.Name}: Failure warming location: {location.DisplayName ?? location.Name}, removing from this run..");
+                return false;
+            }
         }
 
         private async Task<Result<SerializableHttpResponse>> SendRequestWarmup(Location location, DownloadJobGeneric jobConfig, string? overridenCustomNameServerResolved, CancellationToken token)

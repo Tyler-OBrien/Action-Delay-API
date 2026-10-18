@@ -38,7 +38,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
         public override string JobType => "Perf";
 
         public override string JobDescription => "Generic Perf Job";
-        public override int TargetExecutionSecond => 20;
+        public override int TargetExecutionSecond => 0;
 
         public override bool Enabled => _config.PerfConfig != null &&
                                         (_config.PerfConfig.Enabled.HasValue == false || _config.PerfConfig is
@@ -61,11 +61,13 @@ namespace Action_Delay_API_Core.Jobs.Performance
 
             var getDownloadTasks = _config.PerfConfig!.S3DownloadJobs;
 
+            var schedule = new PerfSplaySchedule(_config.PerfConfig!, RunLocations, DateTime.UtcNow);
+
             List<Task> runningJobs = new List<Task>();
             foreach (var uploadTask in getDownloadTasks)
             {
 
-                runningJobs.Add(RunSpecificJob(uploadTask));
+                runningJobs.Add(RunSpecificJob(uploadTask, schedule));
             }
 
             runningJobs.Add(Task.Delay(1000));
@@ -169,48 +171,16 @@ namespace Action_Delay_API_Core.Jobs.Performance
         }
 
 
-        public async Task RunSpecificJob(DownloadS3Job s3Job)
+        public async Task RunSpecificJob(DownloadS3Job s3Job, PerfSplaySchedule schedule)
         {
-            var allowedLocsHashset = new HashSet<string>(s3Job.AllowedEdgeLocations, StringComparer.OrdinalIgnoreCase);
-            var locationsToUse = RunLocations.Where(location =>
-                location.Disabled == false && allowedLocsHashset.Contains(location.Name)).ToList();
+            var locationsToUse = PerfSplay.LocationsFor(RunLocations, s3Job.AllowedEdgeLocations, emptyMeansAll: false);
             var name = s3Job.Name;
             var cancellationTokenSource = new CancellationTokenSource();
-            try
-            {
-                // Virtual-host style requests go to {bucket}.{endpoint}; path style goes to {endpoint}.
-                // Warm the same hostname the real requests will use.
-                var warmupUrl = GetWarmupUrl(s3Job.Endpoint, s3Job.BucketName, s3Job.UsePathStyle is true);
-                Dictionary<Location, Task> preInitWarmTasks = new();
-                foreach (var location in locationsToUse)
-                {
-                    preInitWarmTasks.Add(location, SendRequestWarmup(location, warmupUrl, s3Job, CancellationToken.None));
-                }
+            // Virtual-host style requests go to {bucket}.{endpoint}; path style goes to {endpoint}.
+            // Warm the same hostname the real requests will use.
+            var warmupUrl = GetWarmupUrl(s3Job.Endpoint, s3Job.BucketName, s3Job.UsePathStyle is true);
 
-                foreach (var preInitTask in preInitWarmTasks)
-                {
-                    try
-                    {
-                        await preInitTask.Value;
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogCritical(ex,
-                            $"{name}: Failure warming location: {preInitTask.Key.DisplayName ?? preInitTask.Key.Name}, removing from this run");
-                        locationsToUse.Remove(preInitTask.Key);
-                    }
-                }
-
-                _logger.LogInformation(
-                    $"Finished Pre-Warm: {preInitWarmTasks.Count(task => task.Value.IsCompletedSuccessfully)} Locations Completely Successfully. Failed Locations: {string.Join(", ", preInitWarmTasks.Where(task => task.Value.IsFaulted).Select(task => task.Key.DisplayName ?? task.Key.Name))}");
-            }
-            catch (Exception ex)
-            {
-                _logger.LogCritical(ex,
-                    $"Failure running PreWarmAction for {name}");
-            }
-
-            var runningLocations = new Dictionary<Location, Task<Result<SerializableHttpResponse>>>();
+            var runningLocations = new Dictionary<Location, Task<Result<SerializableHttpResponse>?>>();
 
             var finishedLocationStatus = new Dictionary<Location, DownloadS3PerformanceLocationReturn>();
 
@@ -230,8 +200,11 @@ namespace Action_Delay_API_Core.Jobs.Performance
                 string getUrl = newClient.GenerateDownloadUrl(s3Job.BucketName, objectName, TimeSpan.FromSeconds(900));
 
 
-                var task = BaseRunLocation(newClient, location, objectName, getUrl, s3Job, cancellationTokenSource.Token);
-                runningLocations[location] = task;
+                // Wait for this location's slot in the minute, then warm it and send the real request.
+                var slot = schedule.SlotFor(PerfSplay.KindS3Download, name, location.Name);
+                runningLocations[location] = PerfSplay.RunInSlot(slot,
+                    () => TryWarmLocation(name, location, () => SendRequestWarmup(location, warmupUrl, s3Job, CancellationToken.None)),
+                    () => BaseRunLocation(newClient, location, objectName, getUrl, s3Job, cancellationTokenSource.Token));
             }
 
             SentrySdk.AddBreadcrumb($"Started Locations for {name}");
@@ -251,6 +224,13 @@ namespace Action_Delay_API_Core.Jobs.Performance
                         try
                         {
                             taskResult = await completedTask.WaitAsync(TimeSpan.FromMinutes(2), cancellationTokenSource.Token);
+                            if (taskResult == null)
+                            {
+                                // Warmup failed, so this location sits the run out rather than counting as a failure.
+                                runningLocations.Remove(completedLocation);
+                                locations.Remove(completedLocation);
+                                continue;
+                            }
                         }
                         catch (OperationCanceledException ex)
                         {
@@ -470,6 +450,21 @@ namespace Action_Delay_API_Core.Jobs.Performance
                     return trySplit[1];
             }
             return null;
+        }
+
+        private async Task<bool> TryWarmLocation(string name, Location location, Func<Task> warmup)
+        {
+            try
+            {
+                await warmup().WaitAsync(TimeSpan.FromMinutes(2));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogCritical(ex,
+                    $"{name}: Failure warming location: {location.DisplayName ?? location.Name}, removing from this run");
+                return false;
+            }
         }
 
         private async Task<Result<SerializableHttpResponse>> SendRequestWarmup(Location location, string url, DownloadS3Job job,

@@ -114,6 +114,9 @@ namespace Action_Delay_API_Core.Models.Local
         public List<DownloadS3Job> S3DownloadJobs { get; set; }
         public List<UploadJobGeneric> UploadJobs { get; set; }
 
+        // Seconds of each minute the perf probes are spread across (see PerfSplay). Null = 45, 0 = fire everything at once.
+        public int? SplayWindowSeconds { get; set; }
+
         // Sent with every request, just basic auth on endpoints
         public string Secret { get; set; }
     }
@@ -146,6 +149,9 @@ namespace Action_Delay_API_Core.Models.Local
         public bool NoConnectionKeepAlive { get; set; }
 
         public int? CountOfRequests { get; set; }
+
+        // Fire at the start of the run instead of taking a slot in the minute, e.g. for cold start tests.
+        public bool DisableSplay { get; set; }
     }
 
 
@@ -171,6 +177,7 @@ namespace Action_Delay_API_Core.Models.Local
 
         public bool? CheckUploadedContentHash { get; set; }
 
+        public bool DisableSplay { get; set; }
     }
 
 
@@ -198,6 +205,7 @@ namespace Action_Delay_API_Core.Models.Local
 
         public bool? UsePathStyle { get; set; }
 
+        public bool DisableSplay { get; set; }
     }
 
     public class UploadS3Job
@@ -230,6 +238,8 @@ namespace Action_Delay_API_Core.Models.Local
         public bool? DeleteWithVersionId { get; set; }
 
         public bool? UsePathStyle { get; set; }
+
+        public bool DisableSplay { get; set; }
     }
 
     public class CertificateRenewalDelayJob : BaseConfig

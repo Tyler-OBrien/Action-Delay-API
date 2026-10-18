@@ -36,7 +36,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
         public override string JobType => "Perf";
 
         public override string JobDescription => "Generic Perf Job";
-        public override int TargetExecutionSecond => 50;
+        public override int TargetExecutionSecond => 0;
 
         public override bool Enabled => _config.PerfConfig != null &&
                                         (_config.PerfConfig.Enabled.HasValue == false || _config.PerfConfig is
@@ -57,11 +57,13 @@ namespace Action_Delay_API_Core.Jobs.Performance
 
             var getDownloadTasks = _config.PerfConfig!.UploadJobs;
 
+            var schedule = new PerfSplaySchedule(_config.PerfConfig!, RunLocations, DateTime.UtcNow);
+
             List<Task> runningJobs = new List<Task>();
             foreach (var uploadTask in getDownloadTasks)
             {
 
-                runningJobs.Add(RunSpecificJob(uploadTask));
+                runningJobs.Add(RunSpecificJob(uploadTask, schedule));
             }
 
             runningJobs.Add(Task.Delay(5000));
@@ -164,45 +166,13 @@ namespace Action_Delay_API_Core.Jobs.Performance
         }
 
 
-        public async Task RunSpecificJob(UploadJobGeneric job)
+        public async Task RunSpecificJob(UploadJobGeneric job, PerfSplaySchedule schedule)
         {
-            var allowedLocsHashset = new HashSet<string>(job.AllowedEdgeLocations, StringComparer.OrdinalIgnoreCase);
-            var locationsToUse = RunLocations.Where(location =>
-                location.Disabled == false && allowedLocsHashset.Contains(location.Name)).ToList();
+            var locationsToUse = PerfSplay.LocationsFor(RunLocations, job.AllowedEdgeLocations, emptyMeansAll: false);
             var name = job.Name;
             var cancellationTokenSource = new CancellationTokenSource();
-            try
-            {
-                Dictionary<Location, Task> preInitWarmTasks = new();
-                foreach (var location in locationsToUse)
-                {
-                    preInitWarmTasks.Add(location, SendRequestWarmup(location, job, CancellationToken.None));
-                }
 
-                foreach (var preInitTask in preInitWarmTasks)
-                {
-                    try
-                    {
-                        await preInitTask.Value.WaitAsync(TimeSpan.FromMinutes(2), cancellationTokenSource.Token);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogCritical(ex,
-                            $"{name}: Failure warming location: {preInitTask.Key.DisplayName ?? preInitTask.Key.Name}, removing from run...");
-                        locationsToUse.Remove(preInitTask.Key);
-                    }
-                }
-
-                _logger.LogInformation(
-                    $"Finished Pre-Warm: {preInitWarmTasks.Count(task => task.Value.IsCompletedSuccessfully)} Locations Completely Successfully for {job.Name}. Failed Locations: {string.Join(", ", preInitWarmTasks.Where(task => task.Value.IsFaulted).Select(task => task.Key.DisplayName ?? task.Key.Name))}");
-            }
-            catch (Exception ex)
-            {
-                _logger.LogCritical(ex,
-                    $"Failure running PreWarmAction for {name}");
-            }
-
-            var runningLocations = new Dictionary<Location, Task<Result<SerializableHttpResponse>>>();
+            var runningLocations = new Dictionary<Location, Task<Result<SerializableHttpResponse>?>>();
 
             var finishedLocationStatus = new Dictionary<Location, UploadPerformanceLocationReturn>();
 
@@ -214,8 +184,11 @@ namespace Action_Delay_API_Core.Jobs.Performance
             foreach (var location in locations)
             {
 
-                var task = BaseRunLocation(location, cancellationTokenSource.Token, job);
-                runningLocations[location] = task;
+                // Wait for this location's slot in the minute, then warm it and send the real request.
+                var slot = schedule.SlotFor(PerfSplay.KindUpload, name, location.Name);
+                runningLocations[location] = PerfSplay.RunInSlot(slot,
+                    () => TryWarmLocation(name, location, () => SendRequestWarmup(location, job, CancellationToken.None)),
+                    () => BaseRunLocation(location, cancellationTokenSource.Token, job));
             }
 
             SentrySdk.AddBreadcrumb($"Started Locations for {name}");
@@ -234,7 +207,14 @@ namespace Action_Delay_API_Core.Jobs.Performance
                         Result<SerializableHttpResponse>? taskResult = null;
                         try
                         {
-                            taskResult = await completedTask.WaitAsync(TimeSpan.FromMinutes(2), cancellationTokenSource.Token); 
+                            taskResult = await completedTask.WaitAsync(TimeSpan.FromMinutes(2), cancellationTokenSource.Token);
+                            if (taskResult == null)
+                            {
+                                // Warmup failed, so this location sits the run out rather than counting as a failure.
+                                runningLocations.Remove(completedLocation);
+                                locations.Remove(completedLocation);
+                                continue;
+                            }
                         }
                         catch (OperationCanceledException ex)
                         {
@@ -454,6 +434,21 @@ namespace Action_Delay_API_Core.Jobs.Performance
             return null;
         }
 
+
+        private async Task<bool> TryWarmLocation(string name, Location location, Func<Task> warmup)
+        {
+            try
+            {
+                await warmup().WaitAsync(TimeSpan.FromMinutes(2));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogCritical(ex,
+                    $"{name}: Failure warming location: {location.DisplayName ?? location.Name}, removing from this run");
+                return false;
+            }
+        }
 
         private async Task<Result<SerializableHttpResponse>> SendRequestWarmup(Location location, UploadJobGeneric job,
             CancellationToken token)

@@ -47,6 +47,8 @@ public class PerfJobOutcomeTests : IDisposable
             PerfConfig = new PerfConfig
             {
                 Enabled = true,
+                // Fire immediately instead of waiting for a slot in the minute.
+                SplayWindowSeconds = 0,
                 BasicDownloadJobList = new List<DownloadJobGeneric>
                 {
                     new()
@@ -125,6 +127,32 @@ public class PerfJobOutcomeTests : IDisposable
         Assert.Equal("insufficient_coverage", run.Outcome);
         Assert.All(_emittedLocations, row => Assert.Equal("upstream_status", row.Outcome));
         Assert.All(_emittedLocations, row => Assert.Equal(FailureReason.Status5xx, row.FailureReason));
+    }
+
+    [Fact]
+    public async Task WarmupFailure_DropsTheLocationWithoutCountingItAsAFailure()
+    {
+        _configMock.Object.Value.PerfConfig!.BasicDownloadJobList[0].DisablePrewarmup = false;
+        _queueMock
+            .Setup(x => x.HTTP(It.IsAny<NATSHttpRequest>(), It.IsAny<Location>(),
+                It.IsAny<CancellationToken>(), It.IsAny<int>()))
+            .Returns<NATSHttpRequest, Location, CancellationToken, int>((request, location, _, _) =>
+                location.Name == "location1" && request.URL.EndsWith("/")
+                    ? throw new TimeoutException("warmup never answered")
+                    : Task.FromResult(Result.Ok(new SerializableHttpResponse
+                    {
+                        WasSuccess = true,
+                        StatusCode = System.Net.HttpStatusCode.OK,
+                        Headers = new Dictionary<string, string>(),
+                        ResponseTimeMs = 42,
+                    })));
+
+        await NewJob().BaseRun();
+
+        var run = Assert.Single(_emittedRuns);
+        Assert.Equal("Success", run.RunStatus);
+        var row = Assert.Single(_emittedLocations);
+        Assert.Equal("location2", row.LocationName);
     }
 
     // Deliberately no success-path test here. GenericDownloadBaseJob.BaseRun contains an unconditional
