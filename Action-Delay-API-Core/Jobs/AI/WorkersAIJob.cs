@@ -12,7 +12,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Action_Delay_API_Core.Broker;
 using Action_Delay_API_Core.Extensions;
-using Action_Delay_API_Core.Models.CloudflareAPI.AI;
 using Action_Delay_API_Core.Models.Database.Clickhouse;
 using Action_Delay_API_Core.Models.Database.Postgres;
 using Action_Delay_API_Core.Models.Errors;
@@ -76,98 +75,9 @@ namespace Action_Delay_API_Core.Jobs.AI
         {
             CaptureLocationSnapshot();
 
-            List<AIGetModelsResponse.AIGetModelsResponseDTO> models = null;
-            var tryFindData = await _dbContext.GenericJobData.FirstOrDefaultAsync(data => data.JobName == InternalName);
             var prefetchJobData = await _dbContext.JobData.AsTracking().Where(job => job.JobType == JobType).ToListAsync();
             var listOfJobNames = new List<string>(prefetchJobData.Select(job => job.InternalJobName));
             var prefetchJobLocsData = await _dbContext.JobLocations.AsTracking().Where(job => listOfJobNames.Contains(job.InternalJobName)).ToListAsync();
-
-            var tryGetAIModels =
-               await _apiBroker.GetAIModels(_config.AI.AccountId, _config.AI.API_Key, CancellationToken.None);
-            if (tryGetAIModels.IsFailed)
-            {
-                _logger.LogCritical($"Failure getting Worker AI Models, logs: {tryGetAIModels.Errors?.FirstOrDefault()?.Message}");
-            }
-            if (tryGetAIModels.IsSuccess && tryGetAIModels.Value?.Result?.Any() == false)
-            {
-                _logger.LogCritical($"Failure getting Worker AI Models, empty result, logs: {tryGetAIModels.Errors?.FirstOrDefault()?.Message}");
-            }
-
-            if (tryGetAIModels.IsSuccess && (tryGetAIModels.Value?.Result?.Any() ?? false))
-            {
-                var getValue = tryGetAIModels.Value;
-                models = getValue.Result.ToList();
-                if (tryFindData == null)
-                {
-                    tryFindData = new GenericJobData()
-                    {
-                        JobName = InternalName
-                    };
-                    _dbContext.GenericJobData.Add(tryFindData);
-                }
-                tryFindData.LastUpdated = DateTime.UtcNow;
-                tryFindData.Value = JsonSerializer.Serialize(models);
-                tryFindData.Metadata = "Updated";
-                await TrySave(true);
-                _logger.LogInformation($"Got AI Models, updated DB, count: {getValue.Result.Length}");
-            }
-            else if (tryFindData != null)
-            {
-                _logger.LogInformation($"Using in-db AI Models since API is not available");
-                var getModels =
-                    JsonSerializer.Deserialize<AIGetModelsResponse.AIGetModelsResponseDTO[]>(
-                        tryFindData.Value);
-                models = getModels.ToList();
-            }
-            else
-            {
-                throw new Exception("Could not get model data, nothing in DB and API did not respond right.");
-            }
-
-            var tryGetStaticDBData = await _dbContext.GenericJobData.FirstOrDefaultAsync(data => data.JobName == InternalName + "_static");
-            if (tryGetStaticDBData != null)
-            {
-                int injectedModels = 0;
-                try
-                {
-                    var getStaticModels =
-                        JsonSerializer.Deserialize<AIGetModelsResponse.AIGetModelsResponseDTO[]>(
-                            tryGetStaticDBData.Value);
-                    foreach (var staticModel in getStaticModels)
-                    {
-                        var tryGetCurrent = models.FirstOrDefault(model =>
-                            model.Name.Equals(staticModel.Name, StringComparison.OrdinalIgnoreCase));
-                        if (tryGetCurrent == null)
-                        {
-                            models.Add(staticModel);
-                            injectedModels += 1;
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Error deseralizing custom static ai model config data");
-                }
-
-                _logger.LogInformation($"Injected {injectedModels} models from static config");
-            }
-            else
-            {
-                _logger.LogInformation($"No Static models from ${InternalName + "_static"}");
-            }
-
-            models.RemoveAll(model =>
-            {
-                var deprecationProp = model.Properties?
-                    .FirstOrDefault(p => p.PropertyId == "planned_deprecation_date");
-
-                if (deprecationProp == null) return false;
-
-                var dateString = deprecationProp.GetStringValue();
-
-                return DateTime.TryParse(dateString, out var deprecationDate)
-                       && deprecationDate.Date <= DateTime.Today; 
-            });
 
             var locationsEnabled = new HashSet<string>(_config.AI.Locations, StringComparer.OrdinalIgnoreCase);
             var getUsableLocations = RunLocations.Where(location =>
@@ -179,28 +89,21 @@ namespace Action_Delay_API_Core.Jobs.AI
 
             await PreWarmAction(getUsableLocations);
             List<Task> runningJobs = new List<Task>();
+            // The model list is ours (AIJobConfigs), not Cloudflare's catalog API.
             List<string> modelswithNoConfigs = new List<string>();
-            List<string> skippedPartners = new List<string>();
-            foreach (var model in models.DistinctBy(model => model.Name))
+            foreach (var modelName in _jobConfigs.ModelNames)
             {
-                // Billed per request, so deliberately not probed; kept out of the "no config" list.
-                if (AIJobConfigs.IsPartner(model))
-                {
-                    skippedPartners.Add(model.Name);
-                    continue;
-                }
-                var tryGetModelConfig = _jobConfigs.GetConfig(model);
+                var tryGetModelConfig = _jobConfigs.GetConfig(modelName);
                 if (tryGetModelConfig == null)
                 {
-                    _logger.LogInformation($"Could not get AI model config for {model.Name}");
-                    modelswithNoConfigs.Add(model.Name);
+                    modelswithNoConfigs.Add(modelName);
                     continue;
                 }
-                runningJobs.Add(RunAIModel(model, tryGetModelConfig, getUsableLocations));
+                runningJobs.Add(RunAIModel(modelName, tryGetModelConfig, getUsableLocations));
             }
             runningJobs.Add(Task.Delay(5000));
             await Task.WhenAll(runningJobs);
-            _logger.LogInformation($"Running with {models.Count} models, skipped {skippedPartners.Count} partner (billed) models: {string.Join(", ", skippedPartners)}, Models with no config: {(modelswithNoConfigs.Any() ? string.Join(", ", modelswithNoConfigs) : "none")}");
+            _logger.LogInformation($"Running with {_jobConfigs.ModelNames.Count - modelswithNoConfigs.Count} models{(modelswithNoConfigs.Any() ? $", failed to build a request for: {string.Join(", ", modelswithNoConfigs)}" : "")}");
             try
             {
                 if (Runs.Any())
@@ -323,7 +226,7 @@ namespace Action_Delay_API_Core.Jobs.AI
         }
 
 
-        public async Task RunAIModel(AIGetModelsResponse.AIGetModelsResponseDTO model, AIJobConfig config, List<Location> locations)
+        public async Task RunAIModel(string modelName, AIJobConfig config, List<Location> locations)
         {
             var RunningLocations  = new Dictionary<Location, Task<Result<SerializableHttpResponse>>>();
             
@@ -359,13 +262,13 @@ namespace Action_Delay_API_Core.Jobs.AI
                         catch (OperationCanceledException ex)
                         {
                             _logger.LogWarning(ex,
-                                $"{model.Name} had {completedLocation} time out.");
+                                $"{modelName} had {completedLocation} time out.");
                             taskResult = null;
                         }
                         catch (Exception ex)
                         {
                             _logger.LogWarning(ex,
-                                $"{model.Name} had {completedLocation} error out.");
+                                $"{modelName} had {completedLocation} error out.");
                             taskResult = null;
                         }
 
@@ -408,7 +311,7 @@ namespace Action_Delay_API_Core.Jobs.AI
                             catch (Exception ex)
                             {
                                 _logger.LogWarning(ex,
-                                    $"Failure parsing response for {model.Name} from {completedLocation.Name}");
+                                    $"Failure parsing response for {modelName} from {completedLocation.Name}");
                                 FinishedLocationStatus.Add(completedLocation, new AILocationReturn(false, 0, DateTime.UtcNow, GetColoId(tryGetValue.Headers), null, TryGetBindingDir(tryGetValue.Headers))
                             {
                                 // Same attribution rule as everywhere else: the target is only blamed
@@ -468,7 +371,7 @@ namespace Action_Delay_API_Core.Jobs.AI
                     catch (OperationCanceledException)
                     {
                         _logger.LogInformation(
-                            $"{model.Name} had {RunningLocations.Count} locations, namely: {String.Join(", ", RunningLocations.Select(loc => loc.Key.DisplayName ?? loc.Key.Name))} timed out.");
+                            $"{modelName} had {RunningLocations.Count} locations, namely: {String.Join(", ", RunningLocations.Select(loc => loc.Key.DisplayName ?? loc.Key.Name))} timed out.");
                         /* NOM NOM */
                     }
                 }
@@ -516,7 +419,7 @@ namespace Action_Delay_API_Core.Jobs.AI
                 FinishedRunInsertLater(
                     new ClickhouseJobRun()
                     {
-                        JobName = model.Name,
+                        JobName = modelName,
                         // Half the locations succeeding is the bar. Written once and used for both
                         // fields: the previous "All(...) ||" disjunct was vacuously true when nothing
                         // reported at all, so a run where every location fell over recorded
@@ -535,7 +438,7 @@ namespace Action_Delay_API_Core.Jobs.AI
                     }, FinishedLocationStatus.ToList().Select(
                             locationDataKv => new ClickhouseJobLocationRun()
                             {
-                                JobName = model.Name,
+                                JobName = modelName,
                                 RunStatus = locationDataKv.Value.Success ? "Success": "Failure",
                                 Outcome = locationDataKv.Value.Outcome.ToColumnValue(),
                                 FailureReason = FailureReason.Sanitize(locationDataKv.Value.FailureReasonCode),
@@ -545,13 +448,13 @@ namespace Action_Delay_API_Core.Jobs.AI
                                 ResponseLatency = locationDataKv.Value.Duration,
                                 BindingResponseLatency = locationDataKv.Value.BindingDuration ?? 0,
                                 ColoId = locationDataKv.Value.ColoId ?? 0,
-                            }).ToList(), errors?.Any() == false ? new List<ClickhouseAPIError>() :  errors.Select(error => ClickhouseAPIError.CreateFromCustomError(model.Name, error)).ToList() ?? null);
+                            }).ToList(), errors?.Any() == false ? new List<ClickhouseAPIError>() :  errors.Select(error => ClickhouseAPIError.CreateFromCustomError(modelName, error)).ToList() ?? null);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error inserting run statistics into Clickhouse");
             }
-            _logger.LogInformation($"{model.Name} done: We got {FinishedLocationStatus.Count(pair => pair.Value.Success)} successful locations and {errors.Count} errors.");
+            _logger.LogInformation($"{modelName} done: We got {FinishedLocationStatus.Count(pair => pair.Value.Success)} successful locations and {errors.Count} errors.");
         }
 
         public ConcurrentBag<ClickhouseJobRun> Runs = new ConcurrentBag<ClickhouseJobRun>();

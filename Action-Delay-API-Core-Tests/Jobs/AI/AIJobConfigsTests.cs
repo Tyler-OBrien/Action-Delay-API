@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
 using Action_Delay_API_Core.Jobs.AI;
-using Action_Delay_API_Core.Models.CloudflareAPI.AI;
 using Action_Delay_API_Core.Models.Local;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -9,136 +8,71 @@ using Xunit;
 namespace Action_Delay_API_Core_Tests.Jobs.AI;
 
 /// <summary>
-/// Every model in the Workers AI catalog (October 2026) gets a request format, except partner
-/// models, which are billed per request and skipped. The payload checks pin the formats that were
-/// verified against the live AI Worker, including which models must not get max_tokens.
+/// The job runs exactly the models listed in AIJobConfigs (Cloudflare's catalog API isn't read).
+/// Every listed model must build a request; partner (billed), access-gated and undeployed models
+/// must not be listed. The payload checks pin the formats verified against the live AI Worker,
+/// including which models must not get max_tokens.
 /// </summary>
 public class AIJobConfigsTests
 {
     private readonly AIJobConfigs _configs = new(Options.Create(new LocalConfig { AI = new AIConfig { Enabled = true } }));
 
-    public static TheoryData<string, string, bool> Catalog => new()
+    public static TheoryData<string> Listed()
     {
-        { "@cf/deepgram/flux", "Automatic Speech Recognition", true },
-        { "@cf/deepgram/nova-3", "Automatic Speech Recognition", true },
-        { "@cf/openai/whisper", "Automatic Speech Recognition", false },
-        { "@cf/openai/whisper-large-v3-turbo", "Automatic Speech Recognition", false },
-        { "@cf/openai/whisper-tiny-en", "Automatic Speech Recognition", false },
-        { "@cf/pipecat-ai/smart-turn-v2", "Dumb Pipe", false },
-        { "@cf/microsoft/resnet-50", "Image Classification", false },
-        { "@cf/llava-hf/llava-1.5-7b-hf", "Image-to-Text", false },
-        { "@cf/moondream/moondream3.1-9B-A2B", "Image-to-Text", false },
-        { "@cf/baai/bge-reranker-base", "Text Classification", false },
-        { "@cf/huggingface/distilbert-sst-2-int8", "Text Classification", false },
-        { "@cf/baai/bge-base-en-v1.5", "Text Embeddings", false },
-        { "@cf/baai/bge-large-en-v1.5", "Text Embeddings", false },
-        { "@cf/baai/bge-m3", "Text Embeddings", false },
-        { "@cf/baai/bge-small-en-v1.5", "Text Embeddings", false },
-        { "@cf/google/embeddinggemma-300m", "Text Embeddings", false },
-        { "@cf/pfnet/plamo-embedding-1b", "Text Embeddings", false },
-        { "@cf/qwen/qwen3-embedding-0.6b", "Text Embeddings", false },
-        { "@cf/aisingapore/gemma-sea-lion-v4-27b-it", "Text Generation", false },
-        { "@cf/cloudflare/clef", "Text Generation", false },
-        { "@cf/cloudflare/clef-flash", "Text Generation", false },
-        { "@cf/cloudflare/clef-omni", "Text Generation", false },
-        { "@cf/daily-co/phonellm-mini-alpha-2", "Text Generation", false },
-        { "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b", "Text Generation", false },
-        { "@cf/deepseek-ai/deepseek-v4-flash-0731", "Text Generation", false },
-        { "@cf/deepseek-ai/deepseek-v4-pro-0813", "Text Generation", false },
-        { "@cf/google/gemma-2b-it-lora", "Text Generation", false },
-        { "@cf/google/gemma-4-26b-a4b-it", "Text Generation", false },
-        { "@cf/google/gemma-7b-it-lora", "Text Generation", false },
-        { "@cf/ibm-granite/granite-4.0-h-micro", "Text Generation", false },
-        { "@cf/meta-llama/llama-2-7b-chat-hf-lora", "Text Generation", false },
-        { "@cf/meta/llama-3.1-8b-instruct-fp8", "Text Generation", false },
-        { "@cf/meta/llama-3.2-11b-vision-instruct", "Text Generation", false },
-        { "@cf/meta/llama-3.2-1b-instruct", "Text Generation", false },
-        { "@cf/meta/llama-3.2-3b-instruct", "Text Generation", false },
-        { "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "Text Generation", false },
-        { "@cf/meta/llama-4-scout-17b-16e-instruct", "Text Generation", false },
-        { "@cf/meta/llama-guard-3-8b", "Text Generation", false },
-        { "@cf/mistral/mistral-7b-instruct-v0.2-lora", "Text Generation", false },
-        { "@cf/mistralai/mistral-small-3.1-24b-instruct", "Text Generation", false },
-        { "@cf/moonshotai/kimi-k2.6", "Text Generation", false },
-        { "@cf/moonshotai/kimi-k2.7-code", "Text Generation", false },
-        { "@cf/nvidia/nemotron-3-120b-a12b", "Text Generation", false },
-        { "@cf/openai/gpt-oss-120b", "Text Generation", false },
-        { "@cf/openai/gpt-oss-20b", "Text Generation", false },
-        { "@cf/qwen/qwen2.5-coder-32b-instruct", "Text Generation", false },
-        { "@cf/qwen/qwen3-30b-a3b-fp8", "Text Generation", false },
-        { "@cf/qwen/qwen3.8-27b", "Text Generation", false },
-        { "@cf/qwen/qwq-32b", "Text Generation", false },
-        { "@cf/swiss-ai/apertus-v1.5-8b", "Text Generation", false },
-        { "@cf/utter-project/eurollm-9b-it", "Text Generation", false },
-        { "@cf/zai-org/glm-4.7-flash", "Text Generation", false },
-        { "@cf/zai-org/glm-5.2", "Text Generation", false },
-        { "@cf/zai-org/glm-5.3", "Text Generation", false },
-        { "@cf/zai-org/glm-5.3-flash", "Text Generation", false },
-        { "@cf/black-forest-labs/flux-1-schnell", "Text-to-Image", false },
-        { "@cf/black-forest-labs/flux-2-dev", "Text-to-Image", true },
-        { "@cf/black-forest-labs/flux-2-klein-4b", "Text-to-Image", true },
-        { "@cf/black-forest-labs/flux-2-klein-9b", "Text-to-Image", true },
-        { "@cf/bytedance/stable-diffusion-xl-lightning", "Text-to-Image", false },
-        { "@cf/leonardo/lucid-origin", "Text-to-Image", true },
-        { "@cf/leonardo/phoenix-1.0", "Text-to-Image", true },
-        { "@cf/lykon/dreamshaper-8-lcm", "Text-to-Image", false },
-        { "@cf/runwayml/stable-diffusion-v1-5-inpainting", "Text-to-Image", false },
-        { "@cf/stabilityai/stable-diffusion-xl-base-1.0", "Text-to-Image", false },
-        { "@cf/deepgram/aura-1", "Text-to-Speech", true },
-        { "@cf/deepgram/aura-2-en", "Text-to-Speech", true },
-        { "@cf/deepgram/aura-2-es", "Text-to-Speech", true },
-        { "@cf/myshell-ai/melotts", "Text-to-Speech", false },
-        { "@cf/ai4bharat/indictrans2-en-indic-1B", "Translation", false },
-        { "@cf/meta/m2m100-1.2b", "Translation", false },
-    };
+        var data = new TheoryData<string>();
+        foreach (var name in new AIJobConfigs(Options.Create(new LocalConfig())).ModelNames) data.Add(name);
+        return data;
+    }
 
-    private static AIGetModelsResponse.AIGetModelsResponseDTO Model(string name, string task, bool partner = false) => new()
-    {
-        Id = Guid.NewGuid().ToString(),
-        Name = name,
-        Task = new AIGetModelsResponse.Task { Id = Guid.NewGuid().ToString(), Name = task },
-        Properties = partner
-            ? [new AIGetModelsResponse.AIModelResponseProperty { PropertyId = "partner", Value = JsonDocument.Parse("\"true\"").RootElement }]
-            : [],
-    };
+    private AIJobConfig Config(string name) => _configs.GetConfig(name)!;
 
     private static JsonElement Body(AIJobConfig config) => JsonDocument.Parse(Encoding.UTF8.GetString(config.Content!)).RootElement;
 
     [Theory]
-    [MemberData(nameof(Catalog))]
-    public void EveryNonPartnerModelHasAFormat_PartnerModelsAreSkipped(string name, string task, bool partner)
+    [MemberData(nameof(Listed))]
+    public void EveryListedModelBuildsARequest(string name)
     {
-        var config = _configs.GetConfig(Model(name, task, partner));
-
-        if (partner)
-        {
-            Assert.Null(config);
-            return;
-        }
+        var config = _configs.GetConfig(name);
         Assert.NotNull(config);
         Assert.Equal(name, config!.ModelName);
-        Assert.NotNull(config.Content);
         Assert.NotEmpty(config.Content!);
     }
 
     [Fact]
-    public void PartnerFlag_AsJsonBoolean_IsAlsoSkipped()
+    public void ListIsUniqueAndCoversTheVerifiedModels()
     {
-        var model = Model("@cf/some/partner-model", "Text Generation");
-        model.Properties = [new AIGetModelsResponse.AIModelResponseProperty { PropertyId = "partner", Value = JsonDocument.Parse("true").RootElement }];
-        Assert.Null(_configs.GetConfig(model));
+        var names = _configs.ModelNames;
+        Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        foreach (var expected in new[]
+                 {
+                     "@cf/baai/bge-reranker-base", "@cf/cloudflare/clef", "@cf/cloudflare/clef-flash", "@cf/cloudflare/clef-omni",
+                     "@cf/pipecat-ai/smart-turn-v2", "@cf/ai4bharat/indictrans2-en-indic-1B", "@cf/moondream/moondream3.1-9B-A2B",
+                     "@cf/qwen/qwen3-30b-a3b-fp8", "@cf/daily-co/phonellm-mini-alpha-2",
+                     "@cf/meta/llama-3.1-70b-instruct", "@cf/meta/llama-3.1-8b-instruct-fast",
+                 })
+            Assert.Contains(expected, names);
     }
 
-    [Fact]
-    public void UnknownTaskWithoutAnEntry_IsNotRun()
+    [Theory]
+    [InlineData("@cf/deepgram/nova-3")]
+    [InlineData("@cf/deepgram/aura-2-en")]
+    [InlineData("@cf/deepgram/flux")]
+    [InlineData("@cf/leonardo/phoenix-1.0")]
+    [InlineData("@cf/leonardo/lucid-origin")]
+    [InlineData("@cf/black-forest-labs/flux-2-dev")]
+    [InlineData("@cf/black-forest-labs/flux-2-klein-4b")]
+    [InlineData("@cf/swiss-ai/apertus-v1.5-8b")] // "This account is not allowed to access"
+    [InlineData("@cf/utter-project/eurollm-9b-it")] // "AI model does not have config"
+    public void PartnerGatedAndUndeployedModelsAreNotListed(string name)
     {
-        Assert.Null(_configs.GetConfig(Model("@cf/acme/new-thing", "Object Detection")));
+        Assert.DoesNotContain(name, _configs.ModelNames);
+        Assert.Null(_configs.GetConfig(name));
     }
 
     [Fact]
     public void GenericTextGeneration_StreamsMessagesWith100Tokens()
     {
-        var config = _configs.GetConfig(Model("@cf/acme/brand-new-llm", "Text Generation"))!;
+        var config = Config("@cf/meta/llama-3.1-8b-instruct-fp8");
         Assert.Equal("raw", config.Input);
         Assert.Equal("buffereventstream", config.OutputType);
         Assert.Equal(100, config.MaxTokens);
@@ -151,7 +85,7 @@ public class AIJobConfigsTests
     [InlineData("@cf/cloudflare/clef-omni", "clef-omni")]
     public void Clef_SendsItsSelectorAndAQuestion_WithoutMaxTokens(string name, string selector)
     {
-        var config = _configs.GetConfig(Model(name, "Text Generation"))!;
+        var config = Config(name);
         var body = Body(config);
         Assert.Equal("json", config.OutputType);
         Assert.Null(config.MaxTokens); // CLEF rejects max_tokens ("Extra inputs are not permitted").
@@ -165,7 +99,7 @@ public class AIJobConfigsTests
     [InlineData("@cf/openai/gpt-oss-20b")]
     public void GptOss_UsesTheResponsesApiWithAnOutputCap(string name)
     {
-        var config = _configs.GetConfig(Model(name, "Text Generation"))!;
+        var config = Config(name);
         var body = Body(config);
         Assert.Null(config.MaxTokens); // Ignored by the Responses API; uncapped answers time out.
         Assert.Equal(100, body.GetProperty("max_output_tokens").GetInt32());
@@ -176,7 +110,7 @@ public class AIJobConfigsTests
     [Fact]
     public void FluxSchnell_ChecksTheImageField_WithoutMaxTokens()
     {
-        var config = _configs.GetConfig(Model("@cf/black-forest-labs/flux-1-schnell", "Text-to-Image"))!;
+        var config = Config("@cf/black-forest-labs/flux-1-schnell");
         Assert.Equal("JsonCheckFieldStr", config.OutputType);
         Assert.Equal("image", config.OutputTypeCheck);
         Assert.Null(config.MaxTokens); // flux-1-schnell rejects unknown properties.
@@ -185,7 +119,7 @@ public class AIJobConfigsTests
     [Fact]
     public void Moondream_SendsADataUriAndReadsTheStream()
     {
-        var config = _configs.GetConfig(Model("@cf/moondream/moondream3.1-9B-A2B", "Image-to-Text"))!;
+        var config = Config("@cf/moondream/moondream3.1-9B-A2B");
         var body = Body(config);
         Assert.Equal("stream", config.OutputType); // It always answers as an event stream.
         Assert.Null(config.MaxTokens);
@@ -201,13 +135,13 @@ public class AIJobConfigsTests
     public void BinaryImageModels_ReadTheWholeStream(string name)
     {
         // A PNG stream serialized as "json" is {}, a success that never checked an image came back.
-        Assert.Equal("stream", _configs.GetConfig(Model(name, "Text-to-Image"))!.OutputType);
+        Assert.Equal("stream", Config(name).OutputType);
     }
 
     [Fact]
     public void Reranker_SendsAQueryAndContexts()
     {
-        var body = Body(_configs.GetConfig(Model("@cf/baai/bge-reranker-base", "Text Classification"))!);
+        var body = Body(Config("@cf/baai/bge-reranker-base"));
         Assert.False(string.IsNullOrEmpty(body.GetProperty("query").GetString()));
         Assert.Equal(2, body.GetProperty("contexts").GetArrayLength());
     }
@@ -215,7 +149,7 @@ public class AIJobConfigsTests
     [Fact]
     public void SmartTurn_SendsBase64Wav()
     {
-        var config = _configs.GetConfig(Model("@cf/pipecat-ai/smart-turn-v2", "Dumb Pipe"))!;
+        var config = Config("@cf/pipecat-ai/smart-turn-v2");
         var audio = Convert.FromBase64String(Body(config).GetProperty("audio").GetString()!);
         Assert.Equal("RIFF", Encoding.ASCII.GetString(audio, 0, 4));
         Assert.Null(config.MaxTokens);
@@ -224,7 +158,7 @@ public class AIJobConfigsTests
     [Fact]
     public void IndicTrans_TargetsHindi()
     {
-        var body = Body(_configs.GetConfig(Model("@cf/ai4bharat/indictrans2-en-indic-1B", "Translation"))!);
+        var body = Body(Config("@cf/ai4bharat/indictrans2-en-indic-1B"));
         Assert.Equal("hin_Deva", body.GetProperty("target_language").GetString());
         Assert.False(string.IsNullOrEmpty(body.GetProperty("text").GetString()));
     }

@@ -4,7 +4,6 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Action_Delay_API_Core.Models.CloudflareAPI.AI;
 using Action_Delay_API_Core.Models.Local;
 using Microsoft.Extensions.Options;
 using NAudio.Wave;
@@ -15,14 +14,19 @@ namespace Action_Delay_API_Core.Jobs.AI
 
     public interface IAIJobConfigs
     {
-        AIJobConfig? GetConfig(AIGetModelsResponse.AIGetModelsResponseDTO model);
+        /// <summary>Every model the job runs, in a stable order.</summary>
+        IReadOnlyList<string> ModelNames { get; }
+
+        /// <summary>A fresh request (new random text/image/audio) for one model, or null if it isn't listed.</summary>
+        AIJobConfig? GetConfig(string modelName);
     }
 
     /// <summary>
-    /// How to call each Workers AI model through the AI Worker (scripts/workers-ai): the input
-    /// shape (text / uint8array / raw JSON), the output handling, and the request body.
-    /// Lookup order: partner models are skipped (billed per request), then a per-model entry,
-    /// then a per-task default. Models with neither are not run.
+    /// The Workers AI models we probe and how to call each one through the AI Worker
+    /// (scripts/workers-ai): the input shape (text / uint8array / raw JSON), the output handling,
+    /// and the request body. This list is the source of truth; the job does not read Cloudflare's
+    /// model catalog. Partner models (Deepgram, Leonardo, FLUX.2) are billed per request and left
+    /// out, as are models the account can't use (apertus is access-gated, eurollm isn't deployed).
     ///
     /// Every payload here was checked against the live AI Worker. Two traps:
     /// - The Worker copies the maxTokens header into the body as max_tokens. Some models reject
@@ -36,43 +40,29 @@ namespace Action_Delay_API_Core.Jobs.AI
     {
         private readonly byte[] _sampleImage;
         private readonly byte[] _sampleAudio;
-        private readonly Dictionary<string, Func<AIGetModelsResponse.AIGetModelsResponseDTO, AIJobConfig>> _byName;
-        private readonly Dictionary<string, Func<AIGetModelsResponse.AIGetModelsResponseDTO, AIJobConfig>> _byTask;
+        private readonly Dictionary<string, Func<string, AIJobConfig>> _byName;
+        private readonly List<string> _modelNames = new();
 
         public AIJobConfigs(IOptions<LocalConfig> config)
         {
             _byName = BuildByName();
-            _byTask = BuildByTask();
             if (config.Value.AI == null || config.Value.AI.Enabled == false)
                 return;
             _sampleAudio = File.ReadAllBytes(File.Exists("Resources/sampleaudio.wav") ? "Resources/sampleaudio.wav" : "sampleaudio.wav");
             _sampleImage = File.ReadAllBytes(File.Exists("Resources/sampleimage.jpg") ? "Resources/sampleimage.jpg" : "sampleimage.jpg");
         }
 
-        public AIJobConfig? GetConfig(AIGetModelsResponse.AIGetModelsResponseDTO model)
+        public IReadOnlyList<string> ModelNames => _modelNames;
+
+        public AIJobConfig? GetConfig(string modelName)
         {
-            if (IsPartner(model))
-                return null;
-            var name = model.Name?.Trim() ?? "";
-            if (_byName.TryGetValue(name, out var byName))
-                return byName(model);
-            if (model.Task?.Name != null && _byTask.TryGetValue(model.Task.Name, out var byTask))
-                return byTask(model);
-            return null;
+            return _byName.TryGetValue(modelName.Trim(), out var build) ? build(modelName.Trim()) : null;
         }
 
-        /// <summary>Partner models (Deepgram, Leonardo, FLUX.2, ...) are billed per request, so they are not probed.</summary>
-        public static bool IsPartner(AIGetModelsResponse.AIGetModelsResponseDTO model)
+        private Dictionary<string, Func<string, AIJobConfig>> BuildByName()
         {
-            var prop = model.Properties?.FirstOrDefault(p => p.PropertyId == "partner");
-            if (prop == null) return false;
-            return prop.Value.ValueKind == JsonValueKind.True ||
-                   (prop.Value.ValueKind == JsonValueKind.String && bool.TryParse(prop.Value.GetString(), out var partner) && partner);
-        }
-
-        private Dictionary<string, Func<AIGetModelsResponse.AIGetModelsResponseDTO, AIJobConfig>> BuildByName()
-        {
-            var map = new Dictionary<string, Func<AIGetModelsResponse.AIGetModelsResponseDTO, AIJobConfig>>(StringComparer.OrdinalIgnoreCase);
+            // Records insertion order, so ModelNames reads like this file.
+            var map = new OrderedRegistry(_modelNames);
 
             // Text generation with special inputs
 
@@ -101,7 +91,7 @@ namespace Action_Delay_API_Core.Jobs.AI
                 map[name] = m => Raw(m, new ResponseAPIPrompt
                 {
                     input = [new Message { Role = "user", Content = GetText() }],
-                    modelName = m.Name,
+                    modelName = m,
                     MaxOutputTokens = 100,
                 }, maxTokens: null);
             }
@@ -124,7 +114,7 @@ namespace Action_Delay_API_Core.Jobs.AI
 
             map["@cf/myshell-ai/melotts"] = m => new AIJobConfig
             {
-                ModelName = m.Name,
+                ModelName = m,
                 Input = "text",
                 InputField = "prompt",
                 OutputType = "JsonCheckFieldStr",
@@ -134,7 +124,7 @@ namespace Action_Delay_API_Core.Jobs.AI
 
             map["@cf/openai/whisper-large-v3-turbo"] = m => new AIJobConfig
             {
-                ModelName = m.Name,
+                ModelName = m,
                 Input = "text",
                 InputField = "audio",
                 OutputType = "json",
@@ -217,23 +207,80 @@ namespace Action_Delay_API_Core.Jobs.AI
                 return config;
             };
 
-            return map;
+            // Same request shape per task
+
+            // Speech recognition: the raw WAV bytes as a uint8 array.
+            foreach (var name in new[] { "@cf/openai/whisper", "@cf/openai/whisper-tiny-en" })
+                map[name] = m => Uint8Array(m, "audio", GetNewAudio());
+
+            foreach (var name in new[]
+                     {
+                         "@cf/baai/bge-base-en-v1.5", "@cf/baai/bge-large-en-v1.5", "@cf/baai/bge-small-en-v1.5",
+                         "@cf/google/embeddinggemma-300m", "@cf/pfnet/plamo-embedding-1b", "@cf/qwen/qwen3-embedding-0.6b",
+                     })
+                map[name] = m => Text(m, "text", GetText());
+
+            // Chat models: system + user messages, streamed, 100 output tokens.
+            foreach (var name in new[]
+                     {
+                         "@cf/aisingapore/gemma-sea-lion-v4-27b-it",
+                         "@cf/daily-co/phonellm-mini-alpha-2",
+                         "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b",
+                         "@cf/deepseek-ai/deepseek-v4-flash-0731",
+                         "@cf/deepseek-ai/deepseek-v4-pro-0813",
+                         "@cf/google/gemma-4-26b-a4b-it",
+                         "@cf/google/gemma-7b-it-lora",
+                         "@cf/ibm-granite/granite-4.0-h-micro",
+                         "@cf/meta-llama/llama-2-7b-chat-hf-lora",
+                         "@cf/meta/llama-3.1-70b-instruct",
+                         "@cf/meta/llama-3.1-8b-instruct-fast",
+                         "@cf/meta/llama-3.1-8b-instruct-fp8",
+                         "@cf/meta/llama-3.2-1b-instruct",
+                         "@cf/meta/llama-3.2-3b-instruct",
+                         "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+                         "@cf/meta/llama-4-scout-17b-16e-instruct",
+                         "@cf/mistral/mistral-7b-instruct-v0.2-lora",
+                         "@cf/mistralai/mistral-small-3.1-24b-instruct",
+                         "@cf/moonshotai/kimi-k2.6",
+                         "@cf/moonshotai/kimi-k2.7-code",
+                         "@cf/nvidia/nemotron-3-120b-a12b",
+                         "@cf/qwen/qwen2.5-coder-32b-instruct",
+                         "@cf/qwen/qwen3-30b-a3b-fp8",
+                         "@cf/qwen/qwen3.8-27b",
+                         "@cf/qwen/qwq-32b",
+                         "@cf/zai-org/glm-4.7-flash",
+                         "@cf/zai-org/glm-5.2",
+                         "@cf/zai-org/glm-5.3",
+                         "@cf/zai-org/glm-5.3-flash",
+                     })
+                map[name] = ChatStream;
+
+            return map.Builders;
         }
 
-        private Dictionary<string, Func<AIGetModelsResponse.AIGetModelsResponseDTO, AIJobConfig>> BuildByTask()
+        /// <summary>A name -> builder map that also records the order models were added in.</summary>
+        private sealed class OrderedRegistry
         {
-            return new Dictionary<string, Func<AIGetModelsResponse.AIGetModelsResponseDTO, AIJobConfig>>(StringComparer.OrdinalIgnoreCase)
+            private readonly List<string> _order;
+            public Dictionary<string, Func<string, AIJobConfig>> Builders { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+            public OrderedRegistry(List<string> order) => _order = order;
+
+            public Func<string, AIJobConfig> this[string name]
             {
-                ["Automatic Speech Recognition"] = m => Uint8Array(m, "audio", GetNewAudio()),
-                ["Text Embeddings"] = m => Text(m, "text", GetText()),
-                ["Text Generation"] = ChatStream,
-            };
+                set
+                {
+                    if (!Builders.TryAdd(name, value))
+                        throw new InvalidOperationException($"AI model {name} is listed twice");
+                    _order.Add(name);
+                }
+            }
         }
 
         /// <summary>The default for chat models: system + user messages, streamed, 100 output tokens.</summary>
-        private AIJobConfig ChatStream(AIGetModelsResponse.AIGetModelsResponseDTO model) => new AIJobConfig
+        private AIJobConfig ChatStream(string model) => new AIJobConfig
         {
-            ModelName = model.Name,
+            ModelName = model,
             Input = "raw",
             InputField = "n/a",
             OutputType = "buffereventstream",
@@ -247,9 +294,9 @@ namespace Action_Delay_API_Core.Jobs.AI
             }),
         };
 
-        private static AIJobConfig Raw(AIGetModelsResponse.AIGetModelsResponseDTO model, object body, string outputType = "json", int? maxTokens = 100) => new AIJobConfig
+        private static AIJobConfig Raw(string model, object body, string outputType = "json", int? maxTokens = 100) => new AIJobConfig
         {
-            ModelName = model.Name,
+            ModelName = model,
             Input = "raw",
             InputField = "n/a",
             OutputType = outputType,
@@ -257,18 +304,18 @@ namespace Action_Delay_API_Core.Jobs.AI
             MaxTokens = maxTokens,
         };
 
-        private static AIJobConfig Text(AIGetModelsResponse.AIGetModelsResponseDTO model, string field, string text) => new AIJobConfig
+        private static AIJobConfig Text(string model, string field, string text) => new AIJobConfig
         {
-            ModelName = model.Name,
+            ModelName = model,
             Input = "text",
             InputField = field,
             OutputType = "json",
             ContentStr = text,
         };
 
-        private static AIJobConfig Uint8Array(AIGetModelsResponse.AIGetModelsResponseDTO model, string field, byte[] content) => new AIJobConfig
+        private static AIJobConfig Uint8Array(string model, string field, byte[] content) => new AIJobConfig
         {
-            ModelName = model.Name,
+            ModelName = model,
             Input = "uint8array",
             InputField = field,
             OutputType = "json",
