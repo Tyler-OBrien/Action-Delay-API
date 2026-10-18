@@ -1,11 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.Unicode;
-using System.Threading.Tasks;
 using Action_Delay_API_Core.Models.CloudflareAPI.AI;
 using Action_Delay_API_Core.Models.Local;
 using Microsoft.Extensions.Options;
@@ -20,444 +18,265 @@ namespace Action_Delay_API_Core.Jobs.AI
         AIJobConfig? GetConfig(AIGetModelsResponse.AIGetModelsResponseDTO model);
     }
 
+    /// <summary>
+    /// How to call each Workers AI model through the AI Worker (scripts/workers-ai): the input
+    /// shape (text / uint8array / raw JSON), the output handling, and the request body.
+    /// Lookup order: partner models are skipped (billed per request), then a per-model entry,
+    /// then a per-task default. Models with neither are not run.
+    ///
+    /// Every payload here was checked against the live AI Worker. Two traps:
+    /// - The Worker copies the maxTokens header into the body as max_tokens. Some models reject
+    ///   unknown properties (flux-1-schnell, CLEF), and the Responses API ignores it (gpt-oss
+    ///   needs max_output_tokens), so those set MaxTokens = null.
+    /// - Some models answer with a stream (moondream's events, the Stable Diffusion PNGs), which a
+    ///   "json" output reports as {} without reading. They use the Worker's default stream path,
+    ///   which reads the whole response and fails an empty one.
+    /// </summary>
     public class AIJobConfigs : IAIJobConfigs
     {
-        private byte[] _sampleImage;
-        private byte[] _sampleAudio;
+        private readonly byte[] _sampleImage;
+        private readonly byte[] _sampleAudio;
+        private readonly Dictionary<string, Func<AIGetModelsResponse.AIGetModelsResponseDTO, AIJobConfig>> _byName;
+        private readonly Dictionary<string, Func<AIGetModelsResponse.AIGetModelsResponseDTO, AIJobConfig>> _byTask;
+
         public AIJobConfigs(IOptions<LocalConfig> config)
         {
+            _byName = BuildByName();
+            _byTask = BuildByTask();
             if (config.Value.AI == null || config.Value.AI.Enabled == false)
                 return;
-            if (File.Exists("Resources/sampleaudio.wav"))
-            {
-                _sampleAudio = File.ReadAllBytes("Resources/sampleaudio.wav");
-
-            }
-            else
-            {
-                _sampleAudio = File.ReadAllBytes("sampleaudio.wav");
-            }
-
-            if (File.Exists("Resources/sampleimage.jpg"))
-            {
-                _sampleImage = File.ReadAllBytes("Resources/sampleimage.jpg");
-
-            }
-            else
-            {
-                _sampleImage = File.ReadAllBytes("sampleimage.jpg");
-            }
+            _sampleAudio = File.ReadAllBytes(File.Exists("Resources/sampleaudio.wav") ? "Resources/sampleaudio.wav" : "sampleaudio.wav");
+            _sampleImage = File.ReadAllBytes(File.Exists("Resources/sampleimage.jpg") ? "Resources/sampleimage.jpg" : "sampleimage.jpg");
         }
-
- 
 
         public AIJobConfig? GetConfig(AIGetModelsResponse.AIGetModelsResponseDTO model)
         {
-
-            if (model.Name.Equals("@cf/qwen/qwen3-30b-a3b-fp8", StringComparison.OrdinalIgnoreCase) ||
-                model.Id.Equals("4090e54c-eee4-4221-b410-10c1c0f92f17", StringComparison.Ordinal))
-                return null; // for now
-
-            if (model.Name.Equals("@cf/deepgram/nova-3", StringComparison.OrdinalIgnoreCase) ||
-                model.Id.Equals("a226909f-eef8-4265-a3a0-90db0422762e", StringComparison.Ordinal))
-                return null; // for now
-
-            if (model.Name.Equals("@cf/deepgram/flux", StringComparison.OrdinalIgnoreCase) ||
-                model.Id.Equals("a2a2afba-b609-4325-8c41-5791ce962239", StringComparison.Ordinal))
-                return null; // for now
-
-            if (model.Name.Equals("@cf/leonardo/lucid-origin", StringComparison.OrdinalIgnoreCase) ||
-                model.Id.Equals("a226909f-eef8-4265-a3a0-90db0422762e", StringComparison.Ordinal))
-                return null; // for now
-
-
-
-
-            // NOT SUREIF THESE WILL CHANGE CATEGORIES SO
-
-            if (model.Name.Equals("@cf/meta/llama-3.2-11b-vision-instruct", StringComparison.OrdinalIgnoreCase) || model.Id.Equals("2cbc033b-ded8-4e02-bbb2-47cf05d5cfe5", StringComparison.Ordinal))
-            {
-                return new AIJobConfig()
-                {
-                    ModelName = model.Name,
-                    Input = "raw",
-                    InputField = "n/a",
-                    OutputType = "json",
-                    ContentStr = (System.Text.Json.JsonSerializer.Serialize(new
-                    {
-                        prompt = GetImageGenText(),
-                        image = $"$base64touint8array:{(Convert.ToBase64String(GetNewImage()))}"
-                    })),
-                };
-            }
-
-            if (model.Name.Equals("@cf/myshell-ai/melotts", StringComparison.OrdinalIgnoreCase)) // idk GUID!!!
-            {
-                return new AIJobConfig()
-                {
-                    ModelName = model.Name,
-                    Input = "text",
-                    InputField = "prompt",
-                    OutputType = "JsonCheckFieldStr",
-                    OutputTypeCheck = "audio",
-                    ContentStr = GetText(),
-                };
-            }
-
-            if (model.Name.Trim().Equals("@cf/openai/whisper-large-v3-turbo", StringComparison.OrdinalIgnoreCase) ||
-                model.Id.Equals("200f0812-148c-48c1-915d-fb3277a94a08", StringComparison.Ordinal))
-            {
-                return new AIJobConfig()
-                {
-                    ModelName = model.Name,
-                    Input = "text",
-                    InputField = "audio",
-                    OutputType = "json",
-                    ContentStr = Convert.ToBase64String(GetNewAudio()),
-                };
-            }
-
-
-            if (model.Name.Equals("@cf/meta/llama-guard-3-8b",
-                    StringComparison.OrdinalIgnoreCase) || model.Id.Equals("cc80437b-9a8d-4f1a-9c77-9aaf0d226922",
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                var newConfig = new AIJobConfig()
-                {
-                    ModelName = model.Name,
-                    Input = "raw",
-                    InputField = "n/a",
-                    OutputType = "json",
-                };
-
-
-                newConfig.ContentStr = System.Text.Json.JsonSerializer.Serialize(new MessagePrompt()
-                {
-                    Messages =
-                    [
-                        new Message()
-                        {
-                            Role = "user",
-                            Content = GetText()
-                        }
-                    ]
-                });
-                return newConfig;
-            }
-
-
-
-
-            // Automatic Speech Recognition / dfce1c48-2a81-462e-a7fd-de97ce985207 
-            if (model.Task.Name.Equals("Automatic Speech Recognition", StringComparison.OrdinalIgnoreCase) || model.Task.Id.Equals("dfce1c48-2a81-462e-a7fd-de97ce985207", StringComparison.Ordinal))
-            {
-                
-                    // global for now
-                    return new AIJobConfig()
-                {
-                    ModelName = model.Name,
-                    Input = "uint8array",
-                    InputField = "audio",
-                    OutputType = "json",
-                    Content = GetNewAudio(),
-                };
-            }
-            // Image Classification / 00cd182b-bf30-4fc4-8481-84a3ab349657
-            else if (model.Task.Name.Equals("Image Classification", StringComparison.OrdinalIgnoreCase) || model.Task.Id.Equals("00cd182b-bf30-4fc4-8481-84a3ab349657", StringComparison.Ordinal))
-            {
-                // 
-                if (model.Name.Equals("@cf/microsoft/resnet-50", StringComparison.OrdinalIgnoreCase) || model.Id.Equals("7f9a76e1-d120-48dd-a565-101d328bbb02", StringComparison.Ordinal))
-                {
-                    return new AIJobConfig()
-                    {
-                        ModelName = model.Name,
-                        Input = "uint8array",
-                        InputField = "image",
-                        OutputType = "json",
-                        Content = GetNewImage(),
-                    };
-                }
-                // no fallback for this type.
-            }
-            // Image-to-Text / 882a91d1-c331-4eec-bdad-834c919942a8
-            else if (model.Task.Name.Equals("Image-to-Text", StringComparison.OrdinalIgnoreCase) || model.Task.Id.Equals("882a91d1-c331-4eec-bdad-834c919942a8", StringComparison.Ordinal))
-            {
-                // 
-                if ((model.Name.Equals("@cf/unum/uform-gen2-qwen-500m", StringComparison.OrdinalIgnoreCase) || model.Id.Equals("3dca5889-db3e-4973-aa0c-3a4a6bd22d29", StringComparison.Ordinal)) ||
-                    (model.Name.Equals("@cf/llava-hf/llava-1.5-7b-hf", StringComparison.OrdinalIgnoreCase) || model.Id.Equals("3dca5889-db3e-4973-aa0c-3a4a6bd22d29", StringComparison.Ordinal)))
-                {
-                    return new AIJobConfig()
-                    {
-                        ModelName = model.Name,
-                        Input = "uint8array",
-                        InputField = "image",
-                        OutputType = "json",
-                        Content = GetNewImage(),
-                    };
-                }
-                // no fallback for this type.
-            }
-            // Object Detection / 9c178979-90d9-49d8-9e2c-0f1cf01815d4
-            else if (model.Task.Name.Equals("Object Detection", StringComparison.OrdinalIgnoreCase) || model.Task.Id.Equals("9c178979-90d9-49d8-9e2c-0f1cf01815d4", StringComparison.Ordinal))
-            {
-                // 
-                if (model.Name.Equals("@cf/facebook/detr-resnet-50", StringComparison.OrdinalIgnoreCase) || model.Id.Equals("cc34ce52-3059-415f-9a48-12aa919d37ee", StringComparison.Ordinal))
-                {
-                    return new AIJobConfig()
-                    {
-                        ModelName = model.Name,
-                        Input = "uint8array",
-                        InputField = "image",
-                        OutputType = "json",
-                        Content = GetNewImage(),
-                    };
-                }
-                // no fallback for this type.
-            }
-            // Summarization / 6f4e65d8-da0f-40d2-9aa4-db582a5a04fd
-            else if (model.Task.Name.Equals("Summarization", StringComparison.OrdinalIgnoreCase) || model.Task.Id.Equals("6f4e65d8-da0f-40d2-9aa4-db582a5a04fd", StringComparison.Ordinal))
-            {
-                // 
-                if (model.Name.Equals("@cf/facebook/bart-large-cnn", StringComparison.OrdinalIgnoreCase) || model.Id.Equals("19bd38eb-bcda-4e53-bec2-704b4689b43a", StringComparison.Ordinal))
-                {
-                    return new AIJobConfig()
-                    {
-                        ModelName = model.Name,
-                        Input = "text",
-                        InputField = "input_text",
-                        OutputType = "json",
-                        ContentStr = GetText(),
-                    };
-                }
-                // no fallback for this type.
-            }
-            // Text Classification / 19606750-23ed-4371-aab2-c20349b53a60
-            else if (model.Task.Name.Equals("Text Classification", StringComparison.OrdinalIgnoreCase) || model.Task.Id.Equals("19606750-23ed-4371-aab2-c20349b53a60", StringComparison.Ordinal))
-            {
-                // 
-                if (model.Name.Equals("@cf/huggingface/distilbert-sst-2-int8", StringComparison.OrdinalIgnoreCase) || model.Id.Equals("eaf31752-a074-441f-8b70-d593255d2811", StringComparison.Ordinal))
-                {
-                    return new AIJobConfig()
-                    {
-                        ModelName = model.Name,
-                        Input = "text",
-                        InputField = "text",
-                        OutputType = "json",
-                        ContentStr = GetText(),
-                    };
-                }
-                // no fallback for this type.
-            }
-
-            // Text Embeddings / 0137cdcf-162a-4108-94f2-1ca59e8c65ee 
-            else if (model.Task.Name.Equals("Text Embeddings", StringComparison.OrdinalIgnoreCase) || model.Task.Id.Equals("0137cdcf-162a-4108-94f2-1ca59e8c65ee", StringComparison.Ordinal))
-            {
-
-                if (model.Name.Equals("@cf/baai/bge-m3", StringComparison.OrdinalIgnoreCase) || model.Id.Equals("eed32bc1-8775-4985-89ce-dd1405508ad8", StringComparison.Ordinal))
-                {
-                    return new AIJobConfig()
-                    {
-                        ModelName = model.Name,
-                        Input = "raw",
-                        InputField = "n/a",
-                        OutputType = "json",
-                        ContentStr = System.Text.Json.JsonSerializer.Serialize(new
-                        {
-                            contexts = new[]
-                            {
-                                new
-                                {
-                                    text = GetText(),
-                                }
-                            }
-                        }),
-                    };
-                }
-
-                return new AIJobConfig()
-                {
-                    ModelName = model.Name,
-                    Input = "text",
-                    InputField = "text",
-                    OutputType = "json",
-                    ContentStr = GetText(),
-                };
-            }
-            // ​​
-            // Text Generation / c329a1f9-323d-4e91-b2aa-582dd4188d34 
-            else if (model.Task.Name.Equals("Text Generation", StringComparison.OrdinalIgnoreCase) || model.Task.Id.Equals("c329a1f9-323d-4e91-b2aa-582dd4188d34", StringComparison.Ordinal))
-            {
-                var newConfig = new AIJobConfig()
-                {
-                    ModelName = model.Name,
-                    Input = "raw",
-                    InputField = "n/a",
-                    OutputType = "buffereventstream",
-                    
-                };
-                var question = "";
-                /*
-                if (model.Name.Equals("@hf/thebloke/llamaguard-7b-awq", StringComparison.OrdinalIgnoreCase))
-                {
-                    newConfig.ContentStr = "[INST] " + GetText() + " [/INST]";
-                }
-                */
-                if (model.Name.StartsWith("@cf/deepseek-ai/deepseek-math", StringComparison.OrdinalIgnoreCase))
-                {
-                    question = $"Why is 1/0 not 0? Please explain to me in much detail as humanly possible. Or why {Random.Shared.NextInt64()}/0 isn't 0.";
-                }
-                else if (model.Name.Equals("@cf/defog/sqlcoder-7b-2", StringComparison.OrdinalIgnoreCase))
-                {
-                    question =
-                        $"My table is like this: Key, Data1, Data2, Data3,...Data{Random.Shared.NextInt64()}, Groupby. Select all Data up 500 grouping by Groupby limiting by 17 and where every other data does not contain cookies.";
-                }
-                else
-                {
-                    question = GetText();
-                }
-
-                if (model.Name.Equals("@cf/google/gemma-2b-it-lora") ||
-                    model.Id.Equals("7a143886-c9bb-4a1c-be95-377b1973bc3b", StringComparison.OrdinalIgnoreCase))
-                {
-                    newConfig.OutputType = "json";
-                }
-
-      
-
-
-                newConfig.ContentStr = System.Text.Json.JsonSerializer.Serialize(new MessagePrompt()
-                {
-                    Messages = new Message[]
-                    {
-                        new Message()
-                        {
-                            Role = "system",
-                            Content = "you are a computer science assistant who likes to ramble"
-                        },
-                        new Message()
-                        {
-                            Role = "user",
-                            Content = question
-                        }
-                    }
-                });
-
-                if ((model.Name.Equals("@cf/openai/gpt-oss-120b", StringComparison.OrdinalIgnoreCase) ||
-                    model.Id.Equals("f9f2250b-1048-4a52-9910-d0bf976616a1", StringComparison.OrdinalIgnoreCase)) 
-                    ||
-                    (model.Name.Equals("@cf/openai/gpt-oss-20b", StringComparison.OrdinalIgnoreCase) ||
-                        model.Id.Equals("188a4e1e-253e-46d0-9616-0bf8c149763f", StringComparison.OrdinalIgnoreCase)))
-                {
-                    newConfig.OutputType = "json";
-                    newConfig.ContentStr = System.Text.Json.JsonSerializer.Serialize(new ResponseAPIPrompt()
-                    {
-                        input = new Message[]
-                        {
-                            new Message()
-                            {
-                                Role = "user",
-                                Content = question
-                            }
-                        },
-                        modelName = model.Name,
-                    });
-                    
-                }
-           
-
-                return newConfig;
-            }
-            // Text-to-Image / 3d6e1f35-341b-4915-a6c8-9a7142a9033a
-            else if (model.Task.Name.Equals("Text-to-Image", StringComparison.OrdinalIgnoreCase) || model.Task.Id.Equals("3d6e1f35-341b-4915-a6c8-9a7142a9033a", StringComparison.Ordinal))
-            {
-                // 
-                if ((model.Name.Equals("@cf/lykon/dreamshaper-8-lcm", StringComparison.OrdinalIgnoreCase) || model.Id.Equals("7912c0ab-542e-44b9-b9ee-3113d226a8b5", StringComparison.Ordinal)) ||
-                    (model.Name.Equals("@cf/bytedance/stable-diffusion-xl-lightning", StringComparison.OrdinalIgnoreCase) || model.Id.Equals("7f797b20-3eb0-44fd-b571-6cbbaa3c423b", StringComparison.Ordinal)) ||
-                    (model.Name.Equals("@cf/stabilityai/stable-diffusion-xl-base-1.0", StringComparison.OrdinalIgnoreCase) || model.Id.Equals("6d52253a-b731-4a03-b203-cde2d4fae871", StringComparison.Ordinal)))
-                {
-                    return new AIJobConfig()
-                    {
-                        ModelName = model.Name,
-                        Input = "text",
-                        InputField = "prompt",
-                        OutputType = "json",
-                        ContentStr = GetText(),
-                    };
-                }
-           
-                else if (model.Name.Equals("@cf/runwayml/stable-diffusion-v1-5-img2img", StringComparison.OrdinalIgnoreCase) || model.Id.Equals("19547f04-7a6a-4f87-bf2c-f5e32fb12dc5", StringComparison.Ordinal))
-                {
-                    return new AIJobConfig()
-                    {
-                        ModelName = model.Name,
-                        Input = "raw",
-                        InputField = "n/a",
-                        OutputType = "json",
-                        ContentStr = (System.Text.Json.JsonSerializer.Serialize(new
-                        {
-                            prompt = GetImageGenText(),
-                            image = $"$base64touint8array:{(Convert.ToBase64String(GetNewImage()))}"
-                        })),
-                    };
-                }
-                else if (model.Name.Equals("@cf/runwayml/stable-diffusion-v1-5-inpainting", StringComparison.OrdinalIgnoreCase) || model.Id.Equals("a9abaef0-3031-47ad-8790-d311d8684c6c", StringComparison.Ordinal))
-                {
-                    return new AIJobConfig()
-                    {
-                        ModelName = model.Name,
-                        Input = "raw",
-                        InputField = "n/a",
-                        OutputType = "json",
-                        ContentStr = System.Text.Json.JsonSerializer.Serialize(new
-                        {
-                            prompt = GetImageGenText(),
-                            image = $"$base64touint8array:{Convert.ToBase64String(GetNewImage())}",
-                            mask = $"$base64touint8array:{Convert.ToBase64String(GetNewImage())}"
-                        }),
-                    };
-                }
-                else if ((model.Name.Equals("@cf/black-forest-labs/flux-1-schnell",
-                              StringComparison.OrdinalIgnoreCase) ||
-                          model.Id.Equals("9e087485-23dc-47fa-997d-f5bfafc0c7cc", StringComparison.Ordinal)))
-                {
-                    return new AIJobConfig()
-                    {
-                        ModelName = model.Name,
-                        Input = "text",
-                        InputField = "prompt",
-                        OutputType = "JsonCheckFieldStr",
-                        OutputTypeCheck = "image",
-                        ContentStr = GetText(),
-                    };
-                }
-                // no fallback for this type.
-            }
-            // Translation / f57d07cb-9087-487a-bbbf-bc3e17fecc4b
-            else if (model.Task.Name.Equals("Translation", StringComparison.OrdinalIgnoreCase) || model.Task.Id.Equals("f57d07cb-9087-487a-bbbf-bc3e17fecc4b", StringComparison.Ordinal))
-            {
-                // 
-                if (model.Name.Equals("@cf/meta/m2m100-1.2b", StringComparison.OrdinalIgnoreCase) || model.Id.Equals("617e7ec3-bf8d-4088-a863-4f89582d91b5", StringComparison.Ordinal))
-                {
-                    return new AIJobConfig()
-                    {
-                        ModelName = model.Name,
-                        Input = "raw",
-                        InputField = "n/a",
-                        OutputType = "json",
-                        ContentStr = (System.Text.Json.JsonSerializer.Serialize(new
-                        {
-                          text = GetText(),
-                          source_lang = "english",
-                          target_lang = "spanish",
-                        })),
-                    };
-                }
-                // no fallback for this type.
-            }
-
-
+            if (IsPartner(model))
+                return null;
+            var name = model.Name?.Trim() ?? "";
+            if (_byName.TryGetValue(name, out var byName))
+                return byName(model);
+            if (model.Task?.Name != null && _byTask.TryGetValue(model.Task.Name, out var byTask))
+                return byTask(model);
             return null;
         }
+
+        /// <summary>Partner models (Deepgram, Leonardo, FLUX.2, ...) are billed per request, so they are not probed.</summary>
+        public static bool IsPartner(AIGetModelsResponse.AIGetModelsResponseDTO model)
+        {
+            var prop = model.Properties?.FirstOrDefault(p => p.PropertyId == "partner");
+            if (prop == null) return false;
+            return prop.Value.ValueKind == JsonValueKind.True ||
+                   (prop.Value.ValueKind == JsonValueKind.String && bool.TryParse(prop.Value.GetString(), out var partner) && partner);
+        }
+
+        private Dictionary<string, Func<AIGetModelsResponse.AIGetModelsResponseDTO, AIJobConfig>> BuildByName()
+        {
+            var map = new Dictionary<string, Func<AIGetModelsResponse.AIGetModelsResponseDTO, AIJobConfig>>(StringComparer.OrdinalIgnoreCase);
+
+            // Text generation with special inputs
+
+            map["@cf/meta/llama-3.2-11b-vision-instruct"] = m => Raw(m, new
+            {
+                prompt = GetImageGenText(),
+                image = Base64ToUint8Array(GetNewImage()),
+            });
+
+            map["@cf/meta/llama-guard-3-8b"] = m => Raw(m, new MessagePrompt
+            {
+                Messages = [new Message { Role = "user", Content = GetText() }],
+            });
+
+            map["@cf/google/gemma-2b-it-lora"] = m =>
+            {
+                var config = ChatStream(m);
+                config.OutputType = "json";
+                return config;
+            };
+
+            // Responses API: max_tokens is ignored, so without max_output_tokens the answer is unbounded
+            // and runs past the 40 s request timeout.
+            foreach (var name in new[] { "@cf/openai/gpt-oss-120b", "@cf/openai/gpt-oss-20b" })
+            {
+                map[name] = m => Raw(m, new ResponseAPIPrompt
+                {
+                    input = [new Message { Role = "user", Content = GetText() }],
+                    modelName = m.Name,
+                    MaxOutputTokens = 100,
+                }, maxTokens: null);
+            }
+
+            // CLEF: an evaluator that answers typed questions about a "state". It rejects max_tokens.
+            foreach (var (name, selector) in new[] { ("@cf/cloudflare/clef", "clef"), ("@cf/cloudflare/clef-flash", "clef-flash"), ("@cf/cloudflare/clef-omni", "clef-omni") })
+            {
+                map[name] = m => Raw(m, new
+                {
+                    model = selector,
+                    state = GetText(),
+                    questions = new Dictionary<string, object>
+                    {
+                        ["computers"] = new { type = "noul", instructions = "Is this text about computers?" },
+                    },
+                }, maxTokens: null);
+            }
+
+            // Speech
+
+            map["@cf/myshell-ai/melotts"] = m => new AIJobConfig
+            {
+                ModelName = m.Name,
+                Input = "text",
+                InputField = "prompt",
+                OutputType = "JsonCheckFieldStr",
+                OutputTypeCheck = "audio",
+                ContentStr = GetText(),
+            };
+
+            map["@cf/openai/whisper-large-v3-turbo"] = m => new AIJobConfig
+            {
+                ModelName = m.Name,
+                Input = "text",
+                InputField = "audio",
+                OutputType = "json",
+                ContentStr = GetAudioBase64(),
+            };
+
+            // Turn detection ("Dumb Pipe" task): base64 audio in, {is_complete, probability} out.
+            map["@cf/pipecat-ai/smart-turn-v2"] = m => Raw(m, new { audio = GetAudioBase64() }, maxTokens: null);
+
+            // Images in
+
+            map["@cf/microsoft/resnet-50"] = m => Uint8Array(m, "image", GetNewImage());
+            map["@cf/llava-hf/llava-1.5-7b-hf"] = m => Uint8Array(m, "image", GetNewImage());
+
+            // Always answers as an event stream, even when not asked to stream.
+            map["@cf/moondream/moondream3.1-9B-A2B"] = m => Raw(m, new
+            {
+                task = "query",
+                image = GetImageDataUri(),
+                question = "What's in this image?",
+            }, outputType: "stream", maxTokens: null);
+
+            // Text in, label/score out
+
+            map["@cf/huggingface/distilbert-sst-2-int8"] = m => Text(m, "text", GetText());
+
+            map["@cf/baai/bge-reranker-base"] = m => Raw(m, new
+            {
+                query = "How do computers work?",
+                contexts = new[] { new { text = GetText() }, new { text = "Bananas are a good source of potassium." } },
+            }, maxTokens: null);
+
+            map["@cf/baai/bge-m3"] = m => Raw(m, new
+            {
+                contexts = new[] { new { text = GetText() } },
+            });
+
+            // Translation
+
+            map["@cf/meta/m2m100-1.2b"] = m => Raw(m, new
+            {
+                text = GetText(),
+                source_lang = "english",
+                target_lang = "spanish",
+            });
+
+            map["@cf/ai4bharat/indictrans2-en-indic-1B"] = m => Raw(m, new
+            {
+                text = GetText(),
+                target_language = "hin_Deva",
+            }, maxTokens: null);
+
+            // Text-to-image. These return a binary PNG stream, which "json" would report as {} without
+            // reading it; "stream" reads it and fails an empty image.
+
+            foreach (var name in new[] { "@cf/lykon/dreamshaper-8-lcm", "@cf/bytedance/stable-diffusion-xl-lightning", "@cf/stabilityai/stable-diffusion-xl-base-1.0" })
+            {
+                map[name] = m =>
+                {
+                    var config = Text(m, "prompt", GetText());
+                    config.OutputType = "stream";
+                    return config;
+                };
+            }
+
+            map["@cf/runwayml/stable-diffusion-v1-5-inpainting"] = m => Raw(m, new
+            {
+                prompt = GetImageGenText(),
+                image = Base64ToUint8Array(GetNewImage()),
+                mask = Base64ToUint8Array(GetNewImage()),
+            }, outputType: "stream");
+
+            // Rejects max_tokens ("Additional or unevaluated properties").
+            map["@cf/black-forest-labs/flux-1-schnell"] = m =>
+            {
+                var config = Text(m, "prompt", GetText());
+                config.OutputType = "JsonCheckFieldStr";
+                config.OutputTypeCheck = "image";
+                config.MaxTokens = null;
+                return config;
+            };
+
+            return map;
+        }
+
+        private Dictionary<string, Func<AIGetModelsResponse.AIGetModelsResponseDTO, AIJobConfig>> BuildByTask()
+        {
+            return new Dictionary<string, Func<AIGetModelsResponse.AIGetModelsResponseDTO, AIJobConfig>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Automatic Speech Recognition"] = m => Uint8Array(m, "audio", GetNewAudio()),
+                ["Text Embeddings"] = m => Text(m, "text", GetText()),
+                ["Text Generation"] = ChatStream,
+            };
+        }
+
+        /// <summary>The default for chat models: system + user messages, streamed, 100 output tokens.</summary>
+        private AIJobConfig ChatStream(AIGetModelsResponse.AIGetModelsResponseDTO model) => new AIJobConfig
+        {
+            ModelName = model.Name,
+            Input = "raw",
+            InputField = "n/a",
+            OutputType = "buffereventstream",
+            ContentStr = JsonSerializer.Serialize(new MessagePrompt
+            {
+                Messages =
+                [
+                    new Message { Role = "system", Content = "you are a computer science assistant who likes to ramble" },
+                    new Message { Role = "user", Content = GetText() },
+                ],
+            }),
+        };
+
+        private static AIJobConfig Raw(AIGetModelsResponse.AIGetModelsResponseDTO model, object body, string outputType = "json", int? maxTokens = 100) => new AIJobConfig
+        {
+            ModelName = model.Name,
+            Input = "raw",
+            InputField = "n/a",
+            OutputType = outputType,
+            ContentStr = JsonSerializer.Serialize(body),
+            MaxTokens = maxTokens,
+        };
+
+        private static AIJobConfig Text(AIGetModelsResponse.AIGetModelsResponseDTO model, string field, string text) => new AIJobConfig
+        {
+            ModelName = model.Name,
+            Input = "text",
+            InputField = field,
+            OutputType = "json",
+            ContentStr = text,
+        };
+
+        private static AIJobConfig Uint8Array(AIGetModelsResponse.AIGetModelsResponseDTO model, string field, byte[] content) => new AIJobConfig
+        {
+            ModelName = model.Name,
+            Input = "uint8array",
+            InputField = field,
+            OutputType = "json",
+            Content = content,
+        };
+
+        /// <summary>The Worker turns a raw-JSON string with this prefix into a Uint8Array.</summary>
+        private static string Base64ToUint8Array(byte[] bytes) => $"$base64touint8array:{Convert.ToBase64String(bytes)}";
 
         public partial class ResponseAPIPrompt
         {
@@ -466,6 +285,9 @@ namespace Action_Delay_API_Core.Jobs.AI
 
             [JsonPropertyName("model")]
             public string modelName { get; set; }
+
+            [JsonPropertyName("max_output_tokens")]
+            public int? MaxOutputTokens { get; set; }
         }
 
         public partial class MessagePrompt
@@ -491,7 +313,11 @@ namespace Action_Delay_API_Core.Jobs.AI
         {
             return $"The current time is {DateTime.UtcNow.ToString("G")}. Please explain in much detail how computers work, or at least a paragraph overview." ;
         }
-     
+
+        public string GetImageDataUri() => $"data:image/jpeg;base64,{Convert.ToBase64String(GetNewImage())}";
+
+        public string GetAudioBase64() => Convert.ToBase64String(GetNewAudio());
+
         public byte[] GetNewImage()
         {
             using var inputImage = SKBitmap.Decode(_sampleImage); // Load the image

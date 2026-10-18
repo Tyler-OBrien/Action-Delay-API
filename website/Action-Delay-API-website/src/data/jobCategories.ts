@@ -148,6 +148,15 @@ const AI_AUTHOR_NAMES: Record<string, string> = {
   "myshell-ai": "MyShell",
   pfnet: "PFN",
   "huggingface": "Hugging Face",
+  cloudflare: "Cloudflare",
+  moondream: "Moondream",
+  "pipecat-ai": "Pipecat",
+  aisingapore: "AI Singapore",
+  "ibm-granite": "IBM",
+  "swiss-ai": "Swiss AI",
+  "utter-project": "UTTER",
+  "daily-co": "Daily",
+  "llava-hf": "LLaVA",
 };
 
 function titleCase(s: string): string {
