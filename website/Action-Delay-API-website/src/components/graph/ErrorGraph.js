@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import * as Plotly from 'plotly.js-basic-dist-min'
 import { isDarkMode, themeColors, baseLayout, axis, ERROR_COLORS } from './chartTheme';
 import { completeBuckets } from './analytics';
+import { initialGraphState, setSharedRange, useSharedRangeSync } from '../../lib/timeRange';
 
 const SELECT_OPTIONS = [
   { value: 30 * 60 * 1000, label: 'Last 30 minutes' },
@@ -59,12 +60,13 @@ const TimeRangeSelector = ({ value, onChange, customLabel }) => {
 
 const PlotlyChart = ({ data, timeRange, customRange, label, height, onZoom }) => {
   const chartRef = useRef(null);
+  const plotting = useRef(null);
   const [isDark, setIsDark] = useState(isDarkMode);
 
   const updateChart = useCallback(() => {
     if (!chartRef.current || !data.length) return;
 
-    const endDate = Date.now();
+    const endDate = customRange?.max ?? Date.now();
     const startDate = customRange?.min ??
       (timeRange === Number.MAX_VALUE ? new Date(2023, 8).getTime() : endDate - timeRange);
 
@@ -110,7 +112,8 @@ const PlotlyChart = ({ data, timeRange, customRange, label, height, onZoom }) =>
     };
 
     const node = chartRef.current;
-    Plotly.newPlot(node, plotlyData, layout, config).then(() => {
+    plotting.current = Plotly.newPlot(node, plotlyData, layout, config);
+    plotting.current.then(() => {
       if (chartRef.current !== node) return;
       const handleRelayout = (eventData) => {
         if (eventData['xaxis.range[0]'] && eventData['xaxis.range[1]']) {
@@ -136,7 +139,12 @@ const PlotlyChart = ({ data, timeRange, customRange, label, height, onZoom }) =>
     if (!node) return;
     const observer = new ResizeObserver(() => { if (node._fullLayout) Plotly.Plots.resize(node); });
     observer.observe(node);
-    return () => { observer.disconnect(); Plotly.purge(node); };
+    // A range change can unmount this chart while newPlot is still drawing; purging then
+    // makes Plotly's own completion step throw, so wait for it. The node is discarded anyway.
+    return () => {
+      observer.disconnect();
+      Promise.resolve(plotting.current).catch(() => {}).finally(() => Plotly.purge(node));
+    };
   }, []);
 
   // Cleanup event listeners
@@ -179,10 +187,12 @@ const PlotlyChart = ({ data, timeRange, customRange, label, height, onZoom }) =>
   );
 };
 
-const ErrorGraph = ({ endpoint = 'api/errors', label = 'Error Graph', fullscreen = false }) => {
-  const [timeRange, setTimeRange] = useState(24 * 60 * 60 * 1000);
-  const [customRange, setCustomRange] = useState(null);
-  const [customLabel, setCustomLabel] = useState(null);
+// sharedRange: follow the page-wide range selector instead of this graph's own dropdown.
+const ErrorGraph = ({ endpoint = 'api/errors', label = 'Error Graph', fullscreen = false, sharedRange = false }) => {
+  const [initialRange] = useState(() => initialGraphState(sharedRange, 24 * 60 * 60 * 1000));
+  const [timeRange, setTimeRange] = useState(initialRange.timeRange);
+  const [customRange, setCustomRange] = useState(initialRange.custom);
+  const [customLabel, setCustomLabel] = useState(initialRange.label);
   const [data, setData] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -196,7 +206,7 @@ const ErrorGraph = ({ endpoint = 'api/errors', label = 'Error Graph', fullscreen
     setData([]);
 
     try {
-      const endDateFetch = Date.now();
+      const endDateFetch = customRange?.max ?? Date.now();
       const startDateFetch = customRange?.min ??
         (timeRange === Number.MAX_VALUE ? new Date(2023, 8).getTime() : endDateFetch - timeRange);
 
@@ -231,7 +241,17 @@ const ErrorGraph = ({ endpoint = 'api/errors', label = 'Error Graph', fullscreen
     setCustomLabel(null);
   };
 
+  useSharedRangeSync(sharedRange, (range) => {
+    setTimeRange(range.timeRange);
+    setCustomRange(range.custom);
+    setCustomLabel(range.label);
+  });
+
   const handleZoomed = (range) => {
+    if (sharedRange) {
+      setSharedRange({ from: range.min, to: range.max });
+      return;
+    }
     const minDate = new Date(range.min);
     const maxDate = new Date(range.max);
     const monthDay = new Intl.DateTimeFormat('default', { month: 'short', day: 'numeric' });
@@ -249,13 +269,13 @@ const ErrorGraph = ({ endpoint = 'api/errors', label = 'Error Graph', fullscreen
 
   return (
     <div className="w-full p-4">
-      <div className="mb-4">
+      {!sharedRange && <div className="mb-4">
         <TimeRangeSelector
           value={timeRange}
           onChange={handleTimeRangeChange}
           customLabel={customLabel}
         />
-      </div>
+      </div>}
 
       <div role="status" className="chart-state">{isLoading ? 'Loading chart…' : loadError ? 'Chart unavailable. Try another range or reload.' : data.length === 0 ? 'No recorded errors in this period.' : null}</div>
       <div className="w-full">
