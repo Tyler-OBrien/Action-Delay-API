@@ -1,0 +1,138 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What This Project Does
+
+Action-Delay-API monitors propagation delay of Cloudflare and Bunny CDN configuration changes. It triggers updates via the provider APIs (DNS records, Workers, WAF rules, etc.) then polls edge locations via distributed worker agents to measure how long before those changes are visible globally.
+
+## Solution Structure
+
+The solution (`Action-Delay-API.sln`) contains these projects:
+
+- **Action-Delay-API-Core** — .NET 10 Worker Service. Core orchestration: schedules jobs, makes API calls to trigger changes, coordinates polling across locations, and writes results to Postgres and ClickHouse.
+- **Action-Delay-API** — ASP.NET Core REST API. Reads from the database to serve metrics/status to the website. `/v2/locations` also attaches each location's live verdict (`roster`) from the roster health check service (`Action-Delay-API-HealthChecks-v2`) on the same machine (`LocationRosterURL`, default `http://127.0.0.1:5199/internal/locations`), via `Services/v2/LocationRosterService.cs`.
+- **Action-Delay-API-Worker** — Lightweight worker deployed at each edge location. Listens for NATS requests from Core to perform HTTP/DNS checks from that location's vantage point.
+- **Action-Delay-API-Core-Tests** — xUnit tests for Core using Moq and in-memory EF Core.
+- **Action-Delay-API-Clickhouse-Worker** — Sync worker for ClickHouse data.
+- **scripts/** — Cloudflare Workers and related JS/TS scripts used by the system.
+
+## Build and Run Commands
+
+```bash
+# Build entire solution
+dotnet build Action-Delay-API.sln
+
+# Build a specific project
+dotnet build Action-Delay-API-Core/Action-Delay-API-Core.csproj
+
+# Run Core (from solution root)
+dotnet run --project Action-Delay-API-Core/Action-Delay-API-Core.csproj
+
+# Run all tests
+dotnet test Action-Delay-API-Core-Tests/Action-Delay-API-Core-Tests.csproj
+
+# Run a specific test class
+dotnet test Action-Delay-API-Core-Tests/Action-Delay-API-Core-Tests.csproj --filter "ClassName=BaseJobTests"
+
+# Run a specific test method
+dotnet test Action-Delay-API-Core-Tests/Action-Delay-API-Core-Tests.csproj --filter "FullyQualifiedName~BaseRun_Success_CreatesJobData"
+
+# Add EF Core migration (run from Core project directory)
+dotnet ef migrations add <MigrationName> --project Action-Delay-API-Core.csproj
+
+# Apply migrations
+dotnet ef database update --project Action-Delay-API-Core.csproj
+```
+
+Release builds of Core and the REST API publish a single self-contained `linux-x64` file (`PublishSingleFile`): hosts run just that binary with no .NET installed, so copy the file, not a folder of DLLs. Debug builds are portable.
+
+## Core Architecture
+
+### Job System
+
+All monitoring logic lives in `Jobs/`. The class hierarchy is:
+
+1. **`BaseJob`** — Abstract base. Handles DB init (creates `JobData` row), run lifecycle (status tracking: Pending → Deployed/Errored/API_Error), ClickHouse result insertion, and Sentry tracing. Subclasses implement `RunAction()`.
+
+   Status constants defined here:
+   ```csharp
+   public const string STATUS_UNDEPLOYED = "Undeployed";
+   public const string STATUS_DEPLOYED   = "Deployed";
+   public const string STATUS_PENDING    = "Pending";
+   public const string STATUS_ERRORED    = "Errored";
+   public const string STATUS_API_ERROR  = "API_Error";
+   ```
+
+2. **`BasePropagationJob : BaseJob`** — For jobs that measure propagation delay. Extends the lifecycle: runs `RunAction()` to trigger the change, pre-warms all locations, then fans out `RunLocation()` calls across all configured edge locations concurrently. Tracks per-location status in `JobDataLocation` DB rows.
+
+   **Completion rule:** job is marked `STATUS_DEPLOYED` when ≥80% of locations return success; marked `STATUS_ERRORED` when ≥80% complete but <75% succeeded. Once ≥80% are done, remaining locations are cancelled after `CancelAfterIfHalfDone` (default: 5 minutes).
+
+   Key virtual properties to override:
+   ```csharp
+   virtual TimeSpan CancelAfterIfHalfDone { get; } = TimeSpan.FromMinutes(5);
+   virtual TimeSpan RepeatActionAfter { get; }      = TimeSpan.FromMinutes(10);
+   virtual TimeSpan CalculateBackoff(double totalWaitSeconds); // adaptive polling delay
+   ```
+   `RepeatActionAfter` controls how often `RunRepeatableAction()` re-fires the API call in the background while locations are still polling.
+
+3. **Concrete Jobs** — Each implements either `BaseJob` (for analytics/performance jobs) or `BasePropagationJob` (for propagation delay jobs):
+   - `PropagationJobs/`: WorkerDelayJob, DNSDelayJob, WfPDelayJob, CacheDelayJob, CustomRuleUpdateDelayJob, PageRuleDelayJob, CFForSaaSCustomHostnameJob, etc.
+   - `PropagationJobs/Bunny/`: Bunny-specific propagation jobs
+   - `Performance/`: GenericDownloadBaseJob, GenericUploadBaseJob, S3 variants
+   - `SimpleJob/`: CertificateDelayJob, LogpushDelayJob, WorkerAnalyticsJob, etc.
+   - `AI/`: WorkersAIJob
+
+Jobs are auto-discovered via reflection at startup — any class inheriting `BaseJob` with a public constructor is registered and scheduled. Each job declares its own `TargetExecutionSecond` (when within each minute it fires) and `Enabled` flag (typically gated by presence of config).
+
+### `Worker.cs` — Scheduler
+
+The `Worker` BackgroundService loops every 1 second, checks each job's `NextExecutionTime`, and fires jobs as fire-and-forget tasks. Jobs can run concurrently across different job types.
+
+`RunJobAsync()` retries up to 3 times with exponential backoff (`min(500ms × 4^attempt, 5000ms)`, max total 50 seconds). Each retry creates a **fresh DI service scope** to recover from transient EF Core / connection state issues.
+
+### Queue / Transport
+
+`IQueue` abstracts the transport for sending requests to edge workers:
+- **`NATSQueue`** — Uses NATS.Net to publish requests to workers listening at each location. Active when `UsingNATS: true` in config.
+- **`HttpQueue`** — Falls back to direct HTTP calls to worker endpoints (used in simpler/dev setups). Does not support DNS queries or status updates.
+
+### Configuration (`LocalConfig`)
+
+All config lives under `"Base"` in `appsettings.json`. Each job type has its own config section (e.g., `DelayJob`, `DNSJob`, `WAFJob`, `PerfConfig`, `AI`). Jobs check their config section's `Enabled` flag to self-disable. The `Locations` array defines the edge locations to poll; each location can be disabled individually.
+
+### Data Storage
+
+- **PostgreSQL** (via EF Core + Npgsql): Stores `JobData` (per-job run status/timing) and `JobDataLocation` (per-location run status). Migrations are in `Migrations/`.
+- **ClickHouse**: Time-series storage for historical run data. `ClickHouseService` is split into partial classes: `.Insert.cs`, `.QuickAnalytics.cs`, `.SmartAnalytics.cs`, `.CompatAnalytics.cs`, `.Sync.cs`. Can optionally forward data to ClickHouse via NATS (`SendClickhouseResultsToNATS`).
+
+#### `TrySave()` / EF Core concurrency pattern
+
+`BasePropagationJob` keeps `JobData` and `JobDataLocation` as **untracked in-memory objects** (fetched with `AsNoTracking()`) to avoid EF ChangeTracker conflicts when many location tasks update state concurrently. `TrySave()` uses a `SemaphoreSlim(1)` to serialize DB saves: it re-fetches the tracked entity, copies the in-memory state onto it, then calls `SaveChangesAsync()`. The non-blocking (`Wait(0)`) variant skips the save if a save is already in progress.
+
+### API Brokers
+
+`Broker/` contains typed HTTP clients for external APIs:
+- `CloudflareAPIBroker` — split into partial files per API area (DNS, Workers, WAF, SSL, WfP, PageRules, PurgeCache, CustomHostnames, GraphQLAnalytics, AI)
+- `BunnyAPIBroker` — Bunny CDN APIs (DNS, EdgeRules, EdgeScripts, StorageZone)
+- `ColoDataBroker` — fetches Cloudflare PoP/colo metadata
+
+### Adding a New Propagation Job
+
+1. Create a class in `Jobs/PropagationJobs/` inheriting `BasePropagationJob`.
+2. Implement the abstract members: `Name`, `InternalName`, `JobType`, `JobDescription`, `TargetExecutionSecond`, `Enabled`, `RunAction()`, `RunRepeatableAction()`, `PreWarmRunLocation()`, `RunLocation()`, `HandleCompletion()`.
+3. Add any required config properties to `LocalConfig` and `appsettings.json`.
+4. The job is auto-registered at startup — no additional DI registration needed.
+5. `RunLocation()` return values:
+   - Change visible: `new RunLocationResult(true, reason, resultUtc, responseMs, coloId)`
+   - Not yet visible: `new RunLocationResult(false, reason, resultUtc, responseMs, coloId)`
+   - Error occurred: `new RunLocationResult(exception: errorString, responseMs, coloId)` — sets `Errored = true` on the location
+
+### Tests
+
+Tests live in `Action-Delay-API-Core-Tests/Jobs/`. Key patterns:
+- Each test creates a **unique in-memory DB**: `UseInMemoryDatabase($"TestDb_{Guid.NewGuid()}")`
+- External dependencies (ClickHouse, IQueue, brokers) are mocked with Moq
+- Test classes implement `IDisposable` to dispose the DB context after each test
+- `BaseJobTests` covers `BaseJob.BaseRun()` success and error paths + `TrySave()`
+- `BasePropagationJobTests` covers full location fan-out, partial failure, and `CalculateBackoff` values
