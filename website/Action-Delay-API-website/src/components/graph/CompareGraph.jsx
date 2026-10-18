@@ -40,6 +40,10 @@ function axisScale(allY, unit) {
   return { unit: 'ms', divisor: 1 };
 }
 
+/** Long series names overflow the hover box; the legend and table keep the full name. */
+const HOVER_LABEL_MAX = 42;
+const hoverLabel = (label) => (label.length > HOVER_LABEL_MAX ? `${label.slice(0, HOVER_LABEL_MAX - 1).trimEnd()}…` : label);
+
 const CompareGraph = (props) => {
   const { series = [], title, isLoading, fullscreen, onZoom, lifetime = false, errorCounts = false } = props;
   const plotRef = useRef(null);
@@ -81,7 +85,9 @@ const CompareGraph = (props) => {
         line: { shape: lifetime ? 'linear' : 'spline', width: 2, color },
         marker: { size: 4, color },
         connectgaps: !lifetime,
-        hovertemplate: `<b>${s.label}</b><br>Time: %{x}<br>Value: %{customdata[0]}<br>Base value: %{customdata[1]}<br>Source: %{customdata[2]}${lifetime ? '<br>Reports: %{customdata[3]}' : ''}<extra></extra>`,
+        // One line per series: the unified box header already shows the time, and source ids
+        // and base values live in the table below. customdata keeps them for the DOM tests.
+        hovertemplate: `<b>${hoverLabel(s.label)}</b>: %{customdata[0]}${lifetime ? ' · %{customdata[3]} reports' : ''}<extra></extra>`,
         customdata: y.map((v, index) => [formatValue(v, s.unit), rawValue(v, s.unit), s.sourceId, s.points[index].reports ?? "unavailable"]),
       };
     });

@@ -53,7 +53,7 @@ export type ValidationResult =
   | { ok: true; spec: CompareSpec }
   | { ok: false; errors: string[] };
 
-const VALID_OPS: Op[] = ["median", "avg", "min", "max", "count"];
+const VALID_OPS: Op[] = ["median", "p90", "p99", "avg", "min", "max", "count"];
 
 /**
  * Budget for filter values across one spec, in serialized bytes.

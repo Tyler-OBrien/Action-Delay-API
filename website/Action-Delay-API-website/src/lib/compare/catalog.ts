@@ -18,10 +18,12 @@
 //     against before any query is built, which is what keeps a model-authored
 //     spec from reaching ClickHouse.
 
-export type Op = "median" | "avg" | "min" | "max" | "count";
+export type Op = "median" | "p90" | "p99" | "avg" | "min" | "max" | "count";
 
 export const OP_LABELS: Record<Op, string> = {
   median: "Median",
+  p90: "p90",
+  p99: "p99",
   avg: "Average",
   min: "Min",
   max: "Max",
@@ -89,11 +91,16 @@ export interface FamilyDef {
   dimensions: DimensionDef[];
 }
 
-/** The four ops every tiered metric with a raw column supports. */
+/**
+ * The ops every metric with a raw column supports. p90/p99 read further levels
+ * of the same quantilesState(0.5, 0.9, 0.99) the median reads on a rollup.
+ */
 function fullOps(metric: string): Partial<Record<Op, string>> {
   const M = metric.charAt(0).toUpperCase() + metric.slice(1);
   return {
     median: `median${M}`,
+    p90: `p90${M}`,
+    p99: `p99${M}`,
     avg: `avg${M}`,
     min: `min${M}`,
     max: `max${M}`,
@@ -226,7 +233,7 @@ export const FAMILIES: FamilyDef[] = [
     description: "Error occurrences against Workers AI.",
     rawOnly: false,
     metrics: [ERROR_COUNT],
-    dimensions: [JOB_NAME, ERROR_HASH],
+    dimensions: [JOB_NAME, LOCATION_NAME, ERROR_HASH],
   },
   {
     id: "apiErrorsPerf",
