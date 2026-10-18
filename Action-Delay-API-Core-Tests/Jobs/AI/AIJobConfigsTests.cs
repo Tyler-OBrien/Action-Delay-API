@@ -162,4 +162,66 @@ public class AIJobConfigsTests
         Assert.Equal("hin_Deva", body.GetProperty("target_language").GetString());
         Assert.False(string.IsNullOrEmpty(body.GetProperty("text").GetString()));
     }
+
+    [Theory]
+    [MemberData(nameof(Listed))]
+    public void EveryListedModelHasAShortDescription(string name)
+    {
+        var description = _configs.Describe(name);
+        Assert.False(string.IsNullOrWhiteSpace(description));
+        Assert.True(description!.Length <= 90, $"{name}: {description.Length} chars");
+        Assert.Equal(description, Config(name).Description);
+    }
+
+    private static readonly HashSet<string> TextGenerators = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "@cf/meta/llama-guard-3-8b", "@cf/meta/llama-3.2-11b-vision-instruct", "@cf/llava-hf/llava-1.5-7b-hf",
+    };
+
+    [Theory]
+    [MemberData(nameof(Listed))]
+    public void MaxTokens_OnlyGoesToTextGenerators(string name)
+    {
+        var config = Config(name);
+        // Chat models stream with the shared 100-token budget; gpt-oss caps via max_output_tokens instead.
+        var expected = config.OutputType == "buffereventstream" || TextGenerators.Contains(name) ? 100 : (int?)null;
+        Assert.Equal(expected, config.MaxTokens);
+    }
+
+    [Theory]
+    [InlineData("@cf/google/gemma-2b-it-lora")]
+    [InlineData("@cf/meta/llama-3.2-11b-vision-instruct")]
+    public void FormerlyJsonChatModels_NowStream(string name)
+    {
+        Assert.Equal("buffereventstream", Config(name).OutputType);
+    }
+
+    [Fact]
+    public void LlamaGuard_StaysJson()
+    {
+        // Rejects stream: "8001: Invalid input".
+        Assert.Equal("json", Config("@cf/meta/llama-guard-3-8b").OutputType);
+    }
+
+    [Theory]
+    [InlineData("@cf/lykon/dreamshaper-8-lcm", "num_steps", 20)]
+    [InlineData("@cf/bytedance/stable-diffusion-xl-lightning", "num_steps", 20)]
+    [InlineData("@cf/stabilityai/stable-diffusion-xl-base-1.0", "num_steps", 20)]
+    [InlineData("@cf/runwayml/stable-diffusion-v1-5-inpainting", "num_steps", 20)]
+    [InlineData("@cf/black-forest-labs/flux-1-schnell", "steps", 4)]
+    public void ImageSteps_ArePinnedAtTheModelDefault(string name, string field, int steps)
+    {
+        var config = Config(name);
+        Assert.Equal("raw", config.Input);
+        Assert.Equal(steps, Body(config).GetProperty(field).GetInt32());
+    }
+
+    [Fact]
+    public void Splay_SpreadsStartsAcrossTheWindow()
+    {
+        Assert.Equal(TimeSpan.Zero, WorkersAIJob.SplayOffset(0, 61));
+        Assert.True(WorkersAIJob.SplayOffset(60, 61) < WorkersAIJob.SplayWindow);
+        Assert.True(WorkersAIJob.SplayOffset(30, 61) > WorkersAIJob.SplayOffset(29, 61));
+        Assert.Equal(TimeSpan.Zero, WorkersAIJob.SplayOffset(0, 1));
+    }
 }

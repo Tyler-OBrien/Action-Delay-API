@@ -19,6 +19,9 @@ namespace Action_Delay_API_Core.Jobs.AI
 
         /// <summary>A fresh request (new random text/image/audio) for one model, or null if it isn't listed.</summary>
         AIJobConfig? GetConfig(string modelName);
+
+        /// <summary>One short line on how the model is tested (shown on the site), or null if it isn't listed.</summary>
+        string? Describe(string modelName);
     }
 
     /// <summary>
@@ -29,9 +32,9 @@ namespace Action_Delay_API_Core.Jobs.AI
     /// out, as are models the account can't use (apertus is access-gated, eurollm isn't deployed).
     ///
     /// Every payload here was checked against the live AI Worker. Two traps:
-    /// - The Worker copies the maxTokens header into the body as max_tokens. Some models reject
-    ///   unknown properties (flux-1-schnell, CLEF), and the Responses API ignores it (gpt-oss
-    ///   needs max_output_tokens), so those set MaxTokens = null.
+    /// - The Worker copies the maxTokens header into the body as max_tokens. Only text generators
+    ///   get it: some models reject unknown properties (flux-1-schnell, CLEF), and the Responses
+    ///   API ignores it (gpt-oss needs max_output_tokens).
     /// - Some models answer with a stream (moondream's events, the Stable Diffusion PNGs), which a
     ///   "json" output reports as {} without reading. They use the Worker's default stream path,
     ///   which reads the whole response and fails an empty one.
@@ -42,6 +45,7 @@ namespace Action_Delay_API_Core.Jobs.AI
         private readonly byte[] _sampleAudio;
         private readonly Dictionary<string, Func<string, AIJobConfig>> _byName;
         private readonly List<string> _modelNames = new();
+        private readonly Dictionary<string, string> _descriptions = new(StringComparer.OrdinalIgnoreCase);
 
         public AIJobConfigs(IOptions<LocalConfig> config)
         {
@@ -54,52 +58,57 @@ namespace Action_Delay_API_Core.Jobs.AI
 
         public IReadOnlyList<string> ModelNames => _modelNames;
 
+        public string? Describe(string modelName) => _descriptions.GetValueOrDefault(modelName.Trim());
+
         public AIJobConfig? GetConfig(string modelName)
         {
             return _byName.TryGetValue(modelName.Trim(), out var build) ? build(modelName.Trim()) : null;
         }
 
+        // One line per model on how it's tested, shown on the site. Sample inputs: a ~20-word
+        // timestamped paragraph, a 480x502 photo and a 2-second 16 kHz speech clip, both lightly noised
+        // each run, so no response can come from a cache.
+        private const string ChatDescription = "Streams a reply to a ~20-word prompt, capped at 100 tokens; latency is the full reply.";
+        private const string EmbedDescription = "Embeds one ~20-word paragraph.";
+        private const string TranscribeDescription = "Transcribes a 2-second speech clip.";
+        private const string ImageDescription = "Generates one image at 20 steps; reads the whole PNG.";
+        private const string ClefDescription = "Answers one yes/no question about a ~20-word paragraph.";
+
         private Dictionary<string, Func<string, AIJobConfig>> BuildByName()
         {
             // Records insertion order, so ModelNames reads like this file.
-            var map = new OrderedRegistry(_modelNames);
+            var map = new OrderedRegistry(_modelNames, _descriptions);
 
             // Text generation with special inputs
 
-            map["@cf/meta/llama-3.2-11b-vision-instruct"] = m => Raw(m, new
+            map.Add("@cf/meta/llama-3.2-11b-vision-instruct", "Streams a reply about a 480x502 photo, capped at 100 tokens.", m => Raw(m, new
             {
                 prompt = GetImageGenText(),
                 image = Base64ToUint8Array(GetNewImage()),
-            });
+            }, outputType: "buffereventstream", maxTokens: 100));
 
-            map["@cf/meta/llama-guard-3-8b"] = m => Raw(m, new MessagePrompt
+            // Rejects stream ("8001: Invalid input"), so it stays a single JSON answer.
+            map.Add("@cf/meta/llama-guard-3-8b", "Safety-classifies one ~20-word user message.", m => Raw(m, new MessagePrompt
             {
                 Messages = [new Message { Role = "user", Content = GetText() }],
-            });
-
-            map["@cf/google/gemma-2b-it-lora"] = m =>
-            {
-                var config = ChatStream(m);
-                config.OutputType = "json";
-                return config;
-            };
+            }, maxTokens: 100));
 
             // Responses API: max_tokens is ignored, so without max_output_tokens the answer is unbounded
             // and runs past the 40 s request timeout.
             foreach (var name in new[] { "@cf/openai/gpt-oss-120b", "@cf/openai/gpt-oss-20b" })
             {
-                map[name] = m => Raw(m, new ResponseAPIPrompt
+                map.Add(name, "One Responses API request, capped at 100 output tokens; latency is the full answer.", m => Raw(m, new ResponseAPIPrompt
                 {
                     input = [new Message { Role = "user", Content = GetText() }],
                     modelName = m,
                     MaxOutputTokens = 100,
-                }, maxTokens: null);
+                }));
             }
 
             // CLEF: an evaluator that answers typed questions about a "state". It rejects max_tokens.
             foreach (var (name, selector) in new[] { ("@cf/cloudflare/clef", "clef"), ("@cf/cloudflare/clef-flash", "clef-flash"), ("@cf/cloudflare/clef-omni", "clef-omni") })
             {
-                map[name] = m => Raw(m, new
+                map.Add(name, ClefDescription, m => Raw(m, new
                 {
                     model = selector,
                     state = GetText(),
@@ -107,12 +116,12 @@ namespace Action_Delay_API_Core.Jobs.AI
                     {
                         ["computers"] = new { type = "noul", instructions = "Is this text about computers?" },
                     },
-                }, maxTokens: null);
+                }));
             }
 
             // Speech
 
-            map["@cf/myshell-ai/melotts"] = m => new AIJobConfig
+            map.Add("@cf/myshell-ai/melotts", "Speaks a ~20-word paragraph; checks audio came back.", m => new AIJobConfig
             {
                 ModelName = m,
                 Input = "text",
@@ -120,105 +129,103 @@ namespace Action_Delay_API_Core.Jobs.AI
                 OutputType = "JsonCheckFieldStr",
                 OutputTypeCheck = "audio",
                 ContentStr = GetText(),
-            };
+            });
 
-            map["@cf/openai/whisper-large-v3-turbo"] = m => new AIJobConfig
+            map.Add("@cf/openai/whisper-large-v3-turbo", TranscribeDescription, m => new AIJobConfig
             {
                 ModelName = m,
                 Input = "text",
                 InputField = "audio",
                 OutputType = "json",
                 ContentStr = GetAudioBase64(),
-            };
+            });
 
             // Turn detection ("Dumb Pipe" task): base64 audio in, {is_complete, probability} out.
-            map["@cf/pipecat-ai/smart-turn-v2"] = m => Raw(m, new { audio = GetAudioBase64() }, maxTokens: null);
+            map.Add("@cf/pipecat-ai/smart-turn-v2", "Detects end of turn in a 2-second speech clip.", m => Raw(m, new { audio = GetAudioBase64() }));
 
             // Images in
 
-            map["@cf/microsoft/resnet-50"] = m => Uint8Array(m, "image", GetNewImage());
-            map["@cf/llava-hf/llava-1.5-7b-hf"] = m => Uint8Array(m, "image", GetNewImage());
+            map.Add("@cf/microsoft/resnet-50", "Classifies a 480x502 photo.", m => Uint8Array(m, "image", GetNewImage()));
+            map.Add("@cf/llava-hf/llava-1.5-7b-hf", "Describes a 480x502 photo, capped at 100 tokens.", m =>
+            {
+                var config = Uint8Array(m, "image", GetNewImage());
+                config.MaxTokens = 100;
+                return config;
+            });
 
             // Always answers as an event stream, even when not asked to stream.
-            map["@cf/moondream/moondream3.1-9B-A2B"] = m => Raw(m, new
+            map.Add("@cf/moondream/moondream3.1-9B-A2B", "Answers one question about a 480x502 photo.", m => Raw(m, new
             {
                 task = "query",
                 image = GetImageDataUri(),
                 question = "What's in this image?",
-            }, outputType: "stream", maxTokens: null);
+            }, outputType: "stream"));
 
             // Text in, label/score out
 
-            map["@cf/huggingface/distilbert-sst-2-int8"] = m => Text(m, "text", GetText());
+            map.Add("@cf/huggingface/distilbert-sst-2-int8", "Sentiment of one ~20-word paragraph.", m => Text(m, "text", GetText()));
 
-            map["@cf/baai/bge-reranker-base"] = m => Raw(m, new
+            map.Add("@cf/baai/bge-reranker-base", "Scores 2 passages against one query.", m => Raw(m, new
             {
                 query = "How do computers work?",
                 contexts = new[] { new { text = GetText() }, new { text = "Bananas are a good source of potassium." } },
-            }, maxTokens: null);
+            }));
 
-            map["@cf/baai/bge-m3"] = m => Raw(m, new
+            map.Add("@cf/baai/bge-m3", EmbedDescription, m => Raw(m, new
             {
                 contexts = new[] { new { text = GetText() } },
-            });
+            }));
 
             // Translation
 
-            map["@cf/meta/m2m100-1.2b"] = m => Raw(m, new
+            map.Add("@cf/meta/m2m100-1.2b", "Translates a ~20-word paragraph, English to Spanish.", m => Raw(m, new
             {
                 text = GetText(),
                 source_lang = "english",
                 target_lang = "spanish",
-            });
+            }));
 
-            map["@cf/ai4bharat/indictrans2-en-indic-1B"] = m => Raw(m, new
+            map.Add("@cf/ai4bharat/indictrans2-en-indic-1B", "Translates a ~20-word paragraph, English to Hindi.", m => Raw(m, new
             {
                 text = GetText(),
                 target_language = "hin_Deva",
-            }, maxTokens: null);
+            }));
 
-            // Text-to-image. These return a binary PNG stream, which "json" would report as {} without
+            // Text-to-image. Steps are pinned at each model's default so a silent default change can't
+            // move the series. These return a binary PNG stream, which "json" would report as {} without
             // reading it; "stream" reads it and fails an empty image.
 
             foreach (var name in new[] { "@cf/lykon/dreamshaper-8-lcm", "@cf/bytedance/stable-diffusion-xl-lightning", "@cf/stabilityai/stable-diffusion-xl-base-1.0" })
-            {
-                map[name] = m =>
-                {
-                    var config = Text(m, "prompt", GetText());
-                    config.OutputType = "stream";
-                    return config;
-                };
-            }
+                map.Add(name, ImageDescription, m => Raw(m, new { prompt = GetText(), num_steps = 20 }, outputType: "stream"));
 
-            map["@cf/runwayml/stable-diffusion-v1-5-inpainting"] = m => Raw(m, new
+            map.Add("@cf/runwayml/stable-diffusion-v1-5-inpainting", "Inpaints a 480x502 photo at 20 steps; reads the whole PNG.", m => Raw(m, new
             {
                 prompt = GetImageGenText(),
                 image = Base64ToUint8Array(GetNewImage()),
                 mask = Base64ToUint8Array(GetNewImage()),
-            }, outputType: "stream");
+                num_steps = 20,
+            }, outputType: "stream"));
 
             // Rejects max_tokens ("Additional or unevaluated properties").
-            map["@cf/black-forest-labs/flux-1-schnell"] = m =>
+            map.Add("@cf/black-forest-labs/flux-1-schnell", "Generates one image at 4 steps; checks an image came back.", m =>
             {
-                var config = Text(m, "prompt", GetText());
-                config.OutputType = "JsonCheckFieldStr";
+                var config = Raw(m, new { prompt = GetText(), steps = 4 }, outputType: "JsonCheckFieldStr");
                 config.OutputTypeCheck = "image";
-                config.MaxTokens = null;
                 return config;
-            };
+            });
 
             // Same request shape per task
 
             // Speech recognition: the raw WAV bytes as a uint8 array.
             foreach (var name in new[] { "@cf/openai/whisper", "@cf/openai/whisper-tiny-en" })
-                map[name] = m => Uint8Array(m, "audio", GetNewAudio());
+                map.Add(name, TranscribeDescription, m => Uint8Array(m, "audio", GetNewAudio()));
 
             foreach (var name in new[]
                      {
                          "@cf/baai/bge-base-en-v1.5", "@cf/baai/bge-large-en-v1.5", "@cf/baai/bge-small-en-v1.5",
                          "@cf/google/embeddinggemma-300m", "@cf/pfnet/plamo-embedding-1b", "@cf/qwen/qwen3-embedding-0.6b",
                      })
-                map[name] = m => Text(m, "text", GetText());
+                map.Add(name, EmbedDescription, m => Text(m, "text", GetText()));
 
             // Chat models: system + user messages, streamed, 100 output tokens.
             foreach (var name in new[]
@@ -228,6 +235,7 @@ namespace Action_Delay_API_Core.Jobs.AI
                          "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b",
                          "@cf/deepseek-ai/deepseek-v4-flash-0731",
                          "@cf/deepseek-ai/deepseek-v4-pro-0813",
+                         "@cf/google/gemma-2b-it-lora",
                          "@cf/google/gemma-4-26b-a4b-it",
                          "@cf/google/gemma-7b-it-lora",
                          "@cf/ibm-granite/granite-4.0-h-micro",
@@ -253,27 +261,35 @@ namespace Action_Delay_API_Core.Jobs.AI
                          "@cf/zai-org/glm-5.3",
                          "@cf/zai-org/glm-5.3-flash",
                      })
-                map[name] = ChatStream;
+                map.Add(name, ChatDescription, ChatStream);
 
             return map.Builders;
         }
 
-        /// <summary>A name -> builder map that also records the order models were added in.</summary>
+        /// <summary>A name -> builder map that also records the order models were added in and their descriptions.</summary>
         private sealed class OrderedRegistry
         {
             private readonly List<string> _order;
+            private readonly Dictionary<string, string> _descriptions;
             public Dictionary<string, Func<string, AIJobConfig>> Builders { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-            public OrderedRegistry(List<string> order) => _order = order;
-
-            public Func<string, AIJobConfig> this[string name]
+            public OrderedRegistry(List<string> order, Dictionary<string, string> descriptions)
             {
-                set
-                {
-                    if (!Builders.TryAdd(name, value))
-                        throw new InvalidOperationException($"AI model {name} is listed twice");
-                    _order.Add(name);
-                }
+                _order = order;
+                _descriptions = descriptions;
+            }
+
+            public void Add(string name, string description, Func<string, AIJobConfig> build)
+            {
+                if (!Builders.TryAdd(name, m =>
+                    {
+                        var config = build(m);
+                        config.Description = description;
+                        return config;
+                    }))
+                    throw new InvalidOperationException($"AI model {name} is listed twice");
+                _order.Add(name);
+                _descriptions[name] = description;
             }
         }
 
@@ -284,6 +300,7 @@ namespace Action_Delay_API_Core.Jobs.AI
             Input = "raw",
             InputField = "n/a",
             OutputType = "buffereventstream",
+            MaxTokens = 100,
             ContentStr = JsonSerializer.Serialize(new MessagePrompt
             {
                 Messages =
@@ -294,7 +311,8 @@ namespace Action_Delay_API_Core.Jobs.AI
             }),
         };
 
-        private static AIJobConfig Raw(string model, object body, string outputType = "json", int? maxTokens = 100) => new AIJobConfig
+        /// <summary>A JSON body. max_tokens is only sent when given: some models reject unknown properties.</summary>
+        private static AIJobConfig Raw(string model, object body, string outputType = "json", int? maxTokens = null) => new AIJobConfig
         {
             ModelName = model,
             Input = "raw",
@@ -455,7 +473,11 @@ namespace Action_Delay_API_Core.Jobs.AI
 
         public string OutputTypeCheck { get; set; }
 
-        public int? MaxTokens { get; set; } = 100;
+        /// <summary>Sent as max_tokens; only text generators set it.</summary>
+        public int? MaxTokens { get; set; }
+
+        /// <summary>One short line on how the model is tested, stored as the job's description.</summary>
+        public string Description { get; set; }
 
 
     }

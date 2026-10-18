@@ -213,7 +213,7 @@ function Leaderboard({ kind, rows, stats, groups, loading, metricNote }) {
                     <span class={`block w-2.5 h-2.5 rounded-full ${row.health === "good" ? "bg-green-500" : row.health === "elevated" ? "bg-amber-500" : "bg-red-500"}`} title={row.health}></span>
                   </td>
                   <td class="py-2 px-2 min-w-[10rem] max-w-[18rem]">
-                    <a href={row.href} class="font-medium text-[var(--link-color)] hover:underline break-words">{row.name}</a>
+                    <a href={row.href} title={row.description ?? undefined} class="font-medium text-[var(--link-color)] hover:underline break-words">{row.name}</a>
                     <div class="text-gray text-xs truncate">
                       {row.group}
                       {!row.pooled && <span title="Measures something other than config propagation, so it is left out of the fleet numbers"> · not in fleet stats</span>}

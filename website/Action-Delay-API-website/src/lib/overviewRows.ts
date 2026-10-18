@@ -7,6 +7,7 @@ import { jobHealth, type Health } from "../data/jobHealth";
 export interface RowJob {
   internalJobName: string;
   jobName: string;
+  jobDescription?: string;
   currentRunStatus?: string;
   currentRunLengthMs?: number;
   lastRunStatus?: string;
@@ -18,6 +19,8 @@ export interface RowJob {
 export interface OverviewRow {
   id: string;
   name: string;
+  /** How the job is measured; shown as the name's tooltip. */
+  description: string | null;
   group: string;
   href: string;
   health: Health;
@@ -38,6 +41,7 @@ export function toRow(job: RowJob, group: string, hrefBase: string, hasIncident 
   return {
     id: job.internalJobName,
     name: job.jobName.replaceAll("Job", "").trimEnd(),
+    description: job.jobDescription || null,
     group,
     href: `${hrefBase}/${job.internalJobName}`,
     health: jobHealth(job, hasIncident),

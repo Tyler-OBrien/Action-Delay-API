@@ -91,15 +91,17 @@ namespace Action_Delay_API_Core.Jobs.AI
             List<Task> runningJobs = new List<Task>();
             // The model list is ours (AIJobConfigs), not Cloudflare's catalog API.
             List<string> modelswithNoConfigs = new List<string>();
-            foreach (var modelName in _jobConfigs.ModelNames)
+            var modelNames = _jobConfigs.ModelNames;
+            for (var i = 0; i < modelNames.Count; i++)
             {
+                var modelName = modelNames[i];
                 var tryGetModelConfig = _jobConfigs.GetConfig(modelName);
                 if (tryGetModelConfig == null)
                 {
                     modelswithNoConfigs.Add(modelName);
                     continue;
                 }
-                runningJobs.Add(RunAIModel(modelName, tryGetModelConfig, getUsableLocations));
+                runningJobs.Add(RunAIModelAfter(SplayOffset(i, modelNames.Count), modelName, tryGetModelConfig, getUsableLocations));
             }
             runningJobs.Add(Task.Delay(5000));
             await Task.WhenAll(runningJobs);
@@ -120,7 +122,6 @@ namespace Action_Delay_API_Core.Jobs.AI
                                     JobName = run.JobName,
                                     InternalJobName = run.JobName,
                                     JobType = "AI",
-                                    JobDescription = "AI Model Run"
                                 };
                                 _dbContext.JobData.Add(newJobData);
                             }
@@ -131,6 +132,8 @@ namespace Action_Delay_API_Core.Jobs.AI
                                 tryGetJob.LastRunTime = tryGetJob.CurrentRunTime;
                             }
 
+                            // Kept in step with AIJobConfigs, so edits there reach existing jobs too.
+                            tryGetJob.JobDescription = _jobConfigs.Describe(run.JobName) ?? "AI Model Run";
                             tryGetJob.CurrentRunTime = run.RunTime;
                             tryGetJob.CurrentRunLengthMs = run.ResponseLatency; // for AI jobs, RunLength = Tokens, ResponseLatency = Latency
                             tryGetJob.CurrentRunStatus = run.RunStatus;
@@ -225,6 +228,24 @@ namespace Action_Delay_API_Core.Jobs.AI
             public int? Tokens { get; set; }
         }
 
+
+        /// <summary>
+        /// Seconds of each run the model starts are spread across. Firing all models at once from every
+        /// location made them queue behind each other on Workers AI, inflating latency (the same reason
+        /// PerfSplay spreads the perf probes). With the 40 s request timeout a run still ends inside its minute.
+        /// </summary>
+        public static readonly TimeSpan SplayWindow = TimeSpan.FromSeconds(15);
+
+        /// <summary>When model <paramref name="index"/> of <paramref name="count"/> starts, relative to the run.</summary>
+        public static TimeSpan SplayOffset(int index, int count) =>
+            count <= 1 ? TimeSpan.Zero : SplayWindow * ((double)index / count);
+
+        private async Task RunAIModelAfter(TimeSpan delay, string modelName, AIJobConfig config, List<Location> locations)
+        {
+            if (delay > TimeSpan.Zero)
+                await Task.Delay(delay);
+            await RunAIModel(modelName, config, locations);
+        }
 
         public async Task RunAIModel(string modelName, AIJobConfig config, List<Location> locations)
         {
