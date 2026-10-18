@@ -119,6 +119,7 @@ const TimeRangeSelector = ({ value, onChange, customLabel }) => {
 
 const PlotlyChart = ({ data, timeRange, customRange, label, height, onZoom, regionName, showPercentage }) => {
   const chartRef = useRef(null);
+  const plotting = useRef(null);
   const [isDark, setIsDark] = useState(isDarkMode);
 
   const updateChart = useCallback(() => {
@@ -194,8 +195,14 @@ const PlotlyChart = ({ data, timeRange, customRange, label, height, onZoom, regi
     };
 
     const node = chartRef.current;
-    Plotly.newPlot(node, plotlyData, layout, config).then(() => {
-      if (chartRef.current !== node) return;
+    // Start each redraw after the previous one settles: a second newPlot (or a purge)
+    // landing mid-draw makes Plotly's own completion step throw.
+    const plot = Promise.resolve(plotting.current).catch(() => {})
+      .then(() => (chartRef.current === node ? Plotly.newPlot(node, plotlyData, layout, config) : null));
+    plotting.current = plot;
+    plot.finally(() => { if (plotting.current === plot) plotting.current = null; });
+    plot.then((drawn) => {
+      if (!drawn || chartRef.current !== node) return;
       const handleRelayout = (eventData) => {
         if (eventData['xaxis.range[0]'] && eventData['xaxis.range[1]']) {
           const minDate = new Date(eventData['xaxis.range[0]']);
@@ -218,9 +225,14 @@ const PlotlyChart = ({ data, timeRange, customRange, label, height, onZoom, regi
   useEffect(() => {
     const node = chartRef.current;
     if (!node) return;
-    const observer = new ResizeObserver(() => { if (node._fullLayout) Plotly.Plots.resize(node); });
+    const observer = new ResizeObserver(() => { if (node._fullLayout && !plotting.current) Plotly.Plots.resize(node); });
     observer.observe(node);
-    return () => { observer.disconnect(); Plotly.purge(node); };
+    // Switching plan or range unmounts this chart while newPlot may still be drawing;
+    // purge once it has finished. The node is discarded anyway.
+    return () => {
+      observer.disconnect();
+      Promise.resolve(plotting.current).catch(() => {}).finally(() => Plotly.purge(node));
+    };
   }, []);
 
   // Cleanup event listeners
@@ -319,9 +331,12 @@ const RouteGraph = ({ endpoint, label = 'Route Graph', height = 'var(--monitor-c
     return () => { lastFetchRef.current = null; };
   }, [fetchData]);
 
+  // Loading and error states take the chart's height, so the page doesn't jump when it lands.
+  const reserve = isLoading || loadError;
   return (
     <div className="w-full">
-      <div role="status" className="chart-state">{isLoading ? 'Loading chart…' : loadError ? 'Chart unavailable. Try another range or reload.' : data.length === 0 ? 'No readings in this period.' : null}</div>
+      <div role="status" className={`chart-state${reserve ? ' flex items-center justify-center' : ''}`}
+        style={reserve ? { minHeight: typeof height === 'number' ? `${height}px` : height } : undefined}>{isLoading ? 'Loading chart…' : loadError ? 'Chart unavailable. Try another range or reload.' : data.length === 0 ? 'No readings in this period.' : null}</div>
       <div className="w-full">
         {!isLoading && !loadError && data.length > 0 && <PlotlyChart
           data={data}
