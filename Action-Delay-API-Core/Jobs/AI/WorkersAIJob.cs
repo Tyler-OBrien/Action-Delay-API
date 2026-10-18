@@ -180,8 +180,15 @@ namespace Action_Delay_API_Core.Jobs.AI
             await PreWarmAction(getUsableLocations);
             List<Task> runningJobs = new List<Task>();
             List<string> modelswithNoConfigs = new List<string>();
+            List<string> skippedPartners = new List<string>();
             foreach (var model in models.DistinctBy(model => model.Name))
             {
+                // Billed per request, so deliberately not probed; kept out of the "no config" list.
+                if (AIJobConfigs.IsPartner(model))
+                {
+                    skippedPartners.Add(model.Name);
+                    continue;
+                }
                 var tryGetModelConfig = _jobConfigs.GetConfig(model);
                 if (tryGetModelConfig == null)
                 {
@@ -193,7 +200,7 @@ namespace Action_Delay_API_Core.Jobs.AI
             }
             runningJobs.Add(Task.Delay(5000));
             await Task.WhenAll(runningJobs);
-            _logger.LogInformation($"Running with {models.Count} models, Models with no config: {string.Join(", ", modelswithNoConfigs)}");
+            _logger.LogInformation($"Running with {models.Count} models, skipped {skippedPartners.Count} partner (billed) models: {string.Join(", ", skippedPartners)}, Models with no config: {(modelswithNoConfigs.Any() ? string.Join(", ", modelswithNoConfigs) : "none")}");
             try
             {
                 if (Runs.Any())
