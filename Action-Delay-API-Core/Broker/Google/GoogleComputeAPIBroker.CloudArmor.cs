@@ -32,5 +32,28 @@ namespace Action_Delay_API_Core.Broker.Google
             if (tryPatch.IsFailed) return Result.Fail(tryPatch.Errors);
             return tryPatch.Value!;
         }
+
+        public async Task<Result<GoogleComputeOperationList>> ListPendingSecurityPolicyOperations(
+            string projectId,
+            string securityPolicyName,
+            string serviceAccountJson,
+            CancellationToken token)
+        {
+            var tryGetToken = await TryGetAccessToken(serviceAccountJson, token);
+            if (tryGetToken.IsFailed) return Result.Fail(tryGetToken.Errors);
+
+            // Exact targetLink match, so a policy whose name merely starts with this one is not included.
+            var targetLink =
+                $"https://www.googleapis.com/compute/v1/projects/{projectId}/global/securityPolicies/{securityPolicyName}";
+            var filter = Uri.EscapeDataString($"(targetLink = \"{targetLink}\") AND (status != \"DONE\")");
+            var httpRequest = new HttpRequestMessage(HttpMethod.Get,
+                $"compute/v1/projects/{projectId}/global/operations?filter={filter}&maxResults=10");
+            httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tryGetToken.Value);
+
+            var tryList = await _httpClient.ProcessHttpRequestAsyncGoogleCloud<GoogleComputeOperationList>(
+                httpRequest, "Listing Google Cloud Armor Operations", _logger);
+            if (tryList.IsFailed) return Result.Fail(tryList.Errors);
+            return tryList.Value!;
+        }
     }
 }

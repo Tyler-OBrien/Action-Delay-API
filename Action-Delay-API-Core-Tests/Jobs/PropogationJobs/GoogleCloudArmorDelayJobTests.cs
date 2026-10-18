@@ -3,6 +3,7 @@ using Action_Delay_API_Core.Services.Locations;
 using Action_Delay_API_Core.Broker.Google;
 using Action_Delay_API_Core.Jobs.PropagationJobs.Google;
 using Action_Delay_API_Core.Models.Database.Postgres;
+using Action_Delay_API_Core.Models.Errors;
 using Action_Delay_API_Core.Models.GoogleCloudAPI;
 using Action_Delay_API_Core.Models.GoogleCloudAPI.Compute;
 using Action_Delay_API_Core.Models.Jobs;
@@ -75,6 +76,101 @@ public class GoogleCloudArmorDelayJobTests : IDisposable
         _clickhouseMock = new Mock<IClickHouseService>();
         _queueMock = new Mock<IQueue>();
         _brokerMock = new Mock<IGoogleComputeAPIBroker>();
+        _brokerMock
+            .Setup(b => b.ListPendingSecurityPolicyOperations(It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result.Ok(new GoogleComputeOperationList()));
+    }
+
+    private void SetupPatchOk() =>
+        _brokerMock
+            .Setup(b => b.PatchSecurityPolicyRule(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(),
+                It.IsAny<PatchSecurityPolicyRuleRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result.Ok(new GoogleCloudAPIResponse { ResponseTimeMs = 5 }));
+
+    private GoogleCloudArmorDelayJob CreateFastPollingJob()
+    {
+        var job = new GoogleCloudArmorDelayJob(_brokerMock.Object, _configMock.Object, _loggerMock.Object,
+            _queueMock.Object, _clickhouseMock.Object, _context, StaticLocationProvider.From(_configMock.Object));
+        job.PolicyReadyPollInterval = TimeSpan.FromMilliseconds(1);
+        job.JobData = new JobData { InternalJobName = "googlearmor" };
+        return job;
+    }
+
+    private static GoogleComputeOperationList PendingOperation() => new()
+    {
+        Items = new List<GoogleComputeOperation>
+        {
+            new() { Name = "operation-1", OperationType = "PatchRule", Status = "RUNNING", InsertTime = "2026-10-07T01:32:34Z" }
+        }
+    };
+
+    [Fact]
+    public async Task RunAction_NoPendingOperations_PatchesOnce()
+    {
+        SetupPatchOk();
+        var job = CreateFastPollingJob();
+
+        await job.RunAction();
+
+        _brokerMock.Verify(b => b.ListPendingSecurityPolicyOperations("test-project", "adapi-armor", "{}",
+            It.IsAny<CancellationToken>()), Times.Once);
+        _brokerMock.Verify(b => b.PatchSecurityPolicyRule(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(),
+            It.IsAny<PatchSecurityPolicyRuleRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task RunAction_PendingOperationThenClear_WaitsThenPatches()
+    {
+        SetupPatchOk();
+        _brokerMock
+            .SetupSequence(b => b.ListPendingSecurityPolicyOperations(It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result.Ok(PendingOperation()))
+            .ReturnsAsync(Result.Ok(PendingOperation()))
+            .ReturnsAsync(Result.Ok(new GoogleComputeOperationList()));
+        var job = CreateFastPollingJob();
+
+        await job.RunAction();
+
+        _brokerMock.Verify(b => b.ListPendingSecurityPolicyOperations(It.IsAny<string>(), It.IsAny<string>(),
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Exactly(3));
+        _brokerMock.Verify(b => b.PatchSecurityPolicyRule(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(),
+            It.IsAny<PatchSecurityPolicyRuleRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task RunAction_OperationNeverClears_ThrowsApiErrorWithoutPatching()
+    {
+        SetupPatchOk();
+        _brokerMock
+            .Setup(b => b.ListPendingSecurityPolicyOperations(It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result.Ok(PendingOperation()));
+        var job = CreateFastPollingJob();
+        job.PolicyReadyTimeout = TimeSpan.FromMilliseconds(20);
+
+        var ex = await Assert.ThrowsAsync<CustomAPIError>(() => job.RunAction());
+
+        Assert.Contains("operation-1", ex.Message);
+        _brokerMock.Verify(b => b.PatchSecurityPolicyRule(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(),
+            It.IsAny<PatchSecurityPolicyRuleRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RunAction_ListingFails_PatchesAnyway()
+    {
+        SetupPatchOk();
+        _brokerMock
+            .Setup(b => b.ListPendingSecurityPolicyOperations(It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result.Fail<GoogleComputeOperationList>("403 Forbidden"));
+        var job = CreateFastPollingJob();
+
+        await job.RunAction();
+
+        _brokerMock.Verify(b => b.PatchSecurityPolicyRule(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(),
+            It.IsAny<PatchSecurityPolicyRuleRequest>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

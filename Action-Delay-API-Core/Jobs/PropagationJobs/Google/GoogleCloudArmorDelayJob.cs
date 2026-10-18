@@ -78,10 +78,60 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Google
             await SendRequest(location, CancellationToken.None);
         }
 
+        // Google rejects patchRule with "rule ... is not ready" while an earlier operation on the policy is
+        // still running. Most finish in ~10s, but some sit for up to ~10 minutes - long enough for the next
+        // run to start - and each run then failed (three times, with Worker's retries) until it cleared.
+        public TimeSpan PolicyReadyPollInterval { get; set; } = TimeSpan.FromSeconds(10);
+        public TimeSpan PolicyReadyTimeout { get; set; } = TimeSpan.FromMinutes(15);
+
         public override async Task RunAction()
         {
+            // Waiting here, before our own patch, leaves the measurement untouched: it starts from when the
+            // API accepts this run's change, not from when the previous run's operation finished.
+            await WaitForPolicyReady();
             _valueToLookFor = $"{Guid.NewGuid():N}.{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
             await RunRepeatableAction();
+        }
+
+        private async Task WaitForPolicyReady()
+        {
+            var deadline = DateTime.UtcNow + PolicyReadyTimeout;
+            var loggedWait = false;
+            while (true)
+            {
+                GoogleComputeOperation? pending;
+                try
+                {
+                    var tryList = await _apiBroker.ListPendingSecurityPolicyOperations(_jobConfig.ProjectId,
+                        _jobConfig.SecurityPolicyName, _jobConfig.ServiceAccountJson, CancellationToken.None);
+                    if (tryList.IsFailed)
+                    {
+                        // A guard, not a gate - if we cannot tell, let the patch try and report for itself.
+                        _logger.LogWarning($"{Name}: could not list pending operations, patching anyway: {tryList.Errors?.FirstOrDefault()?.Message}");
+                        return;
+                    }
+                    pending = tryList.Value?.Items?.FirstOrDefault();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, $"{Name}: could not list pending operations, patching anyway");
+                    return;
+                }
+
+                if (pending == null) return;
+
+                if (DateTime.UtcNow >= deadline)
+                    throw new CustomAPIError(
+                        $"Cloud Armor policy {_jobConfig.SecurityPolicyName} still has pending operation {pending.Name} ({pending.OperationType}, {pending.Status}) since {pending.InsertTime}");
+
+                if (loggedWait == false)
+                {
+                    _logger.LogInformation($"{Name}: waiting for pending operation {pending.Name} ({pending.OperationType}, {pending.Status}) since {pending.InsertTime} on {_jobConfig.SecurityPolicyName} before patching");
+                    loggedWait = true;
+                }
+
+                await Task.Delay(PolicyReadyPollInterval);
+            }
         }
 
         public override async Task RunRepeatableAction()
