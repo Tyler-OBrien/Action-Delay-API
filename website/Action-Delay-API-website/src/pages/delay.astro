@@ -10,7 +10,9 @@ import type { QuickStats } from "../../models/cloudflare/quickstat";
 import type { Job } from "../../models/cloudflare/job";
 import type { OverallAnalytics } from "../../models/cloudflare/overallanalytics";
 import type { Incident } from "../../models/types";
-import { groupJobs } from "../data/jobCategories";
+import { PROPAGATION_DELAY_JOBS, groupJobs } from "../data/jobCategories";
+import ListingOverview from "../components/overview/ListingOverview";
+import { toRow } from "../lib/overviewRows";
 
 const getJobs = async () => {
   return (
@@ -58,6 +60,14 @@ const visibleJobs = groups.flatMap((g) => g.jobs);
 const hasIncident = (job: Job) =>
   incidents.some((i) => i.target === job.internalJobName && i.active);
 
+// Server-built rows for the leaderboard; /api/overview fills in the stats.
+const rows = groups.flatMap((g) => g.jobs.map((j) =>
+  toRow(j, g.name, "/job", hasIncident(j), PROPAGATION_DELAY_JOBS.has(j.internalJobName))));
+const facts = overall ? [
+  { label: "Locations", value: overall.uniqueLocations, sub: "probing every change" },
+  { label: "Location-runs (24h)", value: (overall.normalJobPerLocationRunsLast24H ?? 0).toLocaleString(), sub: "individual edge checks" },
+] : [];
+
 // A delay category is "degraded" if any member has an active incident,
 // an API error, or is currently marked delayed.
 const groupIssue = (groupJobsList: Job[]) =>
@@ -83,20 +93,23 @@ globalThis.jobStats = stats;
       <a href="/delay/overview">Overview</a>
       </Hero>
       <span role="status" id="websocket-conn-status">Live updates: disconnected</span>
-      {overall && (
-        <div class="flex flex-wrap gap-6 justify-center text-sm py-2 border-t border-b border-gray-200 dark:border-gray-700">
-          <span><strong class="text-gray-900 dark:text-white">{overall.uniqueJobs}</strong> delay jobs</span>
-          <span><strong class="text-gray-900 dark:text-white">{overall.uniqueLocations}</strong> locations</span>
-          <span><strong class="text-gray-900 dark:text-white">{(overall.normalJobPerLocationRunsLast24H ?? 0).toLocaleString()}</strong> location-runs in last 24h</span>
-        </div>
-      )}
-      <input
-        id="job-filter" aria-label="Filter jobs"
-        type="text"
-        placeholder="Filter jobs..."
-        class="w-full max-w-sm px-4 py-2 border border-gray-300 rounded-lg text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-      />
-      <div class="stack gap-4">
+      <script is:inline>
+        // Apply the stored Table/Cards choice before the cards paint.
+        (function () {
+          var v = "cards";
+          try { var s = localStorage.getItem("adp:listing-view:delay"); if (s === "table" || s === "cards") v = s; } catch (e) {}
+          document.documentElement.dataset.listingView = v;
+        })();
+      </script>
+      <ListingOverview kind="delay" rows={rows} groups={groups.map((g) => g.name)} facts={facts} defaultView="cards" client:load>
+        <input
+          id="job-filter" aria-label="Filter jobs"
+          type="text"
+          placeholder="Filter jobs..."
+          class="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+        />
+      </ListingOverview>
+      <div class="stack gap-4" id="cards-view">
         {
           groups.map((group) => (
             <CategorySection
@@ -131,3 +144,7 @@ globalThis.jobStats = stats;
     </main>
   </div>
 </BaseLayout>
+
+<style is:global>
+  html[data-listing-view="table"] #cards-view { display: none; }
+</style>

@@ -59,8 +59,15 @@ connection.on("ReceiveJobUpdate", (subject, data) => {
     getCurrentData.currentRunStatus = data.Status;
     getCurrentData.currentRunTime = new Date(new Date().getTime());
     handleJobUpdateData(getCurrentData.internalJobName);
+    notifyJobUpdate(getCurrentData);
   }
 });
+
+// The leaderboard island (components/overview/ListingOverview.jsx) listens for
+// this rather than being handed DOM ids to patch.
+function notifyJobUpdate(job) {
+  window.dispatchEvent(new CustomEvent("adp:job-update", { detail: job }));
+}
 
 // update dates and data from other set intervals
 setInterval(async () => {
@@ -97,6 +104,7 @@ setInterval(async () => {
     globalThis.jobData = getJobs.data.filter(
       (job) => job.internalJobName != "workertesting"
     );
+    globalThis.jobData.forEach(notifyJobUpdate);
   } catch (exception) {
     console.error(exception);
     console.log(`Error in job refresh, are you interwebular connected?`);

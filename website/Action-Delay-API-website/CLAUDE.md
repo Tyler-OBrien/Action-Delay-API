@@ -170,6 +170,35 @@ name lower-first, a metric field is `<op><Metric>`, a dimension is both a filter
 and a point field. Adding a family to adp-proxy's `config.yaml` requires a matching entry
 here.
 
+### Listing overview (`/delay`, `/ai`)
+
+Both listing pages open with `components/overview/ListingOverview.jsx`: status counts,
+fleet median/p90 with a 7-day trend, highlight tiles, a time-of-day strip (fleet median per
+hour over 7 days, `hourOfDay` indexed by UTC hour, shifted to the viewer's zone in
+`TimeOfDay`), and a Table/Cards toggle. A per-region bar was removed: regional medians were
+within ~0.5s of each other, while hour of day swings ~60% on /delay. The table is a sortable leaderboard (median, p90, p99,
+7-day sparkline, trend, 24h errors; AI adds a p99÷median "tail" column).
+
+- Stats come from `GET /api/overview/{delay|ai}`, which builds **fixed** specs in
+  `lib/compare/overview.ts` and runs them through `validateSpec`/`runCompare`. It takes no
+  input, so it is edge-cached (`caches.default`, 5 min). Partial answers are not cached.
+- Fleet and highlight numbers pool **only propagation jobs**:
+  `PROPAGATION_DELAY_JOBS` in `data/jobCategories.ts`, which mirrors Core's
+  `BasePropagationJob` subclasses. cron (schedule cadence), cert (issuance), workerlogs,
+  logpush and the analytics jobs (pipeline lag) keep their own table rows, marked "not in
+  fleet stats". Add a new propagation job to that set.
+- Per-job numbers are medians of 30-minute buckets over 24h. Fleet numbers are
+  real merged quantiles (filter without grouping, as in `/compare`). Trend is the last day
+  against the six before it, from 6-hour buckets.
+- p90/p99 need adp-proxy's `p90*`/`p99*` ops; the endpoint rejects the whole document if
+  they're missing.
+- Rows are server-built with `lib/overviewRows.ts` and kept live by the `adp:job-update`
+  window event, which `signalr-delay-code.js` dispatches.
+- The Cards view is the server-rendered grid. The toggle only sets
+  `<html data-listing-view>`, and an inline script applies the stored choice before paint.
+  If `/api/overview` fails, the page still works as it did before.
+- Logic checks: `pnpm test:overview`.
+
 ### Live Updates via SignalR
 - `src/scripts/signalr-job-code.js` — individual job pages; subscribes to a single job; updates delay display and location table cells (`loc-status-{name}`, `loc-delay-{name}`, `loc-updated-{name}`)
 - `src/scripts/signalr-delay-code.js` — delay listing page; handles multi-job updates including 1d/30d/90d median DOM cells

@@ -83,6 +83,18 @@ export const DELAY_CATEGORIES: DelayCategory[] = [
   },
 ];
 
+/**
+ * Delay jobs that measure config propagation to the edge: the subclasses of
+ * Core's BasePropagationJob (Jobs/PropagationJobs). Everything else on /delay
+ * measures something else — cron is schedule cadence, cert is issuance time,
+ * workerlogs/logpush/analytics are log and analytics pipeline lag — so those
+ * are kept out of fleet-wide and regional aggregates.
+ */
+export const PROPAGATION_DELAY_JOBS = new Set<string>([
+  "worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "customhostnames",
+  "googledns", "googlearmor", "googlelb",
+]);
+
 /** Jobs that exist in the API but should never be shown to users. */
 export const HIDDEN_JOBS = new Set<string>(["workertesting"]);
 
