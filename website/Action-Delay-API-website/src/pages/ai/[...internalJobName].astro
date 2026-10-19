@@ -3,14 +3,11 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import Hero from '../../components/Hero.astro';
 import Icon from '../../components/Icon.astro';
 import type { Job } from '../../../models/cloudflare/job';
-import SmartGraph from '../../components/graph/SmartGraph.js';
-import ErrorGraph from '../../components/graph/ErrorGraph.js';
-import SuccessRateGraph from '../../components/graph/SuccessRateGraph.js';
 import JobDetailHeader from '../../components/JobDetailHeader.astro';
 import PercentileBands from '../../components/insights/PercentileBands.jsx';
 import LocationBreakdown from '../../components/insights/LocationBreakdown.jsx';
 import JobTimeOfDay from '../../components/insights/JobTimeOfDay.jsx';
-import JobLocationsTable from '../../components/JobLocationsTable.astro';
+import ErrorBreakdown from '../../components/insights/ErrorBreakdown.jsx';
 
 interface Props {
 	internalJobName: string;
@@ -59,25 +56,19 @@ try {
 		</header>
 
 		<div class="wrapper stack gap-6">
-			<div class="surface p-4">
-				<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={job.jobName} options={["MedianApiResponseLatency", "AvgApiResponseLatency", "MinApiResponseLatency", "MaxApiResponseLatency"]} defaultOption="MedianApiResponseLatency" sharedRange client:only="preact"/>
-			</div>
-
-			<PercentileBands jobName={job.internalJobName} kind="ai" client:only="preact"/>
-			<JobTimeOfDay jobName={job.internalJobName} kind="ai" client:only="preact"/>
-			<LocationBreakdown jobName={job.internalJobName} kind="ai" client:only="preact"/>
-
-			<section class="surface p-4 stack gap-2">
-				<h2 class="font-semibold text-lg">Error history</h2>
-				<ErrorGraph endpoint={`v2/jobs/${enc}/erroranalytics`} label={job.jobName} sharedRange client:only="preact"/>
-			</section>
-
-			<section class="surface p-4 stack gap-2">
-				<h2 class="font-semibold text-lg">Success Rate</h2>
-				<SuccessRateGraph jobName={job.internalJobName} label={job.jobName} sharedRange client:only="preact"/>
-			</section>
-
-			<JobLocationsTable jobName={job.internalJobName} />
+			<!-- Each section holds its loaded height until its island mounts, so the page doesn't jump. -->
+			<PercentileBands jobName={job.internalJobName} kind="ai" title="Latency" client:only="preact">
+				<div slot="fallback" class="surface" style="min-height: 550px" aria-busy="true"></div>
+			</PercentileBands>
+			<LocationBreakdown jobName={job.internalJobName} kind="ai" client:only="preact">
+				<div slot="fallback" class="surface" style="min-height: 201px" aria-busy="true"></div>
+			</LocationBreakdown>
+			<JobTimeOfDay jobName={job.internalJobName} kind="ai" client:only="preact">
+				<div slot="fallback" class="surface" style="min-height: 153px" aria-busy="true"></div>
+			</JobTimeOfDay>
+			<ErrorBreakdown jobName={job.internalJobName} kind="ai" label={job.jobName} client:only="preact">
+				<div slot="fallback" class="surface" style="min-height: 323px" aria-busy="true"></div>
+			</ErrorBreakdown>
 		</div>
 	</main>
 </BaseLayout>

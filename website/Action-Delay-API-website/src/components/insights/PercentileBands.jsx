@@ -11,7 +11,7 @@ const LINES = [
 ];
 
 /** Median, p90 and p99 of the job's main metric over the page's shared range. */
-export default function PercentileBands({ jobName, kind = 'job' }) {
+export default function PercentileBands({ jobName, kind = 'job', title = '' }) {
   const source = INSIGHT_SOURCES[kind];
   const range = useSharedRange();
   const plotRef = useRef(null);
@@ -54,7 +54,9 @@ export default function PercentileBands({ jobName, kind = 'job' }) {
       showlegend: true,
       legend: { orientation: 'h', y: 1.12 },
       hovermode: 'x unified',
-      xaxis: axis(isDark, { type: 'date', range: [start, end] }),
+      // Date objects, not ISO strings: Plotly reads zoneless strings as local time, which pushed
+      // the axis end hours past "now" (the traces are Date objects too).
+      xaxis: axis(isDark, { type: 'date', range: [new Date(start), new Date(end)] }),
       yaxis: axis(isDark, { title: source.noun, ticksuffix: ` ${unit}`, fixedrange: true, rangemode: 'tozero' }),
     };
     Plotly.newPlot(node, traces, layout, { responsive: true, displaylogo: false, displayModeBar: false });
@@ -71,10 +73,10 @@ export default function PercentileBands({ jobName, kind = 'job' }) {
   return (
     <section class="surface p-4" aria-label={`${source.noun} percentiles`}>
       <div class="flex items-baseline justify-between gap-2 flex-wrap mb-2">
-        <h2 class="font-semibold text-lg">{source.noun} percentiles</h2>
+        <h2 class="font-semibold text-lg">{title || `${source.noun} percentiles`}</h2>
         <span class="text-gray text-xs">Median, p90 and p99 over the selected range</span>
       </div>
-      {!series && <p role="status" class="chart-state">Loading chart…</p>}
+      {!series && <p role="status" class="chart-state" style={{ minHeight: 'var(--monitor-chart-height)' }}>Loading chart…</p>}
       <div ref={plotRef} style={{ height: 'var(--monitor-chart-height)', width: '100%', display: hasData ? 'block' : 'none' }} />
     </section>
   );

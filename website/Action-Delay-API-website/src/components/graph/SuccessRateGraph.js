@@ -57,7 +57,9 @@ function windowFor(timeRange, custom) {
 
 const SuccessRateGraph = (props) => {
   // sharedRange: follow the page-wide range selector instead of this graph's own dropdown.
-  const { jobName, label, sharedRange } = props;
+  // compact: a short strip under a section heading (no chart title or axis titles, slim margins).
+  const { jobName, label, sharedRange, compact = false } = props;
+  const height = compact ? '11rem' : 'var(--monitor-chart-height)';
   const plotRef = useRef(null);
 
   const [points, setPoints] = useState([]);
@@ -124,15 +126,15 @@ const SuccessRateGraph = (props) => {
       customdata: valid.map(p => p.total),
     };
 
+    const base = baseLayout(isDark);
     const layout = {
-      ...baseLayout(isDark),
-      title: {
-        text: `${label} - Success Rate`,
-        font: { size: 16, color: themeColors(isDark).textStrong }
-      },
-      xaxis: axis(isDark, { title: 'Time', type: 'date', range: xRange }),
+      ...base,
+      ...(compact
+        ? { margin: { l: 50, r: 20, t: 10, b: 30 } }
+        : { title: { text: `${label} - Success Rate`, font: { size: 16, color: themeColors(isDark).textStrong } } }),
+      xaxis: axis(isDark, { title: compact ? undefined : 'Time', type: 'date', range: xRange }),
       yaxis: axis(isDark, {
-        title: 'Success %',
+        title: compact ? undefined : 'Success %',
         range: [0, 101],
         ticksuffix: '%',
         fixedrange: true,
@@ -145,7 +147,7 @@ const SuccessRateGraph = (props) => {
 
     const config = {
       responsive: true,
-      displayModeBar: true,
+      displayModeBar: !compact,
       modeBarButtonsToRemove: ['pan2d', 'select2d', 'lasso2d', 'autoScale2d', 'resetScale2d', 'zoom2d'],
       displaylogo: false
     };
@@ -189,7 +191,7 @@ const SuccessRateGraph = (props) => {
       </div>
 
       <div role="status" className="chart-state">{isLoading ? 'Loading chart…' : loadError ? 'Chart unavailable. Try another range or reload.' : !points.some(p => p.y != null) ? 'No readings in this period.' : null}</div>
-      <div ref={plotRef} aria-busy={isLoading} style={{ height: 'var(--monitor-chart-height)', width: '100%' }} />
+      <div ref={plotRef} aria-busy={isLoading} style={{ height, width: '100%' }} />
     </div>
   );
 };

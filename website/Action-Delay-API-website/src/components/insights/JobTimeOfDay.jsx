@@ -29,6 +29,8 @@ export default function JobTimeOfDay({ jobName, kind = 'job' }) {
     return () => { alive = false; };
   }, [jobName, kind]);
 
-  // TimeOfDay renders nothing until it has at least half the hours.
+  // Hold the strip's height while loading so the sections below don't jump. After that,
+  // TimeOfDay renders nothing unless it has at least half the hours.
+  if (hours === null) return <section class="surface p-4" style={{ minHeight: '9.5rem' }} aria-busy="true" aria-label="Loading time of day" />;
   return <TimeOfDay hours={hours} title={`${source.noun} by time of day`} />;
 }

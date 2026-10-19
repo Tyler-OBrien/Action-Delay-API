@@ -1,8 +1,17 @@
 import { useEffect, useState } from 'react';
 import { formatValue } from '../../lib/compare/scale';
-import { INSIGHT_SOURCES, medianOf, queryCompare, specWindow, useSharedRange } from '../../lib/jobInsights';
+import { INSIGHT_SOURCES, medianOf, queryCompare, specWindow, successShare, useReliability, useSharedRange } from '../../lib/jobInsights';
 
 const SLOWEST_SHOWN = 10;
+
+/** Probe success share for a location: muted when healthy, amber below 99%, red below 95%. */
+function SuccessCell({ counts }) {
+  const share = successShare(counts);
+  if (share == null) return <td class="py-1.5 pl-3 text-right text-gray">—</td>;
+  const tone = share < 0.95 ? 'text-[var(--status-bad)] font-semibold' : share < 0.99 ? 'text-[var(--status-elevated)] font-semibold' : 'text-gray';
+  const pct = share >= 0.9995 ? '100%' : `${(Math.floor(share * 1000) / 10).toFixed(1)}%`;
+  return <td class={`py-1.5 pl-3 text-right tabular-nums whitespace-nowrap ${tone}`} title={`${counts.ok} of ${counts.total} probes succeeded`}>{pct}</td>;
+}
 const FASTEST_SHOWN = 3;
 
 /** Every probe location's median and p90 for this job over the shared range, slowest first. */
@@ -11,6 +20,9 @@ export default function LocationBreakdown({ jobName, kind = 'job' }) {
   const range = useSharedRange();
   const [rows, setRows] = useState(null);
   const [showAll, setShowAll] = useState(false);
+  // Success per location, where the kind's probes report it (AI and perf).
+  const reliability = useReliability(jobName, kind);
+  const showSuccess = reliability != null;
 
   useEffect(() => {
     let alive = true;
@@ -53,7 +65,8 @@ export default function LocationBreakdown({ jobName, kind = 'job' }) {
         <h2 class="font-semibold text-lg">By probe location</h2>
         <span class="text-gray text-xs">{source.noun} over the selected range, slowest first</span>
       </div>
-      {!rows && <p role="status" class="chart-state">Loading…</p>}
+      {/* Roughly the loaded table: AI runs from a handful of locations, the others from dozens (13 shown). */}
+      {!rows && <p role="status" class="chart-state" style={{ minHeight: kind === 'ai' ? '8rem' : '32rem' }}>Loading…</p>}
       {rows && (
         <div class="overflow-x-auto">
           <table class="w-full text-sm">
@@ -62,11 +75,12 @@ export default function LocationBreakdown({ jobName, kind = 'job' }) {
                 <th class="py-1.5 pr-3 font-semibold">Location</th>
                 <th class="py-1.5 pr-3 font-semibold w-full">Median</th>
                 <th class="py-1.5 font-semibold text-right">p90</th>
+                {showSuccess && <th class="py-1.5 pl-3 font-semibold text-right">Success</th>}
               </tr>
             </thead>
             <tbody>
               {visible.map((r) => r === null ? (
-                <tr key="gap"><td colSpan={3} class="py-1 text-center text-gray text-xs">⋯ {rows.length - SLOWEST_SHOWN - FASTEST_SHOWN} more ⋯</td></tr>
+                <tr key="gap"><td colSpan={showSuccess ? 4 : 3} class="py-1 text-center text-gray text-xs">⋯ {rows.length - SLOWEST_SHOWN - FASTEST_SHOWN} more ⋯</td></tr>
               ) : (
                 <tr key={r.location} class="border-t border-gray-100 dark:border-gray-800">
                   <td class="py-1.5 pr-3"><a href={`/locations#${r.location}-row`} class="font-mono font-semibold">{r.location}</a></td>
@@ -77,6 +91,7 @@ export default function LocationBreakdown({ jobName, kind = 'job' }) {
                     </div>
                   </td>
                   <td class="py-1.5 text-right tabular-nums whitespace-nowrap text-gray">{formatValue(r.p90, 'ms')}</td>
+                  {showSuccess && <SuccessCell counts={reliability.locations[r.location]} />}
                 </tr>
               ))}
             </tbody>
