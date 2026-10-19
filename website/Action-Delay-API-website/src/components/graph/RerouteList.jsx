@@ -1,4 +1,4 @@
-import { BASELINE_LABELS, cityColours, panelPlansFor, pct, rerouteRows } from '../../lib/servedFrom';
+import { BASELINE_LABELS, REROUTE_SECTIONS, cityColours, panelPlansFor, pct, rerouteRows } from '../../lib/servedFrom';
 import ServedFromPanel from './ServedFromPanel';
 
 const CONTINENT_NAMES = { NA: 'North America', EU: 'Europe', AS: 'Asia', OC: 'Oceania', SA: 'South America', AF: 'Africa', ME: 'Middle East' };
@@ -26,12 +26,23 @@ export default function RerouteList({ regionCode = 'all', locations, allPlans, l
   if (!allPlans?.[planKey]) return null;
   const rows = rerouteRows(planKey, allPlans, locations ?? [], locationContinents);
   const panelPlans = panelPlansFor(planKey);
+  // North America and Europe first, each worst-first, then everything else.
+  const sectionOf = (loc) => { const c = locationContinents?.[loc]; return c === 'NA' || c === 'EU' ? c : 'other'; };
 
   return (
     <div class="mt-4">
       <h4 class="text-sm font-semibold m-0 mb-2">Rerouted locations · {planLabel}</h4>
       {!rows.length && <p class="text-sm text-gray m-0">No location was slowed by rerouting in this range.</p>}
-      {rows.map((r) => {
+      {REROUTE_SECTIONS.map((section) => {
+        const inSection = rows.filter((r) => sectionOf(r.location) === section.key);
+        if (!rows.length) return null;
+        return (
+          <div key={section.key} class="mt-2">
+            <h5 class="text-xs uppercase tracking-wide text-gray font-semibold m-0 py-1">
+              {section.label}{inSection.length > 0 && <span class="font-normal"> · {inSection.length}</span>}
+            </h5>
+            {!inSection.length && <p class="text-sm text-gray m-0 pb-1 border-t border-gray-100 dark:border-gray-800 pt-1.5">No rerouted locations.</p>}
+            {inSection.map((r) => {
         const shares = allPlans[planKey][r.location];
         // Same order as the expanded panel (this plan's cities, largest first).
         const colour = cityColours(shares);
@@ -63,6 +74,9 @@ export default function RerouteList({ regionCode = 'all', locations, allPlans, l
               <ServedFromPanel detailsId={id} location={r.location} plans={panelPlans} range={range} labels={BASELINE_LABELS} />
             </div>
           </details>
+        );
+            })}
+          </div>
         );
       })}
     </div>

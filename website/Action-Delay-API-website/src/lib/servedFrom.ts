@@ -661,3 +661,75 @@ export function liveSnapshot(
   }
   return { newest: new Date(newest).toISOString(), minutes: minuteTimes.map((t) => new Date(t).toISOString()), plans, shares };
 }
+
+/** A location counts as "usually rerouted" on a plan when its baseline off share is at least this. */
+export const USUAL_OFF_SHARE = 0.5;
+
+/**
+ * Per plan and location, the share of probes that were "off": served on another continent or
+ * SLOW_MOVE_MS+ slower than the location's best city (the same rule Live and the matrix use).
+ * Fed a baseline window, it tells routine reroutes (CGK -> LAX all day) from new ones.
+ */
+export function usualOffShares(
+  byPlan: Record<string, Record<string, PlacedShare[]>>,
+  locationContinents: Record<string, string | null | undefined>,
+): Record<string, Record<string, number>> {
+  const out: Record<string, Record<string, number>> = {};
+  const locations = new Set(Object.values(byPlan).flatMap((p) => Object.keys(p ?? {})));
+  const best = new Map([...locations].map((loc) => [loc, bestLatency(byPlan, loc)]));
+  for (const [plan, byLoc] of Object.entries(byPlan)) {
+    out[plan] = {};
+    for (const [loc, shares] of Object.entries(byLoc ?? {})) {
+      const seg = cellSegments(shares, best.get(loc) ?? null, locationContinents[loc]);
+      const known = 1 - seg.unknown;
+      if (known > 0) out[plan][loc] = (seg.slowSameContinent + seg.otherContinent) / known;
+    }
+  }
+  return out;
+}
+
+export interface RerouteEntry {
+  location: string;
+  continent: string | null | undefined;
+  /** Share of recent probes rerouted (off) and on another continent. */
+  off: number;
+  cross: number;
+  extraMs: number | null;
+  /** First minute of the current streak (ISO); null when it covers the whole window. */
+  since: string | null;
+  sinceStart: boolean;
+  usual: boolean;
+}
+
+/** North America and Europe get their own sections (most probes, most readers); the rest share one. */
+export const REROUTE_SECTIONS = [
+  { key: 'NA', label: 'North America' },
+  { key: 'EU', label: 'Europe' },
+  { key: 'other', label: 'Elsewhere' },
+] as const;
+
+/**
+ * Orders rerouted locations for "right now": unusual ones by region (NA, EU, elsewhere),
+ * newest streak first, then ones running the whole window, then ones easing off (each by
+ * severity). Locations that are usually rerouted on this plan go in a separate list, worst first.
+ */
+export function groupReroutes<T extends RerouteEntry>(entries: T[]): {
+  sections: { key: string; label: string; rows: T[] }[];
+  usual: T[];
+} {
+  const severity = (a: T, b: T) => b.cross - a.cross || b.off - a.off || (b.extraMs ?? 0) - (a.extraMs ?? 0);
+  // 0: a streak that started inside the window (newest first), 1: one running the whole window,
+  // 2: rerouted over the last minutes but not in the newest one (easing off).
+  const stage = (e: T) => (e.since && !e.sinceStart ? 0 : e.sinceStart ? 1 : 2);
+  const order = (a: T, b: T) => {
+    if (stage(a) !== stage(b)) return stage(a) - stage(b);
+    if (stage(a) === 0 && a.since !== b.since) return a.since! < b.since! ? 1 : -1;
+    return severity(a, b);
+  };
+  const unusual = entries.filter((e) => !e.usual);
+  const sectionOf = (e: T) => (e.continent === 'NA' || e.continent === 'EU' ? e.continent : 'other');
+  return {
+    sections: REROUTE_SECTIONS.map((s) => ({ key: s.key, label: s.label, rows: unusual.filter((e) => sectionOf(e) === s.key).sort(order) })),
+    usual: entries.filter((e) => e.usual).sort(severity),
+  };
+}

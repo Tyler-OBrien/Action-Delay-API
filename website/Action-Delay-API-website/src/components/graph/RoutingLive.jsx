@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { BASELINE_LABELS, ROUTING_PLANS, panelPlansFor, pct } from '../../lib/servedFrom';
+import { BASELINE_LABELS, ROUTING_PLANS, groupReroutes, panelPlansFor, pct } from '../../lib/servedFrom';
 import RoutingMatrix from './RoutingMatrix';
 import ServedFromPanel from './ServedFromPanel';
 
@@ -51,8 +51,13 @@ function TileStrip({ cells, minutes }) {
 }
 
 /** One plan right now: off-continent share, rerouted locations, and the last 15 minutes. */
-function PlanTile({ label, plan, minutes, selected, onClick }) {
+function PlanTile({ label, plan, minutes, selected, onClick, continents }) {
   const r = plan.recent;
+  // Rerouted locations that aren't usually rerouted on this plan, with NA/EU called out.
+  const rerouted = Object.entries(plan.locations).filter(([, l]) => l.rerouted);
+  const unusual = rerouted.filter(([, l]) => !l.usual);
+  const inRegion = (code) => unusual.filter(([loc]) => continents?.[loc] === code).length;
+  const usual = rerouted.length - unusual.length;
   return (
     <button type="button" onClick={onClick} aria-pressed={selected}
       class={`surface p-3 text-left stack gap-1.5 ${selected ? 'outline outline-2 outline-[var(--accent-regular)]' : 'hover:bg-[var(--surface-bg-hover)]'}`}>
@@ -62,21 +67,24 @@ function PlanTile({ label, plan, minutes, selected, onClick }) {
         <span class="text-xs text-gray">another continent</span>
       </span>
       <span class="text-xs">
-        <strong class={r.rerouted ? 'text-[var(--status-elevated)]' : ''}>{r.rerouted}</strong>
-        <span class="text-gray"> of {r.locations} locations rerouted</span>
+        <strong class={unusual.length ? 'text-[var(--status-elevated)]' : ''}>{unusual.length}</strong>
+        <span class="text-gray"> unusual</span>
+        {unusual.length > 0 && <span class="text-gray"> · NA {inRegion('NA')} · EU {inRegion('EU')}</span>}
+        {usual > 0 && <span class="text-gray opacity-70"> + {usual} usual</span>}
       </span>
       <TileStrip cells={plan.minute} minutes={minutes} />
     </button>
   );
 }
 
-function ReroutedRow({ loc, l, home, name, minutes, planKey, range }) {
+function ReroutedRow({ loc, l, home, name, minutes, planKey, range, dim = false }) {
   const id = `live-${loc}`;
   const m = l.movedTo;
   const cross = m?.continent && home && m.continent !== home;
-  const since = l.sinceStart ? '15+ min' : l.since ? `since ${hhmm(l.since)}` : 'just now';
+  // No current streak: rerouted over the last few minutes but not in the newest one.
+  const since = l.sinceStart ? '15+ min' : l.since ? `since ${hhmm(l.since)}` : 'easing off';
   return (
-    <details id={id} class="border-t border-gray-100 dark:border-gray-800">
+    <details id={id} class={`border-t border-gray-100 dark:border-gray-800 ${dim ? 'opacity-70' : ''}`}>
       <summary class="cursor-pointer py-2 flex items-center gap-x-3 gap-y-1 flex-wrap list-none">
         <span class="font-mono font-bold w-12">{loc}</span>
         <span class="text-xs text-gray w-36 truncate hidden sm:inline">{name}</span>
@@ -89,6 +97,9 @@ function ReroutedRow({ loc, l, home, name, minutes, planKey, range }) {
           <span class="text-xs px-1.5 py-0.5 rounded-md bg-[var(--status-bad-bg)] text-[var(--status-bad)]">other continent · {CONTINENT_NAMES[m.continent] ?? m.continent}</span>
         )}
         <span class="text-xs text-gray">{since}</span>
+        {l.baselineOff != null && l.baselineOff > 0.1 && (
+          <span class="text-xs text-gray" title="Share of this location's probes rerouted over the 24 h ending an hour ago">usually {pct(l.baselineOff)}</span>
+        )}
       </summary>
       <div class="pb-3">
         <ServedFromPanel detailsId={id} location={loc} plans={panelPlansFor(planKey)} range={range} labels={BASELINE_LABELS} />
@@ -131,8 +142,13 @@ export default function RoutingLive({ planKey, onSelect }) {
   // Age from the end of the newest complete minute, which is when its last probe ran.
   const through = data?.newest ? Date.parse(data.newest) + 60000 : null;
   const ageSec = through ? Math.max(0, Math.round((Date.now() - through) / 1000)) : null;
-  const rows = plan ? Object.entries(plan.locations).filter(([, l]) => l.rerouted)
-    .sort(([, a], [, b]) => b.cross - a.cross || b.off - a.off || (b.movedTo?.extraMs ?? 0) - (a.movedTo?.extraMs ?? 0)) : [];
+  // New reroutes first (by region, newest streak first); locations that are rerouted all day
+  // on this plan go in a collapsed group at the bottom.
+  const entries = plan ? Object.entries(plan.locations).filter(([, l]) => l.rerouted).map(([loc, l]) => ({
+    location: loc, l, continent: data.locationContinents?.[loc], off: l.off, cross: l.cross,
+    extraMs: l.movedTo?.extraMs ?? null, since: l.since, sinceStart: l.sinceStart, usual: !!l.usual,
+  })) : [];
+  const groups = entries.length ? groupReroutes(entries) : null;
   const range = data?.minutes?.length ? { from: Date.parse(data.minutes[0]), to: Date.parse(data.newest) + 60000 } : null;
 
   return (
@@ -150,7 +166,7 @@ export default function RoutingLive({ planKey, onSelect }) {
       <div class="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-3 mb-8">
         {ROUTING_PLANS.map((p) => (loading || !data.plans[p.key]
           ? <div key={p.key} class={`surface h-[9.25rem] rounded-lg ${loading ? pulse : ''}`} />
-          : <PlanTile key={p.key} label={p.label} plan={data.plans[p.key]} minutes={data.minutes} selected={p.key === planKey} onClick={() => onSelect(p.key)} />))}
+          : <PlanTile key={p.key} label={p.label} plan={data.plans[p.key]} minutes={data.minutes} selected={p.key === planKey} onClick={() => onSelect(p.key)} continents={data.locationContinents} />))}
       </div>
 
       <section class="surface p-4 mb-8" aria-label="Rerouted right now">
@@ -163,11 +179,35 @@ export default function RoutingLive({ planKey, onSelect }) {
           </span>
         </div>
         {loading ? [0, 1, 2].map((i) => <div key={i} class={`h-9 my-1 rounded ${pulse}`} />)
-          : !rows.length ? <p class="text-sm text-gray m-0 py-2">No location is being rerouted on {label} right now.</p>
-          : rows.map(([loc, l]) => (
-            <ReroutedRow key={loc} loc={loc} l={l} home={data.locationContinents?.[loc]} name={data.locationNames?.[loc]}
-              minutes={data.minutes} planKey={planKey} range={range} />
-          ))}
+          : !groups ? <p class="text-sm text-gray m-0 py-2">No location is being rerouted on {label} right now.</p>
+          : (
+            <>
+              {groups.sections.map((s) => (
+                <div key={s.key} class="mt-2">
+                  <h4 class="text-xs uppercase tracking-wide text-gray font-semibold m-0 py-1">
+                    {s.label}{s.rows.length > 0 && <span class="font-normal"> · {s.rows.length}</span>}
+                  </h4>
+                  {!s.rows.length
+                    ? <p class="text-sm text-gray m-0 pb-1 border-t border-gray-100 dark:border-gray-800 pt-1.5">Nothing unusual.</p>
+                    : s.rows.map((e) => (
+                      <ReroutedRow key={e.location} loc={e.location} l={e.l} home={e.continent} name={data.locationNames?.[e.location]}
+                        minutes={data.minutes} planKey={planKey} range={range} />
+                    ))}
+                </div>
+              ))}
+              {groups.usual.length > 0 && (
+                <details class="mt-3">
+                  <summary class="cursor-pointer text-sm text-gray py-1">
+                    Usually rerouted ({groups.usual.length}): <span class="font-mono">{groups.usual.map((e) => e.location).join(', ')}</span>
+                  </summary>
+                  {groups.usual.map((e) => (
+                    <ReroutedRow key={e.location} loc={e.location} l={e.l} home={e.continent} name={data.locationNames?.[e.location]}
+                      minutes={data.minutes} planKey={planKey} range={range} dim />
+                  ))}
+                </details>
+              )}
+            </>
+          )}
       </section>
 
       <RoutingMatrix
