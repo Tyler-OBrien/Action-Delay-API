@@ -47,7 +47,7 @@ public class AIJobConfigsTests
                  {
                      "@cf/baai/bge-reranker-base", "@cf/cloudflare/clef", "@cf/cloudflare/clef-flash", "@cf/cloudflare/clef-omni",
                      "@cf/pipecat-ai/smart-turn-v2", "@cf/ai4bharat/indictrans2-en-indic-1B", "@cf/moondream/moondream3.1-9B-A2B",
-                     "@cf/qwen/qwen3-30b-a3b-fp8", "@cf/daily-co/phonellm-mini-alpha-2",
+                     "@cf/qwen/qwen3-30b-a3b-fp8", "@cf/daily-co/phonellm-mini-alpha-2", "@cf/cloudflare/clairic",
                      "@cf/meta/llama-3.1-70b-instruct", "@cf/meta/llama-3.1-8b-instruct-fast",
                  })
             Assert.Contains(expected, names);
@@ -91,6 +91,18 @@ public class AIJobConfigsTests
         Assert.Null(config.MaxTokens); // CLEF rejects max_tokens ("Extra inputs are not permitted").
         Assert.Equal(selector, body.GetProperty("model").GetString());
         Assert.Equal("noul", body.GetProperty("questions").GetProperty("computers").GetProperty("type").GetString());
+        Assert.False(string.IsNullOrEmpty(body.GetProperty("state").GetString()));
+    }
+
+    [Fact]
+    public void Clairic_SendsItsSelectorAndOneDatetimeField_WithoutMaxTokens()
+    {
+        var config = Config("@cf/cloudflare/clairic");
+        var body = Body(config);
+        Assert.Equal("json", config.OutputType);
+        Assert.Null(config.MaxTokens); // Like CLEF, rejects max_tokens.
+        Assert.Equal("clairic", body.GetProperty("model").GetString());
+        Assert.Equal("datetime", body.GetProperty("fields").GetProperty("time").GetProperty("type").GetString());
         Assert.False(string.IsNullOrEmpty(body.GetProperty("state").GetString()));
     }
 

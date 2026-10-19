@@ -119,6 +119,18 @@ namespace Action_Delay_API_Core.Jobs.AI
                 }));
             }
 
+            // Clairic (CLEF's sibling): extracts typed values from a "state", with confidences. Also
+            // rejects max_tokens. One datetime field: the answer is the run's own timestamp.
+            map.Add("@cf/cloudflare/clairic", "Extracts one typed value (a timestamp) from a ~20-word paragraph.", m => Raw(m, new
+            {
+                model = "clairic",
+                state = GetText(),
+                fields = new Dictionary<string, object>
+                {
+                    ["time"] = new { type = "datetime", instructions = "The current time stated in the text." },
+                },
+            }));
+
             // Speech
 
             map.Add("@cf/myshell-ai/melotts", "Speaks a ~20-word paragraph; checks audio came back.", m => new AIJobConfig
