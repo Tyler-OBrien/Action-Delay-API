@@ -1,13 +1,7 @@
 ---
-import type { Job } from "../../models/cloudflare/job";
-import ErrorGraph from "../components/graph/ErrorGraph";
 import CloudflareRouting from "../components/graph/CloudflareRouting";
-import Grid from "../components/Grid.astro";
 import Hero from "../components/Hero.astro";
-import JobDisplay from "../components/JobDisplay.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
-
-
 ---
 
 <BaseLayout
@@ -18,13 +12,13 @@ import BaseLayout from "../layouts/BaseLayout.astro";
     <main id="main-content" tabindex="-1" class="wrapper stack gap-8">
       <Hero
         title="Cloudflare Routing"
-        
         tagline="This measures Cloudflare request rerouting primarily done for capacity reasons from 50+ locations globally, not Residential ISP routing which is much more complex and diverse."
         align="start"
-      >
-            <a href="/delay"></a>
-      </Hero>
-   <CloudflareRouting client:only="preact"/>
+      />
+      <CloudflareRouting client:only="preact">
+        <!-- Holds the footer below the fold until the charts mount. -->
+        <div slot="fallback" style="min-height: 100vh" aria-busy="true"></div>
+      </CloudflareRouting>
     </main>
   </div>
 </BaseLayout>

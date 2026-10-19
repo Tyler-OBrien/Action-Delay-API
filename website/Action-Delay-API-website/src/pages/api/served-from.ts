@@ -1,7 +1,7 @@
 // GET /api/served-from?location=BKK[&plans=free,spectrum][&from=&to=] -> where
 // Cloudflare served that probe location, per plan: city shares, per-bucket shares,
 // latency and distance. Defaults (Spectrum + Free, last 24 h) are what /locations
-// uses; /routing-beta passes plans and its time range.
+// uses; /routing passes plans and its time range.
 //
 // The location and plans are checked against known values before they reach the
 // GraphQL query, which is otherwise fixed. Answers are edge-cached for 5 minutes.

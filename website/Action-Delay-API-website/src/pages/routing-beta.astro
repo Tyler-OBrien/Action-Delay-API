@@ -1,33 +1,5 @@
 ---
-import type { Job } from "../../models/cloudflare/job";
-import ErrorGraph from "../components/graph/ErrorGraph";
-import CloudflareRoutingBeta from "../components/graph/CloudflareRoutingBeta";
-import Grid from "../components/Grid.astro";
-import Hero from "../components/Hero.astro";
-import JobDisplay from "../components/JobDisplay.astro";
-import BaseLayout from "../layouts/BaseLayout.astro";
-
-
+// The beta became /routing; keep old links (including ?live) working.
+export const prerender = false;
+return Astro.redirect(`/routing${Astro.url.search}`, 301);
 ---
-
-<BaseLayout
-  title="Cloudflare Routing (beta)"
-  description="See Cloudflare Routing, using Workers running on each plan returning static content."
->
-  <div class="stack gap-20">
-    <main id="main-content" tabindex="-1" class="wrapper stack gap-8">
-      <Hero
-        title="Cloudflare Routing (beta)"
-        
-        tagline="This measures Cloudflare request rerouting primarily done for capacity reasons from 50+ locations globally, not Residential ISP routing which is much more complex and diverse."
-        align="start"
-      >
-            <a href="/delay"></a>
-      </Hero>
-   <CloudflareRoutingBeta client:only="preact">
-     <!-- Holds the footer below the fold until the charts mount. -->
-     <div slot="fallback" style="min-height: 100vh" aria-busy="true"></div>
-   </CloudflareRoutingBeta>
-    </main>
-  </div>
-</BaseLayout>

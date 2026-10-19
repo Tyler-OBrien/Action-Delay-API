@@ -3,7 +3,7 @@ import { cityColours, pct, summarise } from '../../lib/servedFrom';
 
 /**
  * /locations shows these two, calling Spectrum (Enterprise's best routing tier) "Enterprise";
- * /routing-beta passes the selected plan plus Spectrum.
+ * /routing passes the selected plan plus Spectrum.
  */
 const DEFAULT_PLANS = ['spectrum', 'free'];
 const DEFAULT_LABELS = { spectrum: 'Enterprise' };
