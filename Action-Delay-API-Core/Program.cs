@@ -21,6 +21,8 @@ using Action_Delay_API_Core.Services;
 using Action_Delay_API_Core.Services.Locations;
 using DnsClient;
 using DnsClient.Protocol;
+// .NET 11 adds System.Net DNS record types with the same names.
+using AddressRecord = DnsClient.Protocol.AddressRecord;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Polly;

@@ -10,6 +10,8 @@ using Action_Delay_API_Worker.Models.Services;
 using Action_Delay_API_Worker.Services;
 using DnsClient;
 using DnsClient.Protocol;
+// .NET 11 adds System.Net DNS record types with the same names.
+using AddressRecord = DnsClient.Protocol.AddressRecord;
 using Microsoft.Extensions.Options;
 using Sentry.Extensions.Logging;
 using Sentry.Extensions.Logging.Extensions.DependencyInjection;

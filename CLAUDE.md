@@ -10,7 +10,7 @@ Action-Delay-API monitors propagation delay of Cloudflare and Bunny CDN configur
 
 The solution (`Action-Delay-API.sln`) contains these projects:
 
-- **Action-Delay-API-Core** — .NET 10 Worker Service. Core orchestration: schedules jobs, makes API calls to trigger changes, coordinates polling across locations, and writes results to Postgres and ClickHouse.
+- **Action-Delay-API-Core** — .NET 11 Worker Service. Core orchestration: schedules jobs, makes API calls to trigger changes, coordinates polling across locations, and writes results to Postgres and ClickHouse.
 - **Action-Delay-API** — ASP.NET Core REST API. Reads from the database to serve metrics/status to the website. `/v2/locations` also attaches each location's live verdict (`roster`) from the roster health check service (`Action-Delay-API-HealthChecks-v2`) on the same machine (`LocationRosterURL`, default `http://127.0.0.1:5199/internal/locations`), via `Services/v2/LocationRosterService.cs`.
 - **Action-Delay-API-Worker** — Lightweight worker deployed at each edge location. Listens for NATS requests from Core to perform HTTP/DNS checks from that location's vantage point.
 - **Action-Delay-API-Core-Tests** — xUnit tests for Core using Moq and in-memory EF Core.
@@ -39,11 +39,13 @@ dotnet test Action-Delay-API-Core-Tests/Action-Delay-API-Core-Tests.csproj --fil
 dotnet test Action-Delay-API-Core-Tests/Action-Delay-API-Core-Tests.csproj --filter "FullyQualifiedName~BaseRun_Success_CreatesJobData"
 
 # Add EF Core migration (run from Core project directory)
-dotnet ef migrations add <MigrationName> --project Action-Delay-API-Core.csproj
+dotnet ef migrations add <MigrationName> --project Action-Delay-API-Core.csproj --context ActionDelayDatabaseContext
 
 # Apply migrations
-dotnet ef database update --project Action-Delay-API-Core.csproj
+dotnet ef database update --project Action-Delay-API-Core.csproj --context ActionDelayDatabaseContext
 ```
+
+The solution targets `net11.0` (currently the 11.0 RC2 SDK, pinned in `global.json` with `rollForward: latestFeature`; move the `11.0.0-rc.2` package versions to GA when it ships). Use `dotnet-ef` 11 for migrations; the project has two DbContexts, hence `--context`.
 
 Release builds of Core and the REST API publish a single self-contained `linux-x64` file (`PublishSingleFile`): hosts run just that binary with no .NET installed, so copy the file, not a folder of DLLs. Debug builds are portable.
 

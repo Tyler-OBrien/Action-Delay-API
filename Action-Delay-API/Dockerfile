@@ -9,13 +9,13 @@
 # bluegreen.sh). The rendered appsettings.json for this service MUST NOT pin a
 # Kestrel:Endpoints:Http:Url, or it overrides ASPNETCORE_URLS and both slots collide.
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY . .
 RUN dotnet publish "Action-Delay-API/Action-Delay-API.csproj" \
       -c Release -o /app/publish
 
-FROM mcr.microsoft.com/dotnet/runtime-deps:10.0 AS final
+FROM mcr.microsoft.com/dotnet/runtime-deps:11.0 AS final
 WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libfontconfig1 \

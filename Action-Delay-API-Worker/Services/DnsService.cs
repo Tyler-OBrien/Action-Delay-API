@@ -8,6 +8,14 @@ using Action_Delay_API_Worker.Models.Config;
 using Action_Delay_API_Worker.Models.Services;
 using DnsClient;
 using DnsClient.Protocol;
+// .NET 11 adds System.Net DNS record types with the same names.
+using AddressRecord = DnsClient.Protocol.AddressRecord;
+using CNameRecord = DnsClient.Protocol.CNameRecord;
+using TxtRecord = DnsClient.Protocol.TxtRecord;
+using SrvRecord = DnsClient.Protocol.SrvRecord;
+using NsRecord = DnsClient.Protocol.NsRecord;
+using PtrRecord = DnsClient.Protocol.PtrRecord;
+using MxRecord = DnsClient.Protocol.MxRecord;
 using DnsClient.Protocol.Options;
 using DnsClient.Protocol.Options.OptOptions;
 using Microsoft.Extensions.Options;
