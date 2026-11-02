@@ -35,13 +35,35 @@ namespace Action_Delay_API_Worker.Services;
             _localConfig = probeConfiguration.Value;
         }
 
-        public HttpClient NewHttpClient(bool reuseConnection)
+        // One long-lived handler per routing: a pooled connection opened for one NetType or DNS
+        // override must not serve a request asking for another (an IPv6 probe riding an IPv4
+        // connection measures IPv4).
+        private static readonly ConcurrentDictionary<(NetType netType, string dnsOverride, string customDns), SocketsHttpHandler> _reuseHandlers = new();
+
+        public HttpClient NewHttpClient(SerializableHttpRequest incomingRequest)
         {
-            if (reuseConnection)
+            if (incomingRequest.EnableConnectionReuse ?? false)
             {
-                return _clientFactory.CreateClient("ReuseClient");
+                var handler = _reuseHandlers.GetOrAdd(
+                    (incomingRequest.NetType ?? NetType.Either, incomingRequest.DNSResolveOverride ?? string.Empty,
+                        incomingRequest.CustomDNSServerOverride ?? string.Empty),
+                    _ => Program.CreateReuseHandler());
+                return new HttpClient(handler, disposeHandler: false)
+                {
+                    DefaultRequestVersion = HttpVersion.Version20,
+                    DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+                };
             }
-            return _clientFactory.CreateClient("NonReuseClient");
+            // A handler of its own, disposed with the client after this attempt, so no connection
+            // reuse really means a new TCP connection and TLS session: the factory's shared
+            // NonReuseClient pool can hand an HTTP/2 connection on to the next request.
+            var client = new HttpClient(Program.CreateNonReuseHandler(), disposeHandler: true)
+            {
+                DefaultRequestVersion = HttpVersion.Version20,
+                DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
+            };
+            client.DefaultRequestHeaders.ConnectionClose = true;
+            return client;
         }
 
         public async Task<SerializableHttpResponse> PerformRequestAsync(SerializableHttpRequest incomingRequest, string source)
@@ -80,8 +102,11 @@ namespace Action_Delay_API_Worker.Services;
                 string perfInfo = string.Empty;
                 double responseTimeMs = -1;
                 bool couldGetBody = true;
+                // TimeoutMs bounds the whole request, retries and backoff included, so an answer
+                // reaches Core (which waits 30s) even when every attempt is slow.
+                using var overallTimeout = new CancellationTokenSource(incomingRequest.TimeoutMs ?? 10_000);
                 var response =
-                    await httpRetryPolicy(incomingRequest.RetriesCount ?? 6).ExecuteAsync(async () =>
+                    await httpRetryPolicy(incomingRequest.RetriesCount ?? 6).ExecuteAsync(async ct =>
                     {
                         HttpMethod method = HttpMethod.Get;
                         if (incomingRequest.Method != null)
@@ -115,7 +140,11 @@ namespace Action_Delay_API_Worker.Services;
 
                         var request = new HttpRequestMessage(method, url);
                         request.Version = httpVersion;
-                        request.VersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
+                        // HTTP/3 is asked for exactly: "or lower" quietly measured HTTP/2 instead
+                        // (always, on hosts without libmsquic).
+                        request.VersionPolicy = httpVersion == HttpVersion.Version30
+                            ? HttpVersionPolicy.RequestVersionExact
+                            : HttpVersionPolicy.RequestVersionOrLower;
                         if (incomingRequest.EnableConnectionReuse is null or false)
                             request.Headers.ConnectionClose = true;
 
@@ -177,10 +206,8 @@ namespace Action_Delay_API_Worker.Services;
                         HttpClient? newClient = null;
                         try
                         {
-                            newClient = NewHttpClient(incomingRequest.EnableConnectionReuse ?? false);
-                            newClient.Timeout = TimeSpan.FromMilliseconds(incomingRequest.TimeoutMs ?? 10_000);
-                            var newCancellationToken = new CancellationTokenSource();
-                            newCancellationToken.CancelAfter(incomingRequest.TimeoutMs ?? 10_000);
+                            newClient = NewHttpClient(incomingRequest);
+                            newClient.Timeout = Timeout.InfiniteTimeSpan; // ct carries the overall deadline
                             request.Options.Set(new HttpRequestOptionsKey<NetType>("IPVersion"),
                                 incomingRequest.NetType ?? NetType.Either);
                             if (String.IsNullOrWhiteSpace(incomingRequest.DNSResolveOverride) == false)
@@ -190,28 +217,35 @@ namespace Action_Delay_API_Worker.Services;
                             if (String.IsNullOrWhiteSpace(incomingRequest.CustomDNSServerOverride) == false)
                                 request.Options.Set(new HttpRequestOptionsKey<string>("CustomDNSServerOverride"),
                                     incomingRequest.CustomDNSServerOverride);
-                            using var listener = new HttpEventListener();
-                            var response = await newClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+                            // The listener sees every System.Net event in the process, once per live
+                            // listener, so only pay for it when the per-phase log line is wanted.
+                            using var listener = _localConfig.EnableLogsForAllRequests ? new HttpEventListener() : null;
+                            var sendStopwatch = Stopwatch.StartNew();
+                            var response = await newClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+                            sendStopwatch.Stop();
                             bool needsBufferedBody = wantsBody || wantsBodyHash ||
                                 (wantsBodyOnError && !response.IsSuccessStatusCode);
-                            var responseContent = await ReadResponseWithLimit(response, newCancellationToken.Token, needsBufferedBody);
+                            var responseContent = await ReadResponseWithLimit(response, ct, needsBufferedBody);
                             var responseContentHeaders = response.Content?.Headers;
 
-                            long dnsResolveLatency = -1;
-                            if (request.Options.TryGetValue(new HttpRequestOptionsKey<long>("DNSResolveLatency"),
+                            double dnsResolveLatency = -1;
+                            if (request.Options.TryGetValue(new HttpRequestOptionsKey<double>("DNSResolveLatency"),
                                     out var dnsResolveLatencyRaw)) dnsResolveLatency = dnsResolveLatencyRaw;
 
 
-                            var timings = listener.GetTimings();
-                            if (timings is { Request: not null, Dns: not null })
-                                responseTimeMs = timings.Request.Value.TotalMilliseconds -
-                                                 timings.Dns.Value.TotalMilliseconds;
-                            else if (timings.Request != null)
-                                responseTimeMs = timings.Request.Value.TotalMilliseconds;
-                            responseTimeMs += responseContent.latencyMs;
-                            if (_localConfig.EnableLogsForAllRequests)
-                            perfInfo =
-                                $"DNS: {dnsResolveLatency}ms, Connect: {timings.SocketConnect?.TotalMilliseconds ?? 0}ms, SSL: {timings.SslHandshake?.TotalMilliseconds ?? 0}ms, Request: {timings.Request?.TotalMilliseconds ?? 0}ms, Response Headers: {timings.ResponseHeaders?.TotalMilliseconds ?? 0}ms, Response Content: {responseContent.latencyMs}ms.";
+                            // This attempt only: SendAsync until headers (connection setup included) plus
+                            // the body read, minus DNS. DNS goes through our own resolver in
+                            // ConnectCallBackTask, which records its latency when this request opened
+                            // a new connection.
+                            responseTimeMs = sendStopwatch.Elapsed.TotalMilliseconds + responseContent.latencyMs;
+                            if (dnsResolveLatency > 0)
+                                responseTimeMs -= dnsResolveLatency;
+                            if (listener != null)
+                            {
+                                var timings = listener.GetTimings();
+                                perfInfo =
+                                    $"DNS: {dnsResolveLatency}ms, Connect: {timings.SocketConnect?.TotalMilliseconds ?? 0}ms, SSL: {timings.SslHandshake?.TotalMilliseconds ?? 0}ms, Request: {timings.Request?.TotalMilliseconds ?? 0}ms, Response Headers: {timings.ResponseHeaders?.TotalMilliseconds ?? 0}ms, Response Content: {responseContent.latencyMs}ms.";
+                            }
                             couldGetBody = responseContent.couldRead;
                             bool deCompressedResponse = false;
                             if (couldGetBody)
@@ -252,15 +286,16 @@ namespace Action_Delay_API_Worker.Services;
                                         if (responseContentHeaders.ContentEncoding != null &&
                                             responseContentHeaders.ContentEncoding.Count > 0)
                                         {
-                                            response.Content.Headers.TryAddWithoutValidation(
-                                                responseContentHeaderKvp.Key,
-                                                responseContentHeaders.ContentEncoding.SkipLast(1));
+                                            // Keep only the encodings still applied to the body we return.
+                                            var stillApplied = responseContentHeaders.ContentEncoding.SkipLast(1).ToList();
+                                            if (stillApplied.Count > 0)
+                                                response.Content.Headers.TryAddWithoutValidation(
+                                                    responseContentHeaderKvp.Key, stillApplied);
                                             response.Content.Headers.TryAddWithoutValidation(
                                                 "x-adp-original-content-encoding", responseContentHeaders.ContentEncoding.Last());
                                         }
                                     }
-
-                                    if (deCompressedResponse &&
+                                    else if (deCompressedResponse &&
                                         responseContentHeaderKvp.Key.Equals("content-length",
                                             StringComparison
                                                 .OrdinalIgnoreCase)) // if we decompressed this at edge, special behavior 
@@ -284,7 +319,7 @@ namespace Action_Delay_API_Worker.Services;
                         {
                             newClient?.Dispose();
                         }
-                    });
+                    }, overallTimeout.Token);
 
 
                 if (wantsBody == false && wantsBodyOnError && response.IsSuccessStatusCode == false)
@@ -321,9 +356,13 @@ namespace Action_Delay_API_Worker.Services;
                 string? hash = null;
                 if (wantsBody)
                 {
-                    output = await response.Content.ReadAsStringAsync();
-                    if (wantsBodyHash) hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(output)));
-
+                    var bodyBytes = await response.Content.ReadAsByteArrayAsync();
+                    // Hash the bytes received, not a re-encoding of the decoded string, so the hash
+                    // is the same whether or not the body is returned.
+                    if (wantsBodyHash) hash = Convert.ToHexString(SHA256.HashData(bodyBytes));
+                    var decodedBody = new ByteArrayContent(bodyBytes);
+                    decodedBody.Headers.ContentType = response.Content.Headers.ContentType;
+                    output = await decodedBody.ReadAsStringAsync();
                 }
                 else
                 {
@@ -362,6 +401,26 @@ namespace Action_Delay_API_Worker.Services;
                     // A real status code is an answer from the target, so there is no probe failure to
                     // report. Only classify when we never got one.
                     FailureKind = ex.StatusCode == null ? ClassifyRequestError(ex.HttpRequestError) : null,
+                    Headers = new Dictionary<string, string>(),
+                    Body = string.Empty,
+                    Info = $"Http Request Error: {ex.HttpRequestError}, {ex.Message}"
+                };
+            }
+            // The connection failed while reading the body (e.g. reset mid-response). HttpIOException
+            // is not an HttpRequestException, so without this it was reported as an internal error.
+            catch (HttpIOException ex)
+            {
+                if (_localConfig.DisableLogsForErrors == false)
+                _logger.LogWarning(ex,
+                    "({source}): Received Query Request for {url}, headers: {headers}, timeout: {timeout}, NetType: {netType}, connectionReuse: {connectionReuse}, the response body failed, {HttpRequestError}, {Message}.",
+                    source, incomingRequest.URL, incomingRequest.Headers.Count, incomingRequest.TimeoutMs,
+                    incomingRequest.NetType, incomingRequest.EnableConnectionReuse, ex.HttpRequestError, ex.Message);
+                return new SerializableHttpResponse
+                {
+                    WasSuccess = false,
+                    StatusCode = HttpStatusCode.BadGateway,
+                    ProxyFailure = true,
+                    FailureKind = ClassifyRequestError(ex.HttpRequestError),
                     Headers = new Dictionary<string, string>(),
                     Body = string.Empty,
                     Info = $"Http Request Error: {ex.HttpRequestError}, {ex.Message}"
@@ -542,7 +601,7 @@ namespace Action_Delay_API_Worker.Services;
         }
 
 
-    public async Task<(MemoryStream? memStream, bool couldRead, long latencyMs)> ReadResponseWithLimit(HttpResponseMessage msg, CancellationToken token, bool bufferContent = true)
+    public async Task<(MemoryStream? memStream, bool couldRead, double latencyMs)> ReadResponseWithLimit(HttpResponseMessage msg, CancellationToken token, bool bufferContent = true)
     {
         var stopWatch = Stopwatch.StartNew();
 
@@ -552,7 +611,7 @@ namespace Action_Delay_API_Worker.Services;
             using var stream = await msg.Content.ReadAsStreamAsync(token);
             await stream.CopyToAsync(Stream.Null, token);
             stopWatch.Stop();
-            return (null, true, stopWatch.ElapsedMilliseconds);
+            return (null, true, stopWatch.Elapsed.TotalMilliseconds);
         }
 
             var byteLimit = 10 * 1024 * 1024; // 10 MB
@@ -571,7 +630,7 @@ namespace Action_Delay_API_Worker.Services;
                     if (totalBytesRead > byteLimit)
                     {
                         stopWatch.Stop();
-                        return (null, false, stopWatch.ElapsedMilliseconds);
+                        return (null, false, stopWatch.Elapsed.TotalMilliseconds);
                     }
 
                     stopWatch.Stop();
@@ -582,7 +641,7 @@ namespace Action_Delay_API_Worker.Services;
 
             stopWatch.Stop();
             memStream.Position = 0;
-            return (memStream, true, stopWatch.ElapsedMilliseconds);
+            return (memStream, true, stopWatch.Elapsed.TotalMilliseconds);
         }
 
 

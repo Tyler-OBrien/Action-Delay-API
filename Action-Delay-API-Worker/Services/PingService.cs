@@ -39,7 +39,9 @@ namespace Action_Delay_API_Worker.Services
         public async Task<SerializablePingResponse> PerformRequestAsync(SerializablePingRequest request)
         {
 
-            var cancellationTokenSource = new CancellationTokenSource(request.TimeoutMs ?? 5_000);
+            var totalTimeoutMs = request.TimeoutMs ?? 5_000;
+            var cancellationTokenSource = new CancellationTokenSource(totalTimeoutMs);
+            var elapsedSinceStart = Stopwatch.StartNew();
             var token = cancellationTokenSource.Token;
             IPAddress address = null;
             if (IPAddress.TryParse(request.Hostname, out var parsedIPAddress))
@@ -52,12 +54,12 @@ namespace Action_Delay_API_Worker.Services
                 try
                 {
                     hostnameAddresses =
-                        await ResolveHostnameRetryPolicy.ExecuteAsync(async () =>
+                        await ResolveHostnameRetryPolicy.ExecuteAsync(async ct =>
                         {
                             var getAddresses = await Program.NetTypeSpecificLookup(request.Hostname,
-                                request.NetType ?? NetType.Either, token, nameserverOverride: request.CustomDNSServerOverride);
+                                request.NetType ?? NetType.Either, ct, nameserverOverride: request.CustomDNSServerOverride);
                             return getAddresses.AddressList;
-                        });
+                        }, token);
                 }
                 catch (Exception ex) when (ex is SocketException or ArgumentOutOfRangeException or ArgumentException)
                 {
@@ -127,7 +129,9 @@ namespace Action_Delay_API_Worker.Services
                 {
                     try
                     {
-                        if (cancellationTokenSource.Token.IsCancellationRequested)
+                        // TimeoutMs bounds the whole request: each ping gets what is left of it.
+                        var remainingMs = totalTimeoutMs - (int)elapsedSinceStart.ElapsedMilliseconds;
+                        if (cancellationTokenSource.Token.IsCancellationRequested || remainingMs <= 0)
                         {
                             if (exceptionInfo == null)
                                 exceptionInfo = "Timeout";
@@ -135,14 +139,12 @@ namespace Action_Delay_API_Worker.Services
                         }
 
                         Stopwatch stopwatch = Stopwatch.StartNew();
-                        var pingResponse = await ping.SendPingAsync(address, request.TimeoutMs ?? 4000);
+                        var pingResponse = await ping.SendPingAsync(address, remainingMs);
                         stopwatch.Stop();
                         if (pingResponse.Status == IPStatus.Success)
                         {
-                            if (pingResponse.RoundtripTime == 0 || stopwatch.Elapsed.TotalMilliseconds < pingResponse.RoundtripTime + 5)
+                            // RoundtripTime is whole milliseconds; the stopwatch is the precise number.
                             results.Add(stopwatch.Elapsed.TotalMilliseconds);
-                            else 
-                            results.Add(pingResponse.RoundtripTime);
                         }
                         else
                         {

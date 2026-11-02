@@ -100,6 +100,10 @@ namespace Action_Delay_API_Worker
         {
             _logger.LogInformation("Worker running at: {time}, version {version}", DateTimeOffset.Now, Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "Unknown");
 
+            if ((_localConfig.NATSConnectionURLs == null || _localConfig.NATSConnectionURLs.Count == 0) &&
+                !string.IsNullOrWhiteSpace(_localConfig.NATSConnectionURL))
+                _localConfig.NATSConnectionURLs = new List<string> { _localConfig.NATSConnectionURL };
+
             if (_localConfig.NATSConnectionURLs == null || _localConfig.NATSConnectionURLs.Count == 0 || _localConfig.NATSConnectionURLs.All(string.IsNullOrWhiteSpace))
             {
                 _logger.LogInformation("NATS URL not setup or blank, aborting Queue Load");

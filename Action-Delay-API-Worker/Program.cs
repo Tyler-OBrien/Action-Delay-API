@@ -39,14 +39,8 @@ namespace Action_Delay_API_Worker
             TaskScheduler.UnobservedTaskException += TaskSchedulerOnUnobservedTaskException;
 
 
-            var lookupClientOptionsAny = new LookupClientOptions(CloudflareV4, ControlDV4, CloudflareV6, ControlDV6);
-            lookupClientOptionsAny.UseCache = true;
-            lookupClientOptionsAny.UseRandomNameServer = false;
-            StaticLookupClientAny = new LookupClient(lookupClientOptionsAny);
-            var lookupClientOptionsV4 = new LookupClientOptions(CloudflareV4, ControlDV4);
-            lookupClientOptionsAny.UseCache = true;
-            lookupClientOptionsAny.UseRandomNameServer = false;
-            StaticLookupClientV4 = new LookupClient(lookupClientOptionsV4);
+            StaticLookupClientAny = new LookupClient(TargetLookupOptions(CloudflareV4, ControlDV4, CloudflareV6, ControlDV6));
+            StaticLookupClientV4 = new LookupClient(TargetLookupOptions(CloudflareV4, ControlDV4));
 
 
 
@@ -104,17 +98,7 @@ namespace Action_Delay_API_Worker
                             httpClient.DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
                             httpClient.DefaultRequestHeaders.ConnectionClose = false;
                         })
-                        .ConfigurePrimaryHttpMessageHandler((sp) =>
-                        {
-                            return new SocketsHttpHandler
-                            {
-                                PooledConnectionLifetime = TimeSpan.FromMinutes(15),
-                                ConnectCallback = ConnectCallBackTask,
-                                EnableMultipleHttp2Connections = true,
-                                AllowAutoRedirect = false,
-                                MaxConnectionsPerServer = Int32.MaxValue,
-                            };
-                        });
+                        .ConfigurePrimaryHttpMessageHandler((sp) => CreateReuseHandler());
 
                     services.AddHttpClient("NonReuseClient")
                         .ConfigureHttpClient(httpClient =>
@@ -123,17 +107,7 @@ namespace Action_Delay_API_Worker
                             httpClient.DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
                             httpClient.DefaultRequestHeaders.ConnectionClose = true;
                         })
-                        .ConfigurePrimaryHttpMessageHandler((sp) =>
-                        {
-                            return new SocketsHttpHandler
-                            {
-                                PooledConnectionLifetime = TimeSpan.FromTicks(1),
-                                ConnectCallback = ConnectCallBackTask,
-                                EnableMultipleHttp2Connections = true,
-                                AllowAutoRedirect = false,
-                                MaxConnectionsPerServer =  Int32.MaxValue,
-                            };
-                        });
+                        .ConfigurePrimaryHttpMessageHandler((sp) => CreateNonReuseHandler());
 
 
                     services.AddTransient<IHttpService, HttpService>();
@@ -338,11 +312,45 @@ namespace Action_Delay_API_Worker
         }
 
 
+        /// <summary>
+        /// Resolver for targets (HTTP connects, ping, DnsServer hostnames). Servers are tried in
+        /// order, 2s each without retries, and the first answer - empty or NXDOMAIN included - is
+        /// final: DnsClient's defaults moved on to the next server for those, querying every
+        /// server (IPv6 ones last, where they can hang) for any name without an AAAA record.
+        /// </summary>
+        public static LookupClientOptions TargetLookupOptions(params IPAddress[] servers) => new LookupClientOptions(servers)
+        {
+            UseCache = true,
+            UseRandomNameServer = false,
+            ContinueOnEmptyResponse = false,
+            ContinueOnDnsError = false,
+            Timeout = TimeSpan.FromSeconds(2),
+            Retries = 0,
+        };
+
+        public static SocketsHttpHandler CreateReuseHandler() => new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(15),
+            ConnectCallback = ConnectCallBackTask,
+            EnableMultipleHttp2Connections = true,
+            AllowAutoRedirect = false,
+            MaxConnectionsPerServer = Int32.MaxValue,
+        };
+
+        public static SocketsHttpHandler CreateNonReuseHandler() => new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromTicks(1),
+            ConnectCallback = ConnectCallBackTask,
+            EnableMultipleHttp2Connections = true,
+            AllowAutoRedirect = false,
+            MaxConnectionsPerServer = Int32.MaxValue,
+        };
+
         public static readonly IPAddress CloudflareV4 = IPAddress.Parse("1.1.1.1");
-        public static readonly IPAddress CloudflareV6 = IPAddress.Parse("1.1.1.1");
+        public static readonly IPAddress CloudflareV6 = IPAddress.Parse("2606:4700:4700::1111");
 
         public static readonly IPAddress ControlDV4 = IPAddress.Parse("76.76.2.0");
-        public static readonly IPAddress ControlDV6 = IPAddress.Parse("76.76.2.0");
+        public static readonly IPAddress ControlDV6 = IPAddress.Parse("2606:1a40::");
 
 
         public static LookupClient StaticLookupClientAny;
@@ -373,11 +381,24 @@ namespace Action_Delay_API_Worker
             if (context.InitialRequestMessage.Options.TryGetValue(new HttpRequestOptionsKey<NetType>("IPVersion"),
                     out var version)) netType = version;
 
-            Stopwatch stopwatch = Stopwatch.StartNew();
-            IPHostEntry entry = await NetTypeSpecificLookup(hostName, netType, cancellationToken, nameserverOverride);
-            stopwatch.Stop();
-            context.InitialRequestMessage.Options.Set(new HttpRequestOptionsKey<long>("DNSResolveLatency"),
-                stopwatch.ElapsedMilliseconds);
+            IPHostEntry entry;
+            if (IPAddress.TryParse(hostName, out var literalAddress))
+            {
+                // An IP literal needs no lookup (asking DNS for it returns nothing).
+                entry = new IPHostEntry { HostName = hostName, AddressList = new[] { literalAddress }, Aliases = Array.Empty<string>() };
+            }
+            else
+            {
+                Stopwatch stopwatch = Stopwatch.StartNew();
+                entry = await NetTypeSpecificLookup(hostName, netType, cancellationToken, nameserverOverride);
+                stopwatch.Stop();
+                context.InitialRequestMessage.Options.Set(new HttpRequestOptionsKey<double>("DNSResolveLatency"),
+                    stopwatch.Elapsed.TotalMilliseconds);
+            }
+
+            // Report "no addresses" as a name resolution failure, not a failed connect.
+            if (entry.AddressList.Length == 0)
+                throw new SocketException((int)SocketError.HostNotFound);
 
             var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
             socket.NoDelay = true;

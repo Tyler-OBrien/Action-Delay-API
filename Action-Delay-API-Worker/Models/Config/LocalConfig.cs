@@ -7,6 +7,9 @@
         public string API_ENDPOINT { get; set; }
 
         public List<string> NATSConnectionURLs { get; set; }
+
+        /// <summary>Single-server key from configs older than NATSConnectionURLs; used when that list is empty.</summary>
+        public string? NATSConnectionURL { get; set; }
         public Dictionary<string, string> CUSTOM_REQUEST_HEADERS_FOR_API { get; set; }
 
         public string Location { get; set; }

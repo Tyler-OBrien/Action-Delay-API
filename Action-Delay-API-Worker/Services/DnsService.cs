@@ -87,12 +87,12 @@ namespace Action_Delay_API_Worker.Services
                     else
                     {
                         dnsServerAddresses =
-                            await nameServerqueryRetryPolicy.ExecuteAsync(async () =>
+                            await nameServerqueryRetryPolicy.ExecuteAsync(async ct =>
                             {
                                 var getAddresses = await Program.NetTypeSpecificLookup(dnsServer,
-                                    request.NetType ?? NetType.Either, token);
+                                    request.NetType ?? NetType.Either, ct);
                                 return getAddresses.AddressList;
-                            });
+                            }, token);
                     }
                 }
                 catch (Exception ex) when (ex is SocketException or ArgumentOutOfRangeException or ArgumentException)
@@ -166,19 +166,28 @@ namespace Action_Delay_API_Worker.Services
 
                 var lookupClientOptions = new LookupClientOptions(dnsServerAddresses);
                 lookupClientOptions.UseCache = false;
+                // Each name server gets its share of TimeoutMs, tried in order, so an unreachable one
+                // (e.g. an IPv6 address where IPv6 UDP is dropped) cannot use up the whole deadline.
+                // A try waits at most 2s: answers come back fast or not at all, so a lost packet is
+                // retried (Polly) within TimeoutMs instead of using it all up.
+                lookupClientOptions.UseRandomNameServer = false;
+                lookupClientOptions.Retries = 0;
+                lookupClientOptions.Timeout = TimeSpan.FromMilliseconds(
+                    Math.Clamp((request.TimeoutMs ?? 5_000) / dnsServerAddresses.Length, 50, 2_000));
                 lookupClientOptions.RequestNSID = request.RequestNSID ?? true;
                 var lookupClient = new LookupClient(lookupClientOptions);
                 double latencyMs = -1;
+                // Passing the token lets Polly stop retrying once TimeoutMs is up.
                 var response =
-                    await dnsRetryPolicy.ExecuteAsync(async () =>
+                    await dnsRetryPolicy.ExecuteAsync(async ct =>
                     {
                         var newStopWatch = new Stopwatch();
                         newStopWatch.Start();
-                        var response = await lookupClient.QueryAsync(queryName, parsedQueryType, cancellationToken: token);
+                        var response = await lookupClient.QueryAsync(queryName, parsedQueryType, cancellationToken: ct);
                         newStopWatch.Stop();
                         latencyMs = newStopWatch.Elapsed.TotalMilliseconds;
                         return response;
-                    });
+                    }, token);
 
                 
                 var dnsResponse = new SerializableDNSResponse()
@@ -264,6 +273,25 @@ namespace Action_Delay_API_Worker.Services
                     "({source}): Received Query Request for {queryName}, type {queryType} via  {dnsServer}, we got back {ResponseCode}, and {Count} answers, first Answer: {firstAnswer}, error message: {error}, latency: {latencyMs}, NSID: {nsid}",
                     source, queryName, queryType, dnsServer, response.Header.ResponseCode, response.Answers.Count, response.Answers.Any() ? response.Answers.FirstOrDefault() : "", response.ErrorMessage, latencyMs, dnsResponse.NSID);
                 return dnsResponse;
+            }
+            // DnsClient reports a cancelled query as a DnsResponseException ("timed out or is a
+            // transient error"), not as a cancellation; once our deadline has passed it is a timeout.
+            catch (DnsClient.DnsResponseException) when (token.IsCancellationRequested)
+            {
+                if (_localConfig.DisableLogsForErrors == false)
+                    _logger.LogWarning(
+                    "({source}): Received Query Request for {queryName}, type {queryType} via  {dnsServer}, but it timed out",
+                    source, queryName, queryType, dnsServer);
+                return new SerializableDNSResponse()
+                {
+                    QueryName = queryName,
+                    QueryType = queryType,
+                    ProxyFailure = true,
+                    FailureKind = ProbeFailureKind.Timeout,
+                    ResponseCode = DnsHeaderResponseCode.ServerFailure.ToString(),
+                    Answers = new List<SerializableDnsAnswer>(),
+                    Info = $"Timeout :("
+                };
             }
             catch (DnsClient.DnsResponseException dnsResponseException)
             {
