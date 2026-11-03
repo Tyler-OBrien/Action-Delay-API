@@ -38,6 +38,7 @@ namespace Action_Delay_API_Core.Jobs
         public override int TargetExecutionSecond => 50;
 
         public override bool Enabled => _config.WAFJob != null && (_config.WAFJob.Enabled.HasValue == false || _config.WAFJob is { Enabled: true });
+        public override bool OverlapProbes => _config.WAFJob?.OverlapProbes ?? false;
 
         public override string Name => "Custom Rule Block Delay Job";
 

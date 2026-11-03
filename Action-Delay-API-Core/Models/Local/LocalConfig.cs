@@ -475,5 +475,8 @@ namespace Action_Delay_API_Core.Models.Local
     public class BaseConfig
     {
         public bool? Enabled { get; set; }
+
+        /// <summary>Propagation jobs: overlap each location's probes (see BasePropagationJob.OverlapProbes).</summary>
+        public bool? OverlapProbes { get; set; }
     }
 }

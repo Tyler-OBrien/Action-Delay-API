@@ -25,6 +25,7 @@ namespace Action_Delay_API_Core.Jobs
         internal WorkerDelayJobConfig? _jobConfig;
 
         public override bool Enabled => _jobConfig != null && (_jobConfig.Enabled.HasValue == false || _jobConfig is { Enabled: true });
+        public override bool OverlapProbes => _jobConfig?.OverlapProbes ?? false;
 
 
         public override int TargetExecutionSecond => 30;

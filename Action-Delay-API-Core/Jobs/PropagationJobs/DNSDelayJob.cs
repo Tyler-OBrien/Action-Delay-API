@@ -37,6 +37,7 @@ namespace Action_Delay_API_Core.Jobs
 
         public override int TargetExecutionSecond => 10;
         public override bool Enabled => _config.DNSJob != null && (_config.DNSJob.Enabled.HasValue == false || _config.DNSJob is { Enabled: true });
+        public override bool OverlapProbes => _jobConfig?.OverlapProbes ?? false;
 
         public override string Name => "DNS Delay Job";
         public override string InternalName => "dns";

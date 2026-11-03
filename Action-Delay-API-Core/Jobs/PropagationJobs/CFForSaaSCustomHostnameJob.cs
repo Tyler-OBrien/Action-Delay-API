@@ -29,6 +29,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
         public override int TargetExecutionSecond => 20;
 
         public override bool Enabled => _config.CustomHostnamesDelayJob != null && (_config.CustomHostnamesDelayJob.Enabled.HasValue == false || _config.CustomHostnamesDelayJob is { Enabled: true });
+        public override bool OverlapProbes => _config.CustomHostnamesDelayJob?.OverlapProbes ?? false;
 
 
         public CFForSaaSCustomHostnameJob(ICloudflareAPIBroker apiBroker, IOptions<LocalConfig> config, ILogger<CFForSaaSCustomHostnameJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider) : base(config, logger, clickHouse, dbContext, queue, locationProvider)

@@ -33,6 +33,7 @@ public class PageRuleDelayJob : BasePropagationJob
     public override int TargetExecutionSecond => 05;
 
     public override bool Enabled => _config.PageRuleJob != null && (_config.PageRuleJob.Enabled.HasValue == false || _config.PageRuleJob is { Enabled: true });
+    public override bool OverlapProbes => _config.PageRuleJob?.OverlapProbes ?? false;
 
     public override string Name => "Page Rule Update Delay Job";
 

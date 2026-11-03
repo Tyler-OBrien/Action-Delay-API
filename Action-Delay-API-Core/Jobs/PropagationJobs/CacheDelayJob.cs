@@ -45,6 +45,7 @@ namespace Action_Delay_API_Core.Jobs
         public override int TargetExecutionSecond => 40;
 
         public override bool Enabled => _config.CacheJob != null && (_config.CacheJob.Enabled.HasValue == false || _config.CacheJob is { Enabled: true });
+        public override bool OverlapProbes => _config.CacheJob?.OverlapProbes ?? false;
 
 
         public override async Task HandleCompletion()

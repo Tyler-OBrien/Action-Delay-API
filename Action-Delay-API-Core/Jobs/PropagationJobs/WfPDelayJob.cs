@@ -27,6 +27,7 @@ namespace Action_Delay_API_Core.Jobs
         public override int TargetExecutionSecond => 20;
 
         public override bool Enabled => _config.WfPJob != null && (_config.WfPJob.Enabled.HasValue == false || _config.WfPJob is { Enabled: true });
+        public override bool OverlapProbes => _config.WfPJob?.OverlapProbes ?? false;
 
 
         public WfPJob(ICloudflareAPIBroker apiBroker, IOptions<LocalConfig> config, ILogger<WfPJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider) : base(config, logger, clickHouse, dbContext, queue, locationProvider)

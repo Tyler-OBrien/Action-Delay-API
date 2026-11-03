@@ -68,6 +68,27 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
         // Delay for up to 5 minutes once half are done.
         public virtual TimeSpan CancelAfterIfHalfDone { get; private set; } = TimeSpan.FromMinutes(5);
 
+        /// <summary>
+        /// Sends each location's probes on the <see cref="CalculateBackoff"/> schedule without waiting for
+        /// the previous reply, instead of one probe per round trip.
+        /// </summary>
+        /// <remarks>
+        /// The sequential loop polls a location at most once per round trip to it, so a location 300ms
+        /// from NATS checks three times less often than one 10ms away and reports the change later. The
+        /// time a location saw the change already comes from the worker (<see cref="RunLocationResult.ResultUtc"/>),
+        /// so only the polling rate was unfair. Off unless the job's config sets <c>OverlapProbes</c>.
+        /// </remarks>
+        public virtual bool OverlapProbes => false;
+
+        /// <summary>Probes in flight per location at most, when <see cref="OverlapProbes"/> is on.</summary>
+        public const int MaxOverlappedProbes = 4;
+
+        /// <summary>
+        /// How long a location that has seen the change waits for its older probes, which may have seen
+        /// it first, before reporting with what it has.
+        /// </summary>
+        public static readonly TimeSpan OlderProbesGrace = TimeSpan.FromSeconds(5);
+
         /* Run the Task (DNS or HTTP) Request to get caches warm and such for more consistent results */
         public virtual async Task PreWarmAction()
         {
@@ -517,6 +538,8 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
 
         public async Task<bool> BaseRunLocation(Location location, CancellationToken token)
         {
+            if (OverlapProbes)
+                return await BaseRunLocationOverlapped(location, token);
             try
             {
                 DateTime utcStart = DateTime.UtcNow;
@@ -624,6 +647,172 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
 
                 _logger.LogError(ex, $"Error running location {location.Name}");
                 return false;
+            }
+        }
+
+        /// <summary>
+        /// <see cref="BaseRunLocation"/> for <see cref="OverlapProbes"/>: same statuses, outcomes and
+        /// time-sync checks, but a new probe goes out every backoff interval while earlier ones are still
+        /// in flight (up to <see cref="MaxOverlappedProbes"/>).
+        /// </summary>
+        /// <remarks>
+        /// Replies can arrive out of order. When one says the change is live, the probes sent before it
+        /// that are still in flight may have seen it earlier, so those are waited for and the earliest
+        /// worker time wins; probes sent after it are cancelled.
+        /// </remarks>
+        private async Task<bool> BaseRunLocationOverlapped(Location location, CancellationToken token)
+        {
+            using var probesCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var inFlight = new List<Task<RunLocationResult>>(); // oldest first
+            try
+            {
+                DateTime utcStart = DateTime.UtcNow;
+                bool ignoreBadTimeSync = false;
+                DateTime nextSend = utcStart;
+                // Longest length reported this run. CurrentRunLengthMs still holds the previous run's
+                // value until the first reply, so it cannot be the comparison.
+                ulong reportedMs = 0;
+
+                // When the worker saw it, if its clock is sane, else when the reply reached us.
+                DateTime EndTimeOf(RunLocationResult response)
+                {
+                    var now = DateTime.UtcNow;
+                    if (ignoreBadTimeSync || response.ResultUtc == null) return now;
+                    if (response.ResultUtc < utcStart || response.ResultUtc > now)
+                    {
+                        _logger.LogError($"Warning: {location.DisplayName ?? location.Name} told us the result of the request performed at {response.ResultUtc}, outside {utcStart}..{now}. Time Sync Issue. Ignoring time from this location from now on");
+                        ignoreBadTimeSync = true;
+                        return now;
+                    }
+                    return response.ResultUtc.Value;
+                }
+
+                void RecordRunLength(DateTime endTime)
+                {
+                    RunningLocationsData[location].CurrentRunLengthMs =
+                        (ulong?)(endTime - ConfirmedUpdateUtc).TotalMilliseconds;
+                    if (JobData.CurrentRunStatus?.Equals(Status.STATUS_UNDEPLOYED, StringComparison.OrdinalIgnoreCase) ?? false)
+                        JobData.CurrentRunLengthMs = (ulong?)(endTime - ConfirmedUpdateUtc).TotalMilliseconds;
+                }
+
+                while (true)
+                {
+                    if (token.IsCancellationRequested) throw new OperationCanceledException();
+
+                    var now = DateTime.UtcNow;
+                    if (inFlight.Count < MaxOverlappedProbes && now >= nextSend)
+                    {
+                        inFlight.Add(RunLocation(location, probesCts.Token));
+                        nextSend = now + CalculateBackoff((now - utcStart).TotalSeconds);
+                    }
+
+                    // Wake for the first reply, or the next send slot if there is room for another probe.
+                    // At the cap only replies can make progress (cancellation reaches the probes too).
+                    var wakeOn = inFlight.Cast<Task>().ToList();
+                    if (inFlight.Count < MaxOverlappedProbes)
+                    {
+                        var untilNextSend = nextSend - DateTime.UtcNow;
+                        wakeOn.Add(Task.Delay(untilNextSend > TimeSpan.Zero ? untilNextSend : TimeSpan.Zero, token));
+                    }
+                    await Task.WhenAny(wakeOn);
+                    if (token.IsCancellationRequested) throw new OperationCanceledException();
+
+                    for (int i = 0; i < inFlight.Count;)
+                    {
+                        if (inFlight[i].IsCompleted == false)
+                        {
+                            i++;
+                            continue;
+                        }
+
+                        var response = await inFlight[i];
+                        inFlight.RemoveAt(i);
+
+                        RunningLocationsData[location].ResponseTimeUtc = response.ResponseTimeMs;
+                        RunningLocationsData[location].ColoId = response.ColoId;
+
+                        if (response.Errored)
+                        {
+                            RunningLocationsData[location].CurrentRunLengthMs = 0;
+                            RunningLocationsData[location].CurrentRunStatus = Status.STATUS_ERRORED;
+                            RecordOutcome(location, response.Outcome, response.FailureReasonCode);
+                            _ = TrySave();
+                            _ = PushJobLocationUpdate(RunningLocationsData[location]);
+                            return false;
+                        }
+
+                        var endTime = EndTimeOf(response);
+
+                        if (response.Done == false)
+                        {
+                            // Replies can come back out of order; never move the reported length backwards.
+                            var lengthMs = (ulong)(endTime - ConfirmedUpdateUtc).TotalMilliseconds;
+                            if (lengthMs > reportedMs)
+                            {
+                                reportedMs = lengthMs;
+                                RecordRunLength(endTime);
+                            }
+                            RunningLocationsData[location].CurrentRunStatus = Status.STATUS_UNDEPLOYED;
+                            _ = TrySave();
+                            continue;
+                        }
+
+                        // The probes still in flight before index i were sent earlier and may have seen it
+                        // first. Give them a moment, but never let them hold up or undo a confirmed result:
+                        // neither a stuck probe nor the job being cancelled meanwhile changes that we saw it.
+                        var older = inFlight.Take(i).ToList();
+                        if (older.Count > 0)
+                        {
+                            var allOlder = Task.WhenAll(older);
+                            await Task.WhenAny(allOlder, Task.Delay(OlderProbesGrace, token));
+                            _ = allOlder.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                            foreach (var probe in older)
+                            {
+                                if (probe.IsCompletedSuccessfully && probe.Result is { Errored: false, Done: true } olderResponse)
+                                {
+                                    var olderEnd = EndTimeOf(olderResponse);
+                                    if (olderEnd < endTime) endTime = olderEnd;
+                                }
+                            }
+                        }
+
+                        RecordRunLength(endTime);
+                        RunningLocationsData[location].CurrentRunStatus = Status.STATUS_DEPLOYED;
+                        RecordOutcome(location, RunOutcome.Deployed, FailureReason.None);
+                        _ = TrySave();
+                        _ = PushJobLocationUpdate(RunningLocationsData[location]);
+                        return true;
+                    }
+                }
+            }
+            catch (OperationCanceledException ex)
+            {
+                RunningLocationsData[location].CurrentRunStatus = Status.STATUS_ERRORED;
+                // Still propagating when the job stopped waiting: censored, not failed (see BaseRunLocation).
+                RecordOutcome(location, RunOutcome.Cancelled, FailureReason.Cancelled);
+                _ = PushJobLocationUpdate(RunningLocationsData[location]);
+                _logger.LogError(ex, $"Location {location.Name} timed out");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    RunningLocationsData[location].CurrentRunStatus = Status.STATUS_ERRORED;
+                    RecordOutcome(location, RunOutcome.JobError, FailureReason.JobError);
+                    _ = PushJobLocationUpdate(RunningLocationsData[location]);
+                }
+                catch (Exception) { /* nom */ }
+
+                _logger.LogError(ex, $"Error running location {location.Name}");
+                return false;
+            }
+            finally
+            {
+                // Stop the probes nobody is waiting for, and observe them so a late failure is not unobserved.
+                probesCts.Cancel();
+                foreach (var probe in inFlight)
+                    _ = probe.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
             }
         }
 
