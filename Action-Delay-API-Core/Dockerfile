@@ -1,6 +1,6 @@
 # Action-Delay-API-Core — headless job orchestrator (Sdk.Worker).
-# Build context MUST be the repo root: Core references the vendored
-# ../Action-Delay-API-Worker/Lib/DnsClient.dll via a relative HintPath.
+# Build from the repo root; the vendored DnsClient.dll is in Action-Delay-API-Core/Lib
+# (referenced via a relative HintPath).
 #   docker build -f Action-Delay-API-Core/Dockerfile -t core .
 #
 # Core is SelfContained=true + RID linux-x64 (Release), so we publish a self-contained

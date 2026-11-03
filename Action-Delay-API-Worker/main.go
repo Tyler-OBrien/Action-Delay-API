@@ -1,0 +1,111 @@
+package main
+
+import (
+	"action-delay-api-worker/metrics"
+	"context"
+	_ "embed"
+	"flag"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
+	"time"
+
+	"action-delay-api-worker/config"
+	"action-delay-api-worker/server"
+	"action-delay-api-worker/services"
+	"action-delay-api-worker/worker"
+)
+
+//go:embed customdict.zstd
+var embeddedZstdDict []byte
+
+func main() {
+	configPath := flag.String("config", "appsettings.json", "path to config file")
+	flag.Parse()
+
+	// Setup logger
+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+
+	// Load config
+	cfg, err := config.Load(*configPath)
+	if err != nil {
+		logger.Error("failed to load config", "error", err)
+		os.Exit(1)
+	}
+
+	// Validate config
+	if err := cfg.Validate(); err != nil {
+		logger.Error("invalid config", "error", err)
+		os.Exit(1)
+	}
+
+	metrics.SetBuildInfo(services.WorkerVersion, cfg.Location)
+	if cfg.MetricsListenAddr != "" {
+		go func() {
+			srv := &http.Server{Addr: cfg.MetricsListenAddr, Handler: metricsMux(), ReadHeaderTimeout: 10 * time.Second}
+			logger.Info("serving metrics", "addr", cfg.MetricsListenAddr)
+			if err := srv.ListenAndServe(); err != nil {
+				logger.Error("metrics server stopped", "error", err)
+			}
+		}()
+	}
+
+	logger.Info("starting worker",
+		"location", cfg.Location,
+		"nats_urls", len(cfg.NATSConnectionURLs),
+		"endpoints", len(cfg.Endpoints))
+
+	logger.Info("IPv6 availability probe", "ipv6_available", services.IsIPv6Available())
+
+	// Create context with cancellation
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Handle signals
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		logger.Info("shutting down...")
+		cancel()
+	}()
+
+	// Create worker
+	w := worker.NewWithDict(cfg, logger, embeddedZstdDict)
+
+	var wg sync.WaitGroup
+
+	// Start NATS worker in background
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		if err := w.Run(ctx); err != nil {
+			logger.Error("worker error", "error", err)
+		}
+	}()
+
+	// Start HTTP server only if endpoints are configured
+	if cfg.HasHTTPEndpoints() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			srv := server.New(cfg, logger, w)
+			if err := srv.Run(ctx); err != nil {
+				logger.Error("server error", "error", err)
+			}
+		}()
+	} else {
+		logger.Info("no Kestrel endpoints configured, HTTP server disabled")
+	}
+
+	wg.Wait()
+}
+
+func metricsMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", metrics.Handler())
+	return mux
+}

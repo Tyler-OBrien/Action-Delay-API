@@ -1,0 +1,235 @@
+package services
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"math"
+	"math/rand/v2"
+	"net"
+	"time"
+
+	"action-delay-api-worker/config"
+	"action-delay-api-worker/metrics"
+	"action-delay-api-worker/models"
+
+	"golang.org/x/net/icmp"
+	"golang.org/x/net/ipv4"
+	"golang.org/x/net/ipv6"
+)
+
+type PingService struct {
+	cfg    *config.Config
+	logger *slog.Logger
+}
+
+func NewPingService(cfg *config.Config, logger *slog.Logger) *PingService {
+	return &PingService{cfg: cfg, logger: logger.With("service", "ping")}
+}
+
+func (s *PingService) PerformPing(ctx context.Context, req *models.PingRequest) *models.PingResponse {
+	resp := s.ping(ctx, req)
+	metrics.Observe("ping", req.Hostname, resp.FailureKind, resp.WasSuccess, resp.ResponseTimeMsAvg)
+	return resp
+}
+
+func (s *PingService) ping(ctx context.Context, req *models.PingRequest) *models.PingResponse {
+	timeout := 5000
+	if req.TimeoutMs != nil && *req.TimeoutMs > 0 {
+		timeout = *req.TimeoutMs
+	}
+	// TimeoutMs bounds the whole request: resolution and every ping share it.
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Millisecond)
+	defer cancel()
+
+	pingCount := 1
+	if req.PingCount != nil && *req.PingCount > 0 {
+		pingCount = *req.PingCount
+	}
+
+	// Resolve hostname to IP
+	var addr net.IP
+	if ip := net.ParseIP(req.Hostname); ip != nil {
+		addr = ip
+	} else {
+		ips, failure := s.resolveHostname(ctx, req)
+		if failure != nil {
+			return failure
+		}
+		addr = ips[0]
+	}
+
+	// Perform ICMP ping
+	results, sent, errInfo := s.doICMPPing(ctx, addr, pingCount)
+	metrics.Ping(req.Hostname, sent, len(results))
+
+	if len(results) > 0 {
+		avg := 0.0
+		for _, r := range results {
+			avg += r
+		}
+		avg = avg / float64(len(results))
+		avg = math.Round(avg*10000) / 10000
+
+		if s.cfg.EnableLogsForAllRequests {
+			s.logger.Info("ping completed",
+				"hostname", req.Hostname,
+				"addr", addr.String(),
+				"pingCount", pingCount,
+				"avgMs", avg)
+		}
+
+		return &models.PingResponse{
+			WasSuccess:        true,
+			ResponseTimeMsAvg: avg,
+			Info:              errInfo,
+		}
+	}
+
+	// Every ping got a definite negative from the network rather than failing on our side, so
+	// ProxyFailure stays unset; a timeout is named so Core counts it against the target.
+	resp := &models.PingResponse{
+		WasSuccess: false,
+		Info:       errInfo,
+	}
+	if errInfo == "Timeout" || errInfo == "TimedOut" {
+		resp.FailureKind = models.FailureTimeout
+	}
+	return resp
+}
+
+// resolveHostname resolves with the C# worker's retry policy (6 retries on errors) and failure shapes.
+func (s *PingService) resolveHostname(ctx context.Context, req *models.PingRequest) ([]net.IP, *models.PingResponse) {
+	var ips []net.IP
+	var err error
+	for attempt := 0; attempt <= 6; attempt++ {
+		if attempt > 0 {
+			delay := time.Duration(max(50, attempt*50)) * time.Millisecond
+			select {
+			case <-ctx.Done():
+			case <-time.After(delay):
+			}
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		ips, err = ResolveWithNetTypeAndServer(ctx, req.Hostname, req.NetType, req.CustomDNSServerOverride)
+		if err == nil {
+			break
+		}
+	}
+
+	failure := func(kind, info string) *models.PingResponse {
+		resp := models.FailedPingResponse(info)
+		resp.FailureKind = kind
+		return resp
+	}
+	if ctx.Err() != nil && len(ips) == 0 {
+		return nil, failure(models.FailureTimeout, "Timeout on resolving Hostname :(")
+	}
+	if err != nil {
+		if !s.cfg.DisableLogsForErrors {
+			s.logger.Warn("failed to resolve hostname", "error", err, "hostname", req.Hostname)
+		}
+		return nil, failure(models.FailureConnect, fmt.Sprintf("Internal Error when trying to resolve Hostname into IP: %v", err))
+	}
+	if len(ips) == 0 {
+		netType := "Either"
+		if req.NetType != nil {
+			netType = map[models.NetType]string{models.NetTypeEither: "Either", models.NetTypeIPv4: "IPv4", models.NetTypeIPv6: "IPv6"}[*req.NetType]
+		}
+		return nil, failure(models.FailureDNS, fmt.Sprintf("Unable to resolve hostname %s, trying to net type %s w/ override %s",
+			req.Hostname, netType, req.CustomDNSServerOverride))
+	}
+	return ips, nil
+}
+
+// doICMPPing sends count echo requests. Each ping may use whatever is left of ctx's deadline,
+// and only a reply carrying our ID and sequence from addr counts - a raw ICMP socket also sees
+// replies meant for other pings running in this process.
+func (s *PingService) doICMPPing(ctx context.Context, addr net.IP, count int) ([]float64, int, string) {
+	isIPv6 := addr.To4() == nil
+
+	var network string
+	var proto int
+	var msgType, replyType icmp.Type
+
+	if isIPv6 {
+		network = "ip6:ipv6-icmp"
+		proto = 58 // ICMPv6
+		msgType, replyType = ipv6.ICMPTypeEchoRequest, ipv6.ICMPTypeEchoReply
+	} else {
+		network = "ip4:icmp"
+		proto = 1 // ICMP
+		msgType, replyType = ipv4.ICMPTypeEcho, ipv4.ICMPTypeEchoReply
+	}
+
+	conn, err := icmp.ListenPacket(network, "")
+	if err != nil {
+		return nil, 0, fmt.Sprintf("failed to listen: %v", err)
+	}
+	defer conn.Close()
+
+	var results []float64
+	var lastErr string
+	sent := 0
+	id := rand.IntN(0xffff) + 1
+	dst := net.Addr(&net.IPAddr{IP: addr})
+	reply := make([]byte, 1500)
+
+	for i := 0; i < count; i++ {
+		deadline, _ := ctx.Deadline()
+		if ctx.Err() != nil || !time.Now().Before(deadline) {
+			if lastErr == "" {
+				lastErr = "Timeout"
+			}
+			return results, sent, lastErr
+		}
+
+		seq := i + 1
+		msgBytes, err := (&icmp.Message{
+			Type: msgType,
+			Code: 0,
+			Body: &icmp.Echo{ID: id, Seq: seq, Data: []byte("ACTION-DELAY-PING")},
+		}).Marshal(nil)
+		if err != nil {
+			lastErr = fmt.Sprintf("marshal error: %v", err)
+			continue
+		}
+
+		_ = conn.SetReadDeadline(deadline)
+		start := time.Now()
+		if _, err := conn.WriteTo(msgBytes, dst); err != nil {
+			lastErr = fmt.Sprintf("write error: %v", err)
+			continue
+		}
+		sent++
+
+		for {
+			n, peer, err := conn.ReadFrom(reply)
+			if err != nil {
+				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
+					lastErr = "TimedOut"
+				} else {
+					lastErr = fmt.Sprintf("read error: %v", err)
+				}
+				break
+			}
+			elapsed := time.Since(start)
+			if ipAddr, ok := peer.(*net.IPAddr); !ok || !ipAddr.IP.Equal(addr) {
+				continue
+			}
+			rm, err := icmp.ParseMessage(proto, reply[:n])
+			if err != nil || rm.Type != replyType {
+				continue
+			}
+			if echo, ok := rm.Body.(*icmp.Echo); !ok || echo.ID != id || echo.Seq != seq {
+				continue
+			}
+			results = append(results, ms(elapsed))
+			break
+		}
+	}
+
+	return results, sent, lastErr
+}

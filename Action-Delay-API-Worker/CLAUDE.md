@@ -1,0 +1,64 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commands
+
+All commands run from `Action-Delay-Api-Worker-v2/` (the Go module root).
+
+```bash
+# Build
+go build -o worker .
+
+# Run all tests
+go test ./...
+
+# Run a single test or package
+go test ./services/... -run TestCSharpRandom
+go test ./config/...
+
+# Run with a config file
+./worker -config appsettings.json
+./worker -config config.yaml
+```
+
+## Architecture
+
+The worker has two independent runtime modes that can run simultaneously:
+
+- **NATS worker** — subscribes to `HTTP-{location}`, `DNS-{location}`, `PING-{location}` subjects and processes requests from the message bus
+- **HTTP server** — exposes `POST /http`, `POST /DNS`, `POST /ICMP`, `GET /health` REST endpoints
+
+Both modes call the same service layer (`services/http.go`, `services/dns.go`, `services/ping.go`). The entry point in `main.go` starts whichever modes are configured.
+
+### Request Flow (NATS path)
+
+```
+NATS message → worker/worker.go
+  → detect Comp header → zstd decompress (with embedded customdict.zstd)
+  → JSON unmarshal to models.HTTPRequest / DNSRequest / PingRequest
+  → services/http.go | dns.go | ping.go
+  → JSON marshal response → optionally zstd compress → msg.Respond()
+```
+
+### Request Flow (HTTP server path)
+
+```
+POST /http → server/server.go
+  → validate Action-Delay-Proxy-Secret header
+  → map Action-Delay-Proxy-* headers to models.HTTPRequest
+  → services/http.go
+  → JSON response
+```
+
+### Key Design Points
+
+**Compression:** NATS messages may be Zstd-compressed. The presence of a `Comp` key in the NATS message headers signals this. An embedded `customdict.zstd` file is used as a shared dictionary for better compression ratios. Encoder/decoder instances are pooled via `sync.Pool` in `worker/worker.go`.
+
+**DNS resolution:** `services/resolver.go` handles IPv4/IPv6 preference. When `NetType=Either`, it fires A and AAAA queries concurrently and prioritizes IPv6 results. The resolver is used by both the HTTP service (for `DNSResolveOverride`) and the ping service.
+
+**CSharpRandom:** `services/csharp_random.go` reimplements .NET `System.Random`'s subtractive generator exactly. This is intentional — it ensures `RandomBytesBody` with a given seed produces the same bytes as the original C# worker.
+
+**Config compatibility:** The config loader in `config/config.go` parses both `appsettings.json` (C#/Kestrel format with a `Base` section and nested `Kestrel.Endpoints`) and `config.yaml` (flat YAML). It tolerates trailing commas and duplicate JSON keys to remain compatible with .NET config conventions.
+
+**HTTP transport:** Two transports exist in `services/http.go` — a pooled one (connection reuse, 90s idle timeout, 100 max idle) and a single-use one (1s idle timeout). Which is used depends on `HTTPRequest.EnableConnectionReuse`.

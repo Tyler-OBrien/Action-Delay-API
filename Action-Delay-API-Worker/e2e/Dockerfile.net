@@ -1,0 +1,11 @@
+# The C# worker's image: the e2e base plus libmsquic (Microsoft's package repo), which .NET needs
+# for HTTP/3 on Linux. Fleet nodes do not have it.
+FROM debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+ && curl -fsSL -o /tmp/ms.deb https://packages.microsoft.com/config/debian/13/packages-microsoft-prod.deb \
+ && dpkg -i /tmp/ms.deb && apt-get update && apt-get install -y --no-install-recommends libmsquic \
+ && rm -rf /var/lib/apt/lists/* /tmp/ms.deb
+# Throwaway CA for the local TLS test server; only this test image trusts it.
+COPY certs/ca.crt /usr/local/share/ca-certificates/adp-e2e-ca.crt
+RUN update-ca-certificates
+WORKDIR /app

@@ -7,8 +7,6 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Action-Delay-API", "Action-
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Action-Delay-API-Core", "Action-Delay-API-Core\Action-Delay-API-Core.csproj", "{0DA713D1-0630-4729-9F32-EAC62A6CCF96}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Action-Delay-API-Worker", "Action-Delay-API-Worker\Action-Delay-API-Worker.csproj", "{B5B0C69B-528C-40DE-A25D-B426E3832BE2}"
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Action-Delay-API-Sync", "Action-Delay-API-Sync\Action-Delay-API-Sync.csproj", "{BD851F95-FDE7-406C-AA02-9985CBE35B10}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{AA239E0E-02AB-49FE-AFDF-D09385DC735C}"
@@ -35,10 +33,6 @@ Global
 		{0DA713D1-0630-4729-9F32-EAC62A6CCF96}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{0DA713D1-0630-4729-9F32-EAC62A6CCF96}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{0DA713D1-0630-4729-9F32-EAC62A6CCF96}.Release|Any CPU.Build.0 = Release|Any CPU
-		{B5B0C69B-528C-40DE-A25D-B426E3832BE2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{B5B0C69B-528C-40DE-A25D-B426E3832BE2}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{B5B0C69B-528C-40DE-A25D-B426E3832BE2}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{B5B0C69B-528C-40DE-A25D-B426E3832BE2}.Release|Any CPU.Build.0 = Release|Any CPU
 		{BD851F95-FDE7-406C-AA02-9985CBE35B10}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{BD851F95-FDE7-406C-AA02-9985CBE35B10}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{BD851F95-FDE7-406C-AA02-9985CBE35B10}.Release|Any CPU.ActiveCfg = Release|Any CPU

@@ -12,7 +12,7 @@ The solution (`Action-Delay-API.sln`) contains these projects:
 
 - **Action-Delay-API-Core** — .NET 11 Worker Service. Core orchestration: schedules jobs, makes API calls to trigger changes, coordinates polling across locations, and writes results to Postgres and ClickHouse.
 - **Action-Delay-API** — ASP.NET Core REST API. Reads from the database to serve metrics/status to the website. `/v2/locations` also attaches each location's live verdict (`roster`) from the roster health check service (`Action-Delay-API-HealthChecks-v2`) on the same machine (`LocationRosterURL`, default `http://127.0.0.1:5199/internal/locations`), via `Services/v2/LocationRosterService.cs`.
-- **Action-Delay-API-Worker** — Lightweight worker deployed at each edge location. Listens for NATS requests from Core to perform HTTP/DNS checks from that location's vantage point.
+- **Action-Delay-API-Worker** — Lightweight Go worker (its own Go module, see its CLAUDE.md) deployed at each edge location. Listens for NATS requests from Core to perform HTTP/DNS checks from that location's vantage point.
 - **Action-Delay-API-Core-Tests** — xUnit tests for Core using Moq and in-memory EF Core.
 - **Action-Delay-API-Clickhouse-Worker** — Sync worker for ClickHouse data.
 - **scripts/** — Cloudflare Workers and related JS/TS scripts used by the system.

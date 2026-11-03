@@ -1,0 +1,6 @@
+FROM debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+# Throwaway CA for the local TLS test server; only this test image trusts it.
+COPY certs/ca.crt /usr/local/share/ca-certificates/adp-e2e-ca.crt
+RUN update-ca-certificates
+WORKDIR /app

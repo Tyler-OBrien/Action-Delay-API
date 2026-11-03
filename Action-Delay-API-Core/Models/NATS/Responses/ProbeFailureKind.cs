@@ -2,7 +2,7 @@ namespace Action_Delay_API_Core.Models.NATS.Responses
 {
     /// <summary>
     /// Why a probe failed, as reported by the worker that ran it. Mirrors the worker-side copy in
-    /// <c>Action-Delay-API-Worker/Models/API/Response/ProbeFailureKind.cs</c> - the probe response
+    /// <c>Action-Delay-API-Worker/models/failure.go</c> (the Go worker) - the probe response
     /// models are hand-duplicated across projects rather than shared, so both sides move together.
     /// </summary>
     /// <remarks>

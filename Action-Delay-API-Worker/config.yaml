@@ -1,0 +1,10 @@
+sentry_dsn: ""
+nats_connection_urls:
+  - "nats://127.0.0.1:4222"
+location: "NY"
+node_name: ""
+http_request_secret: "example-secret"
+http_listen_addr: ":7843"
+enable_logs_for_all_requests: false
+disable_logs_for_errors: false
+custom_request_headers_for_api: {}

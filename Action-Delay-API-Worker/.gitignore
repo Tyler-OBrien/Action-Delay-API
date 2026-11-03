@@ -1,0 +1,11 @@
+# build outputs
+/worker.exe
+/worker-linux-amd64
+*.test
+e2e/bin/
+e2e/certs/
+e2e/**/Action-Delay-API-Worker
+e2e/go/worker
+# local editor/agent settings
+.claude/settings.local.json
+.DS_Store

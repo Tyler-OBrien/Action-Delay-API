@@ -1,0 +1,42 @@
+name: adp-e2e
+networks:
+  e2e:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+        - subnet: fd00:ad0:e2e::/64
+services:
+  nats:
+    image: nats:2.10-alpine
+    ports: ["127.0.0.1:4222:4222"]
+    networks: { e2e: { ipv4_address: 172.30.0.10 } }
+  fakedns:
+    build: { context: ., dockerfile: Dockerfile.base }
+    image: adp-e2e-base
+    command: ["/bin/fakedns"]
+    volumes: ["./bin/fakedns:/bin/fakedns:ro"]
+    networks: { e2e: { ipv4_address: 172.30.0.53 } }
+  testsrv:
+    image: adp-e2e-base
+    depends_on: [fakedns]
+    command: ["/bin/testsrv"]
+    volumes: ["./bin/testsrv:/bin/testsrv:ro", "./certs:/certs:ro"]
+    networks: { e2e: { ipv4_address: 172.30.0.80 } }
+  networker:
+    build: { context: ., dockerfile: Dockerfile.net }
+    image: adp-e2e-net-msquic
+    depends_on: [nats, fakedns]
+    working_dir: /app
+    command: ["/app/Action-Delay-API-Worker"]
+    volumes: ["./net:/app"]
+    ports: ["127.0.0.1:17843:7843"]
+    networks: { e2e: { ipv4_address: 172.30.0.21 } }
+  goworker:
+    image: adp-e2e-base
+    depends_on: [nats, fakedns]
+    working_dir: /app
+    command: ["/app/worker", "-config", "/app/appsettings.json"]
+    volumes: ["./go:/app"]
+    ports: ["127.0.0.1:27843:7843"]
+    networks: { e2e: { ipv4_address: 172.30.0.22 } }

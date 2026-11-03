@@ -90,7 +90,7 @@
 
   <ItemGroup>
     <Reference Include="DnsClient">
-      <HintPath>..\Action-Delay-API-Worker\Lib\DnsClient.dll</HintPath>
+      <HintPath>Lib\DnsClient.dll</HintPath>
     </Reference>
   </ItemGroup>
 
