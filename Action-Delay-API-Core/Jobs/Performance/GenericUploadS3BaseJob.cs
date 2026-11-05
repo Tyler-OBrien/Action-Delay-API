@@ -596,12 +596,22 @@ namespace Action_Delay_API_Core.Jobs.Performance
                         newRequest.Method = MethodType.GET;
                         newRequest.Headers.Remove("Content-MD5");
                         newRequest.Headers.Remove("X-Amz-Content-Sha256");
+                        // The GET must not carry the upload body - GCS resets the HTTP/2 stream on a GET with a body.
+                        newRequest.RandomSeed = null;
+                        newRequest.RandomBytesBody = null;
+                        newRequest.Base64Body = null;
+                        newRequest.ContentType = null;
                         newRequest.ReturnBodySha256 = true;
                         newRequest.ReturnBodyOnError = false;
                         var tryGet = await _queue.HTTP(newRequest, location, token);
-                        if (tryGet.ValueOrDefault != null &&
-                            tryGet is { IsSuccess: true, ValueOrDefault.WasSuccess: true } &&
-                            tryGet.Value.BodySha256 != null)
+                        if (tryGet is not { IsSuccess: true, ValueOrDefault.WasSuccess: true } ||
+                            tryGet.Value.BodySha256 == null)
+                        {
+                            if (RateLimitedEventLogger.ShouldLog())
+                                _logger.LogWarning(
+                                    $"{Name}: could not pull back {objectName} from {location.Name} to check its hash, status: {tryGet.ValueOrDefault?.StatusCode}, info: {tryGet.ValueOrDefault?.Info ?? tryGet.Errors.FirstOrDefault()?.Message}");
+                        }
+                        else
                         {
                             if (tryGet.ValueOrDefault!.BodySha256!.Equals(getBytesSha256,
                                     StringComparison.OrdinalIgnoreCase) == false)
