@@ -33,18 +33,30 @@ export function panelPlansFor(planKey: string): string[] {
 }
 export const BASELINE_LABELS = { [BASELINE_PLAN]: 'Spectrum (best case)' };
 
-/** perfProbes reads raw rows, so windows are capped; snapped so cache keys repeat. */
+/**
+ * perfProbes reads raw rows, so windows are capped; snapped so cache keys repeat. Windows longer
+ * than LONG_WINDOW_MS snap to the hour (and are cached for an hour, see windowCacheSeconds): an
+ * uncached 30-day answer takes 5-10 s, so it should be computed once per hour, not per 10 minutes.
+ */
 export const MAX_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 const SNAP_MS = 10 * 60 * 1000;
+const LONG_SNAP_MS = 60 * 60 * 1000;
+const LONG_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 export function clampWindow(from: number | null, to: number | null, now = Date.now()): { from: number; to: number; clamped: boolean } {
   let end = Number.isFinite(to as number) && to! > 0 ? Math.min(to!, now) : now;
   let start = Number.isFinite(from as number) && from! > 0 ? from! : end - 24 * 60 * 60 * 1000;
-  end = Math.ceil(end / SNAP_MS) * SNAP_MS;
-  start = Math.floor(start / SNAP_MS) * SNAP_MS;
+  const snap = end - start > LONG_WINDOW_MS ? LONG_SNAP_MS : SNAP_MS;
+  end = Math.ceil(end / snap) * snap;
+  start = Math.floor(start / snap) * snap;
   const clamped = end - start > MAX_WINDOW_MS;
   if (clamped) start = end - MAX_WINDOW_MS;
-  if (start >= end) start = end - SNAP_MS;
+  if (start >= end) start = end - snap;
   return { from: start, to: end, clamped };
+}
+
+/** Edge-cache lifetime for a clamped window: an hour for long windows, 5 minutes otherwise. */
+export function windowCacheSeconds(window: { from: number; to: number }): number {
+  return window.to - window.from > LONG_WINDOW_MS ? 3600 : 300;
 }
 
 /** Top city first; past the palette, cities get greys rather than reusing a colour. */
@@ -257,9 +269,14 @@ export interface PlacedShare extends CityShare {
 }
 
 /**
- * perfProbes for several plans in one GraphQL request, one aliased root per plan
- * (adp-proxy allows up to 10 roots). Any error, including a proxy without
- * perfProbes, returns null for every plan.
+ * perfProbes for several plans, keyed by plan. Any error, including a proxy without perfProbes,
+ * returns null for every plan.
+ *
+ * job_runs_locations_perf is sorted by run_time first, so a per-job filter still reads every perf
+ * job's rows in the window: one root per plan scans the same data once per plan (30 days: ~9.5 s
+ * for six plans). With maxPoints 1 the result is small (about 17k rows at 30 days), so it's one root
+ * over every plan's job instead (~4-5 s), split back by jobName. Bucketed queries would pass
+ * adp-proxy's 50k-row cap that way, so they keep one root per plan (adp-proxy allows up to 10).
  */
 export async function queryPlansServedFrom(
   endpoint: string,
@@ -269,8 +286,11 @@ export async function queryPlansServedFrom(
   const from = JSON.stringify(new Date(opts.from).toISOString());
   const to = JSON.stringify(new Date(opts.to).toISOString());
   const location = opts.locationName ? `, locationName:[${JSON.stringify(opts.locationName)}]` : '';
-  const roots = plans.map((p, i) =>
-    `p${i}: perfProbes(from:${from}, to:${to}, maxPoints:${opts.maxPoints}, jobName:[${JSON.stringify(p.job)}]${location}) { points { time locationName locationId count medianResponseLatency } }`);
+  const combined = opts.maxPoints === 1;
+  const roots = combined
+    ? [`p0: perfProbes(from:${from}, to:${to}, maxPoints:1, jobName:${JSON.stringify(plans.map((p) => p.job))}${location}) { points { time jobName locationName locationId count medianResponseLatency } }`]
+    : plans.map((p, i) =>
+      `p${i}: perfProbes(from:${from}, to:${to}, maxPoints:${opts.maxPoints}, jobName:[${JSON.stringify(p.job)}]${location}) { points { time locationName locationId count medianResponseLatency } }`);
   try {
     const resp = await fetch(endpoint, {
       method: 'POST',
@@ -281,7 +301,10 @@ export async function queryPlansServedFrom(
     if (!resp.ok) return null;
     const json = await resp.json();
     if (json?.errors?.length) return null;
-    return Object.fromEntries(plans.map((p, i) => [p.key, json?.data?.[`p${i}`]?.points ?? []]));
+    if (!combined) return Object.fromEntries(plans.map((p, i) => [p.key, json?.data?.[`p${i}`]?.points ?? []]));
+    const byJob = new Map<string, ProbePoint[]>(plans.map((p) => [p.job, []]));
+    for (const { jobName, ...point } of (json?.data?.p0?.points ?? []) as (ProbePoint & { jobName: string })[]) byJob.get(jobName)?.push(point);
+    return Object.fromEntries(plans.map((p) => [p.key, byJob.get(p.job) ?? []]));
   } catch {
     return null;
   }
@@ -339,6 +362,8 @@ export interface PlanContinentStats {
   p95AddedMs: number | null;
   /** Share of requests served somewhere at least SLOW_MOVE_MS slower than the nearest PoP. */
   slowShare: number | null;
+  /** Requests split the way the location grid colours them: normal / slower, same continent / another continent. */
+  segments: { fast: number; slow: number; other: number };
 }
 
 /**
@@ -354,6 +379,7 @@ export function continentStats(
     // Faster-than-nearest moves count as no cost, so this never goes negative.
     let addedMs = 0, addedCount = 0;
     const added: { value: number; weight: number }[] = [];
+    const seg = { fast: 0, slow: 0, other: 0, weight: 0 };
     for (const [location, shares] of Object.entries(allPlans[plan] ?? {})) {
       const home = locationContinents[location];
       const known = shares.filter((s) => s.iata !== '?' && s.continent);
@@ -362,6 +388,14 @@ export function continentStats(
       const locCross = known.filter((s) => s.continent !== home).reduce((a, s) => a + s.count, 0);
       total += locTotal;
       cross += locCross;
+      const cells = cellSegments(shares, bestLatency(allPlans, location), home);
+      const known1 = 1 - cells.unknown;
+      if (known1 > 0) {
+        seg.fast += (cells.fast / known1) * locTotal;
+        seg.slow += (cells.slowSameContinent / known1) * locTotal;
+        seg.other += (cells.otherContinent / known1) * locTotal;
+        seg.weight += locTotal;
+      }
       const nearest = nearestCity(allPlans, location);
       const baseline = nearest && nearestBaseline(allPlans, plan, location, nearest);
       if (!nearest || baseline == null) continue;
@@ -380,6 +414,9 @@ export function continentStats(
       avgAddedMs: addedCount ? addedMs / addedCount : null,
       p95AddedMs: weightedQuantile(added, 0.95),
       slowShare: addedCount ? added.filter((a) => a.value >= SLOW_MOVE_MS).reduce((n, a) => n + a.weight, 0) / addedCount : null,
+      segments: seg.weight
+        ? { fast: seg.fast / seg.weight, slow: seg.slow / seg.weight, other: seg.other / seg.weight }
+        : { fast: 0, slow: 0, other: 0 },
     };
   });
 }
@@ -392,7 +429,7 @@ export interface RerouteRow {
   nearest: PlacedShare;
   /** This plan's share at the nearest city (0 when it never used it). */
   atNearest: number;
-  /** The biggest city this plan used that was slow or on another continent. */
+  /** The biggest city this plan used on another continent. */
   movedTo: PlacedShare | null;
   /** movedTo's median latency minus the nearest PoP's. */
   extraMs: number | null;
@@ -403,9 +440,9 @@ export interface RerouteRow {
 }
 
 /**
- * For one plan, locations that sent at least NOTABLE_SHARE of their traffic somewhere
- * that cost SLOW_MOVE_MS or more over their nearest PoP, or to another continent.
- * Worst (most latency added overall) first.
+ * For one plan, locations that sent at least NOTABLE_SHARE of their traffic to another
+ * continent: what /routing calls rerouted (a slower city at home isn't). Worst (most latency
+ * added overall) first.
  */
 export function rerouteRows(
   planKey: string,
@@ -423,7 +460,7 @@ export function rerouteRows(
     const total = own.reduce((a, s) => a + s.share, 0) || 1;
     const extraOf = (s: PlacedShare) => (s.medianMs != null && baseline != null ? s.medianMs - baseline : null);
     const isCross = (s: PlacedShare) => !!home && !!s.continent && s.continent !== home;
-    const moves = own.filter((s) => s.iata !== nearest.iata && (isCross(s) || (extraOf(s) ?? 0) >= SLOW_MOVE_MS));
+    const moves = own.filter((s) => s.iata !== nearest.iata && isCross(s));
     const movedShare = moves.reduce((a, s) => a + s.share, 0) / total;
     if (movedShare < NOTABLE_SHARE) continue;
     const movedTo = [...moves].sort((a, b) => b.share - a.share)[0];
@@ -474,6 +511,41 @@ export function crossByHour(
   }
   const shares = (g: ReturnType<typeof empty>) => g.total.map((t, h) => (t ? g.cross[h] / t : null));
   return { all: shares(all), byContinent: Object.fromEntries([...groups].map(([k, g]) => [k, shares(g)])) };
+}
+
+/** The probe regions /routing reports on: North America, Europe, and everything else pooled. */
+export type RoutingRegion = 'NA' | 'EU' | 'other';
+export const regionOf = (continent: string | null | undefined): RoutingRegion | null =>
+  !continent ? null : continent === 'NA' || continent === 'EU' ? continent : 'other';
+
+/**
+ * Share of requests served from another continent than the probe's, per time bucket and probe
+ * region: the range views' version of Live's per-minute strip. `times` are the buckets present
+ * in the points (adp-proxy snaps the width), oldest first.
+ */
+export function crossByBucket(
+  points: ProbePoint[],
+  coloContinent: Map<number, string | null>,
+  locationContinents: Record<string, string | null | undefined>,
+): { times: string[]; byRegion: Record<RoutingRegion, (number | null)[]> } {
+  const times = [...new Set(points.filter((p) => p.count).map((p) => Date.parse(p.time)))].filter(Number.isFinite).sort((a, b) => a - b);
+  const index = new Map(times.map((t, i) => [t, i]));
+  const empty = () => ({ total: new Array(times.length).fill(0), cross: new Array(times.length).fill(0) });
+  const groups: Record<RoutingRegion, ReturnType<typeof empty>> = { NA: empty(), EU: empty(), other: empty() };
+  for (const p of points) {
+    const home = locationContinents[p.locationName];
+    const region = regionOf(home);
+    const served = coloContinent.get(coloIdOf(p.locationId));
+    const i = index.get(Date.parse(p.time));
+    if (!p.count || !region || !served || i == null) continue;
+    groups[region].total[i] += p.count;
+    if (served !== home) groups[region].cross[i] += p.count;
+  }
+  const shares = (g: ReturnType<typeof empty>) => g.total.map((t, i) => (t ? g.cross[i] / t : null));
+  return {
+    times: times.map((t) => new Date(t).toISOString()),
+    byRegion: { NA: shares(groups.NA), EU: shares(groups.EU), other: shares(groups.other) },
+  };
 }
 
 /** A city needs this share on some plan before its latency can set a location's best. */
@@ -632,15 +704,17 @@ export function liveSnapshot(
       if (!recentCell.known) continue;
       const strip = cells.map((c) => (c.known ? { off: c.off / c.known, cross: c.cross / c.known } : null));
       const off = recentCell.off / recentCell.known;
-      const rerouted = off >= LIVE_REROUTED_SHARE;
+      const cross = recentCell.cross / recentCell.known;
+      // Rerouted = served from another continent; a slower city at home doesn't count.
+      const rerouted = cross >= LIVE_REROUTED_SHARE;
       let start = strip.length;
-      while (start > 0 && (strip[start - 1]?.off ?? 0) >= LIVE_REROUTED_SHARE) start--;
-      const moved = recent.find((s) => s.iata !== '?' && cellKind(s, bestMs, home) !== 'fast');
+      while (start > 0 && (strip[start - 1]?.cross ?? 0) >= LIVE_REROUTED_SHARE) start--;
+      const moved = recent.find((s) => s.iata !== '?' && cellKind(s, bestMs, home) === 'otherContinent');
       locations[loc] = {
         recent,
         strip,
         off,
-        cross: recentCell.cross / recentCell.known,
+        cross,
         rerouted,
         movedTo: moved ? { ...moved, extraMs: moved.medianMs != null && bestMs != null ? Math.round(moved.medianMs - bestMs) : null } : null,
         since: rerouted && start < strip.length ? new Date(minuteTimes[start]).toISOString() : null,
@@ -662,19 +736,33 @@ export function liveSnapshot(
   return { newest: new Date(newest).toISOString(), minutes: minuteTimes.map((t) => new Date(t).toISOString()), plans, shares };
 }
 
-/** A location counts as "usually rerouted" on a plan when its baseline off share is at least this. */
-export const USUAL_OFF_SHARE = 0.5;
+/**
+ * A reroute is unusual when the location's share served from another continent is at least this
+ * much above its own baseline on that plan (20% now vs 18% usual is normal; 100% vs 0% is not).
+ * Live compares 15 minutes against a day; longer ranges are averages that move less (and every
+ * point abroad costs 60-200 ms), so they use RANGE_UNUSUAL_EXCESS against the previous week.
+ */
+export const UNUSUAL_EXCESS = 0.25;
+export const RANGE_UNUSUAL_EXCESS = 0.05;
+
+export interface UsualShare { off: number; cross: number }
+
+/** True when `now` sends clearly more abroad than the location's normal. Without a baseline every reroute counts. */
+export function isUnusual(now: UsualShare, baseline: UsualShare | null | undefined, excess = UNUSUAL_EXCESS): boolean {
+  return baseline == null || now.cross - baseline.cross >= excess;
+}
 
 /**
- * Per plan and location, the share of probes that were "off": served on another continent or
- * SLOW_MOVE_MS+ slower than the location's best city (the same rule Live and the matrix use).
- * Fed a baseline window, it tells routine reroutes (CGK -> LAX all day) from new ones.
+ * Per plan and location, the share of probes that were "off" (served on another continent or
+ * SLOW_MOVE_MS+ slower than the location's best city, the same rule Live and the matrix use) and
+ * the part of that on another continent. Fed a baseline window, it tells routine reroutes
+ * (CGK -> LAX all day) from new ones.
  */
-export function usualOffShares(
+export function usualShares(
   byPlan: Record<string, Record<string, PlacedShare[]>>,
   locationContinents: Record<string, string | null | undefined>,
-): Record<string, Record<string, number>> {
-  const out: Record<string, Record<string, number>> = {};
+): Record<string, Record<string, UsualShare>> {
+  const out: Record<string, Record<string, UsualShare>> = {};
   const locations = new Set(Object.values(byPlan).flatMap((p) => Object.keys(p ?? {})));
   const best = new Map([...locations].map((loc) => [loc, bestLatency(byPlan, loc)]));
   for (const [plan, byLoc] of Object.entries(byPlan)) {
@@ -682,7 +770,7 @@ export function usualOffShares(
     for (const [loc, shares] of Object.entries(byLoc ?? {})) {
       const seg = cellSegments(shares, best.get(loc) ?? null, locationContinents[loc]);
       const known = 1 - seg.unknown;
-      if (known > 0) out[plan][loc] = (seg.slowSameContinent + seg.otherContinent) / known;
+      if (known > 0) out[plan][loc] = { off: (seg.slowSameContinent + seg.otherContinent) / known, cross: seg.otherContinent / known };
     }
   }
   return out;
@@ -699,6 +787,8 @@ export interface RerouteEntry {
   since: string | null;
   sinceStart: boolean;
   usual: boolean;
+  /** Other-continent share now minus the location's baseline (0 without one). */
+  excess?: number;
 }
 
 /** North America and Europe get their own sections (most probes, most readers); the rest share one. */
@@ -710,19 +800,24 @@ export const REROUTE_SECTIONS = [
 
 /**
  * Orders rerouted locations for "right now": unusual ones by region (NA, EU, elsewhere),
- * newest streak first, then ones running the whole window, then ones easing off (each by
- * severity). Locations that are usually rerouted on this plan go in a separate list, worst first.
+ * newest streak first, then ones running the whole window, then ones easing off; within each,
+ * ones sent to another continent first, then by severity. Locations that are usually rerouted on this plan go in a separate list, worst first.
  */
+/** A location counts as "sent abroad" for ordering once this share of it is on another continent. */
+const CROSS_FIRST_SHARE = 0.1;
+
 export function groupReroutes<T extends RerouteEntry>(entries: T[]): {
   sections: { key: string; label: string; rows: T[] }[];
   usual: T[];
 } {
-  const severity = (a: T, b: T) => b.cross - a.cross || b.off - a.off || (b.extraMs ?? 0) - (a.extraMs ?? 0);
+  const severity = (a: T, b: T) => (b.excess ?? 0) - (a.excess ?? 0) || b.cross - a.cross || b.off - a.off || (b.extraMs ?? 0) - (a.extraMs ?? 0);
   // 0: a streak that started inside the window (newest first), 1: one running the whole window,
   // 2: rerouted over the last minutes but not in the newest one (easing off).
   const stage = (e: T) => (e.since && !e.sinceStart ? 0 : e.sinceStart ? 1 : 2);
+  const abroad = (e: T) => (e.cross >= CROSS_FIRST_SHARE ? 1 : 0);
   const order = (a: T, b: T) => {
     if (stage(a) !== stage(b)) return stage(a) - stage(b);
+    if (abroad(a) !== abroad(b)) return abroad(b) - abroad(a);
     if (stage(a) === 0 && a.since !== b.since) return a.since! < b.since! ? 1 : -1;
     return severity(a, b);
   };
@@ -732,4 +827,82 @@ export function groupReroutes<T extends RerouteEntry>(entries: T[]): {
     sections: REROUTE_SECTIONS.map((s) => ({ key: s.key, label: s.label, rows: unusual.filter((e) => sectionOf(e) === s.key).sort(order) })),
     usual: entries.filter((e) => e.usual).sort(severity),
   };
+}
+
+export interface JudgedRerouteRow extends RerouteRow {
+  now: UsualShare;
+  /** The location's baseline on this plan; null without one. */
+  baseline: UsualShare | null;
+  excess: number;
+}
+
+/**
+ * The range views' version of groupReroutes: rerouteRows split into unusual ones per region
+ * (another continent first, then the furthest above normal) and ones at about their usual level.
+ * Without a baseline everything is unusual, ordered as rerouteRows had it.
+ */
+export function judgeRerouteRows(
+  rows: RerouteRow[],
+  now: Record<string, UsualShare>,
+  baseline: Record<string, UsualShare> | null | undefined,
+  locationContinents: Record<string, string | null | undefined>,
+): { sections: { key: string; label: string; rows: JudgedRerouteRow[] }[]; usual: JudgedRerouteRow[] } {
+  const judged = rows.map((r): JudgedRerouteRow => {
+    const n = now[r.location] ?? { off: 0, cross: 0 };
+    const b = baseline ? baseline[r.location] ?? { off: 0, cross: 0 } : null;
+    return { ...r, now: n, baseline: b, excess: b ? n.cross - b.cross : 0 };
+  });
+  const unusual = (r: JudgedRerouteRow) => isUnusual(r.now, r.baseline, RANGE_UNUSUAL_EXCESS);
+  const order = (a: JudgedRerouteRow, b: JudgedRerouteRow) => Number(b.crossContinent) - Number(a.crossContinent) || b.excess - a.excess;
+  const sectionOf = (r: JudgedRerouteRow) => { const c = locationContinents[r.location]; return c === 'NA' || c === 'EU' ? c : 'other'; };
+  const flagged = judged.filter(unusual);
+  return {
+    sections: REROUTE_SECTIONS.map((s) => {
+      const inSection = flagged.filter((r) => sectionOf(r) === s.key);
+      return { key: s.key, label: s.label, rows: baseline ? inSection.sort(order) : inSection };
+    }),
+    usual: judged.filter((r) => !unusual(r)),
+  };
+}
+
+export type RegionVerdict = 'normal' | 'elevated' | 'high';
+
+export interface RegionStatus {
+  /** Probe locations in the region with data. */
+  count: number;
+  /** Mean share served from another continent now (`cross` is the same value, kept for callers) and its mean baseline. */
+  now: number;
+  cross: number;
+  usual: number | null;
+  verdict: RegionVerdict;
+}
+
+/** Elevated: at least 5 points and 1.5x above usual. High: at least 15 points above. */
+export function verdictFor(now: number, usual: number | null): RegionVerdict {
+  if (usual == null) return 'normal';
+  const excess = now - usual;
+  if (excess >= 0.15) return 'high';
+  if (excess >= 0.05 && now >= usual * 1.5) return 'elevated';
+  return 'normal';
+}
+
+/**
+ * One region's share served from another continent now against its usual level, as the mean over its probe locations
+ * (every location sends the same number of probes, so this is also the request-weighted share).
+ * `code` is NA, EU, or 'other' for every remaining continent.
+ */
+export function regionStatus(
+  locations: Record<string, { off?: number; cross: number; baselineCross?: number | null }>,
+  continents: Record<string, string | null | undefined>,
+  code: string,
+): RegionStatus {
+  const inRegion = Object.entries(locations).filter(([loc]) => {
+    const c = continents[loc];
+    return code === 'other' ? !!c && c !== 'NA' && c !== 'EU' : c === code;
+  }).map(([, l]) => l);
+  const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+  const baselines = inRegion.map((l) => l.baselineCross).filter((b): b is number => b != null);
+  const now = mean(inRegion.map((l) => l.cross));
+  const usual = baselines.length ? mean(baselines) : null;
+  return { count: inRegion.length, now, cross: now, usual, verdict: verdictFor(now, usual) };
 }

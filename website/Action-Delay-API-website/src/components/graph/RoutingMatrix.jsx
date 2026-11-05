@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { ROUTING_COLOURS } from './RoutingLegend';
 import { BASELINE_LABELS, ROUTING_PLANS, panelPlansFor, bestLatency, cellKind, cellSegments, pct } from '../../lib/servedFrom';
 import ServedFromPanel from './ServedFromPanel';
 
@@ -6,15 +7,17 @@ const CONTINENTS = [
   ['NA', 'North America'], ['EU', 'Europe'], ['AS', 'Asia'], ['SA', 'South America'],
   ['OC', 'Oceania'], ['AF', 'Africa'], ['ME', 'Middle East'],
 ];
-/** A location "moves" when some plan served less than this share within 20 ms of its best city. */
-const MOVER_FAST_SHARE = 0.95;
+/** A location "moves" when some plan served at least this share of it from another continent. */
+const MOVER_CROSS_SHARE = 0.05;
 const COLUMNS = `3.25rem repeat(${ROUTING_PLANS.length}, minmax(4.25rem, 1fr))`;
 
 const KINDS = ['fast', 'slowSameContinent', 'otherContinent', 'unknown'];
+// The page's one colour language (see RoutingLegend); the legend itself sits higher up the page.
 const COLOURS = {
-  fast: 'var(--status-good)',
-  slowSameContinent: 'var(--status-elevated)',
-  otherContinent: 'var(--status-bad)',
+  // A slower city at home is still home: only another continent counts as rerouted.
+  fast: ROUTING_COLOURS.home,
+  slowSameContinent: ROUTING_COLOURS.home,
+  otherContinent: ROUTING_COLOURS.other,
   unknown: 'var(--surface-bg-hover)',
 };
 
@@ -30,7 +33,7 @@ function Cell({ shares, bestMs, home, selected, planLabel }) {
       <span class="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-bg-hover)]">
         {KINDS.map((k) => seg[k] > 0 && <span key={k} style={{ width: `${seg[k] * 100}%`, background: COLOURS[k] }} />)}
       </span>
-      <span class={`text-[11px] leading-tight tabular-nums whitespace-nowrap ${topKind === 'otherContinent' ? 'text-[var(--status-bad)] font-semibold' : topKind === 'slowSameContinent' ? 'text-[var(--status-elevated)] font-semibold' : ''}`}>
+      <span class={`text-[11px] leading-tight tabular-nums whitespace-nowrap ${topKind === 'otherContinent' ? 'text-[var(--status-bad)] font-semibold' : ''}`}>
         <span class="font-mono">{top.iata === '?' ? 'unknown' : top.iata}</span> {pct(top.share)}
       </span>
     </span>
@@ -50,9 +53,9 @@ function HeaderRow({ name, selected, onSelect }) {
 }
 
 /**
- * Every probe location against every plan: where Cloudflare served it, coloured by
- * within 20 ms of the location's best city / slower on the same continent / another continent. Defaults to the
- * locations that moved on some plan; each row expands to the full served-from panel.
+ * Every probe location against every plan: where Cloudflare served it, coloured by home
+ * continent / another continent. Defaults to the locations some plan sent abroad; each row
+ * expands to the full served-from panel.
  */
 export default function RoutingMatrix({ summary, loading, selected, onSelect, title = 'Where each location is served' }) {
   const [showAll, setShowAll] = useState(false);
@@ -76,7 +79,7 @@ export default function RoutingMatrix({ summary, loading, selected, onSelect, ti
     const bestMs = bestLatency(plans, loc);
     const home = continents[loc];
     // A location whose PoP can't be identified has nothing to say about moving.
-    const moves = bestMs != null && ROUTING_PLANS.some((p) => plans[p.key]?.[loc] && cellSegments(plans[p.key][loc], bestMs, home).fast < MOVER_FAST_SHARE);
+    const moves = bestMs != null && ROUTING_PLANS.some((p) => plans[p.key]?.[loc] && cellSegments(plans[p.key][loc], bestMs, home).otherContinent >= MOVER_CROSS_SHARE);
     return { loc, bestMs, home, moves };
   });
   const moverCount = rows.filter((r) => r.moves).length;
@@ -101,18 +104,15 @@ export default function RoutingMatrix({ summary, loading, selected, onSelect, ti
       <div class="flex items-center justify-between gap-2 flex-wrap mb-3">
         <h3 class="text-lg font-semibold m-0">{title}</h3>
         <div class="flex items-center gap-3 flex-wrap text-xs">
-          {[['fast', 'Within 20 ms of best'], ['slowSameContinent', 'Slower, same continent'], ['otherContinent', 'Other continent']].map(([k, label]) => (
-            <span key={k} class="flex items-center gap-1"><span class="inline-block w-2.5 h-2.5 rounded-sm" style={{ background: COLOURS[k] }} />{label}</span>
-          ))}
           <button type="button" aria-pressed={showAll} onClick={() => setShowAll(!showAll)}
             class={`px-2.5 py-0.5 rounded-full border font-semibold ${showAll
               ? 'bg-[var(--accent-regular)] border-[var(--accent-regular)] text-white'
               : 'border-[var(--surface-border)] bg-[var(--surface-bg)] hover:bg-[var(--surface-bg-hover)]'}`}>
-            {showAll ? `Showing all ${rows.length}` : `${moverCount} that moved · show all ${rows.length}`}
+            {showAll ? `Showing all ${rows.length}` : `${moverCount} sent abroad · show all ${rows.length}`}
           </button>
         </div>
       </div>
-      {!shown.length && <p class="text-sm text-gray m-0">Every location stayed within 20 ms of its best city on every plan in this range.</p>}
+      {!shown.length && <p class="text-sm text-gray m-0">No location was sent to another continent on any plan in this range.</p>}
       <div class="overflow-x-auto">
         <div class="min-w-[32rem] grid grid-cols-1 xl:grid-cols-2 gap-x-8 items-start">
           {stacks.map((stack, i) => (

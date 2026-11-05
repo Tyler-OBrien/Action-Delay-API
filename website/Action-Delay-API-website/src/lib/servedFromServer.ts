@@ -1,5 +1,7 @@
-// Server-side pieces shared by /api/served-from and /api/routing-summary.
+// Server-side pieces shared by /api/served-from, /api/routing-summary and /api/routing-live.
 
+import { json } from "./compare/runtime";
+import { ROUTING_PLANS, placeShares, queryPlansServedFrom, sharesByLocation, usualShares, type UsualShare } from "./servedFrom";
 import type { ColoInfo } from "../../models/cloudflare/colo";
 import type { LocationInfo } from "../../models/cloudflare/locationinfo";
 
@@ -45,4 +47,34 @@ export function edgeCache(): Cache | null {
 export function msParam(value: string | null): number | null {
   if (value == null || !/^\d{10,14}$/.test(value)) return null;
   return Number(value);
+}
+
+export type RoutingBaseline = Record<string, Record<string, UsualShare>>;
+
+/**
+ * Per plan and location, how often probes were rerouted (and sent to another continent) over
+ * [from, to): the "usual" that /routing judges reroutes against. Edge-cached for `ttlMs`, keyed by
+ * the window, so callers should snap it.
+ */
+export async function routingBaseline(
+  endpoint: string, places: Places, locationContinents: Record<string, string | null>,
+  from: number, to: number, origin: string, ttlMs: number,
+): Promise<RoutingBaseline | null> {
+  const cache = edgeCache();
+  const key = new Request(new URL(`/api/routing-baseline?from=${from}&to=${to}`, origin).toString());
+  const hit = await cache?.match(key).catch(() => undefined);
+  if (hit) return hit.json();
+  const raw = await queryPlansServedFrom(endpoint, ROUTING_PLANS, { from, to, maxPoints: 1, timeoutMs: 25000 });
+  if (!raw) return null;
+  const byPlan = Object.fromEntries(ROUTING_PLANS.map((p) => [p.key, Object.fromEntries(
+    [...sharesByLocation(raw[p.key] ?? [], places.coloIdToIATA)].map(([loc, shares]) =>
+      [loc, placeShares(shares, places.locationByName.get(loc.toUpperCase()), places.coloByIATA)]),
+  )]));
+  const result = usualShares(byPlan, locationContinents);
+  if (cache) {
+    const resp = json(result);
+    resp.headers.set("cache-control", `public, s-maxage=${Math.round(ttlMs / 1000)}`);
+    await cache.put(key, resp).catch(() => undefined);
+  }
+  return result;
 }

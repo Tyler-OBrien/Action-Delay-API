@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import RouteGraph from './RouteGraph';
-import PlanComparison from './PlanComparison';
+import RangeOverview from './RangeOverview';
 import RerouteList from './RerouteList';
 import RerouteHours from './RerouteHours';
 import RoutingMatrix from './RoutingMatrix';
@@ -72,7 +72,8 @@ const CloudflareRouting = ({ fullscreen = false }) => {
   const [showPercentage, setShowPercentage] = useState(true);
   const [region, setRegion] = useState('na');
   const [summary, setSummary] = useState(null);
-  // 'loading' until the first answer; a later range change keeps the old summary on screen meanwhile.
+  // 'loading' while a range's answer is on its way: every range change clears the old one at once,
+  // so the sections show their loading state rather than the previous range's numbers.
   const [summaryState, setSummaryState] = useState('loading');
   const plan = ROUTING_PLANS.find((p) => p.key === planKey);
   const servedRange = servedWindow(timeRange, customRange);
@@ -80,6 +81,8 @@ const CloudflareRouting = ({ fullscreen = false }) => {
   // Where each location was served from, for every plan, over the page's range.
   useEffect(() => {
     let alive = true;
+    setSummary(null);
+    setSummaryState('loading');
     fetch(`/api/routing-summary?from=${Math.round(servedRange.from)}&to=${Math.round(servedRange.to)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => { if (alive) { setSummary(body?.plans ? body : null); setSummaryState(body?.plans ? 'done' : 'failed'); } })
@@ -146,6 +149,9 @@ const CloudflareRouting = ({ fullscreen = false }) => {
               {o.short}
             </button>
           ))}
+          {!live && summaryState === 'loading' && (
+            <span className="px-2 py-1 text-sm text-gray animate-pulse" role="status">Loading…</span>
+          )}
           {customLabel && !live && (
             <span className={`${segmentClass(true)} flex items-center gap-1.5`}>
               {customLabel}
@@ -157,18 +163,33 @@ const CloudflareRouting = ({ fullscreen = false }) => {
       </div>
 
       {live ? <RoutingLive planKey={planKey} onSelect={setPlanKey} /> : (<>
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 items-start">
-        <PlanComparison
-          stats={summary?.stats}
-          selected={planKey}
-          onSelect={setPlanKey}
-          windowText={windowLabel(summary)}
-          loading={summaryState === 'loading'}
-        />
-        <RerouteHours planKey={planKey} onSelect={setPlanKey} />
-      </div>
+      {/* Answer first, the same shape as Live: North America and Europe against their usual level. */}
+      {summaryState === 'failed' ? (
+        <p className="surface p-4 mb-8 text-sm" role="alert">Couldn't load this range. Try a shorter one, or reload in a minute.</p>
+      ) : (
+        <RangeOverview summary={summary} range={{ from: Math.round(servedRange.from), to: Math.round(servedRange.to) }} planKey={planKey} label={plan.label} onSelect={setPlanKey}
+          when={windowLabel(summary).replace(/^Last/, 'over the last').replace(/ \(.*\)$/, '')} />
+      )}
 
-      <RoutingMatrix summary={summary} loading={summaryState === 'loading'} selected={planKey} onSelect={setPlanKey} />
+      {(summary?.plans?.[planKey] || summaryState === 'loading') && (
+        <section className="surface p-4 mb-8" aria-label="Rerouted locations">
+          <RerouteList
+            loading={!summary}
+            locations={allLocations}
+            allPlans={summary?.plans}
+            locationContinents={summary?.locationContinents}
+            planKey={planKey}
+            planLabel={plan.label}
+            locationNames={summary?.locationNames}
+            range={summary ? { from: summary.from, to: summary.to } : null}
+            baseline={summary?.baseline?.[planKey]}
+            baselineDays={summary?.baselineDays}
+            showContinent
+          />
+        </section>
+      )}
+
+      <RerouteHours planKey={planKey} />
 
       <section className="surface p-4 mb-8" aria-label="Routing over time">
         <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
@@ -203,21 +224,14 @@ const CloudflareRouting = ({ fullscreen = false }) => {
         <RegionNote region={region} planKey={planKey} timeRange={timeRange} />
       </section>
 
-      {(summary?.plans?.[planKey] || summaryState === 'loading') && (
-        <section className="surface p-4 mb-8" aria-label="Rerouted locations">
-          <RerouteList
-            loading={!summary}
-            locations={allLocations}
-            allPlans={summary?.plans}
-            locationContinents={summary?.locationContinents}
-            planKey={planKey}
-            planLabel={plan.label}
-            locationNames={summary?.locationNames}
-            range={summary ? { from: summary.from, to: summary.to } : null}
-            showContinent
-          />
-        </section>
-      )}
+      {/* The deepest view: every location × plan, mostly routine, so folded away. */}
+      <details className="mb-8">
+        <summary className="surface p-4 cursor-pointer font-semibold">All locations · {windowLabel(summary) || 'loading…'}</summary>
+        <div className="mt-3">
+          <RoutingMatrix summary={summary} loading={summaryState === 'loading'} selected={planKey} onSelect={setPlanKey} />
+        </div>
+      </details>
+
       </>)}
     </div>
   );

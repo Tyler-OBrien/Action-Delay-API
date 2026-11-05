@@ -26,16 +26,9 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Google
 
         private int _repeatedRunCount = 1;
 
-        public GoogleCloudArmorDelayJob(IGoogleComputeAPIBroker apiBroker, IOptions<LocalConfig> config, ILogger<GoogleCloudArmorDelayJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider)
-            : this(config.Value.GoogleCloudArmorJob, apiBroker, config, logger, queue, clickHouse, dbContext, locationProvider)
+        public GoogleCloudArmorDelayJob(IGoogleComputeAPIBroker apiBroker, IOptions<LocalConfig> config, ILogger<GoogleCloudArmorDelayJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider) : base(config, logger, clickHouse, dbContext, queue, locationProvider)
         {
-        }
-
-        // Lets a subclass drive the same probe against a different policy - the edge variant differs
-        // only in which config section it reads.
-        protected GoogleCloudArmorDelayJob(GoogleCloudArmorDelayJobConfig jobConfig, IGoogleComputeAPIBroker apiBroker, IOptions<LocalConfig> config, ILogger<GoogleCloudArmorDelayJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider) : base(config, logger, clickHouse, dbContext, queue, locationProvider)
-        {
-            _jobConfig = jobConfig;
+            _jobConfig = _config.GoogleCloudArmorJob;
             _apiBroker = apiBroker;
         }
 

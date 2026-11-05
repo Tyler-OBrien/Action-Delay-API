@@ -30,14 +30,12 @@ function peakOf(local) {
   return known.reduce((a, b) => (b[1] > a[1] ? b : a));
 }
 
-function Row({ label, local, peak, onClick }) {
-  const LabelTag = onClick ? 'button' : 'span';
+function Row({ label, local, peak }) {
   return (
     <div class="grid items-center gap-x-3" style={{ gridTemplateColumns: COLUMNS }}>
-      <LabelTag type={onClick ? 'button' : undefined} onClick={onClick}
-        class={`text-sm font-medium truncate text-left ${onClick ? 'hover:underline cursor-pointer' : ''}`}>
+      <span class="text-sm font-medium truncate text-left">
         {label}
-      </LabelTag>
+      </span>
       <div class="grid gap-0.5" style={{ gridTemplateColumns: 'repeat(24, minmax(0, 1fr))' }}>
         {local.map((v, h) => (
           <div key={h} title={`${pad2(h)}:00 · ${v == null ? 'no data' : `${pct(v)} another continent`}`}
@@ -54,27 +52,15 @@ function Row({ label, local, peak, onClick }) {
   );
 }
 
-function Chip({ pressed, onClick, children }) {
-  return (
-    <button type="button" aria-pressed={pressed} onClick={onClick}
-      class={`px-2.5 py-0.5 rounded-full border text-xs font-semibold ${pressed
-        ? 'bg-[var(--accent-regular)] border-[var(--accent-regular)] text-white'
-        : 'border-[var(--surface-border)] bg-[var(--surface-bg)] hover:bg-[var(--surface-bg-hover)]'}`}>
-      {children}
-    </button>
-  );
-}
 
 /**
- * When traffic leaves its continent, by hour of day: per continent for the selected
- * plan, or per plan for one continent. Rows that never leave or are steady all day
- * are left out; they say nothing about time of day.
+ * When the selected plan's traffic leaves its continent, by hour of day, per continent.
+ * Rows that never leave or are steady all day are left out; they say nothing about time
+ * of day. (The plan comparison above already covers plans side by side.)
  */
-export default function RerouteHours({ planKey, onSelect }) {
+export default function RerouteHours({ planKey }) {
   // undefined while loading, null if the request failed.
   const [data, setData] = useState(undefined);
-  const [view, setView] = useState('continent');
-  const [continent, setContinent] = useState('all');
 
   useEffect(() => {
     let alive = true;
@@ -90,40 +76,15 @@ export default function RerouteHours({ planKey, onSelect }) {
   const plan = loading ? ROUTING_PLANS.find((p) => p.key === planKey) : data.plans[planKey];
   if (!plan) return null;
 
-  const rows = loading ? [] : view === 'continent'
-    ? CONTINENTS.map(([code, name]) => ({ key: code, label: name, local: toLocal(plan.byContinent?.[code]) }))
-    : ROUTING_PLANS.filter((p) => data.plans[p.key]).map((p) => {
-      const d = data.plans[p.key];
-      return { key: p.key, label: p.label, local: toLocal(continent === 'all' ? d.all : d.byContinent?.[continent]), onClick: () => onSelect?.(p.key) };
-    });
+  const rows = loading ? [] : CONTINENTS.map(([code, name]) => ({ key: code, label: name, local: toLocal(plan.byContinent?.[code]) }));
   const shown = rows.map((r) => ({ ...r, peak: peakOf(r.local) })).filter((r) => r.peak);
-
-  const continentName = CONTINENTS.find(([c]) => c === continent)?.[1];
-  const title = view === 'continent'
-    ? `When ${plan.label} leaves the continent`
-    : `When each plan leaves ${continentName ?? 'the continent'}`;
-  const empty = view === 'continent'
-    ? `No time-of-day pattern for ${plan.label} in the last 3 days.`
-    : `No time-of-day pattern${continentName ? ` in ${continentName}` : ''} in the last 3 days.`;
 
   return (
     <section class="surface p-4 mb-8" aria-label="Rerouting by hour of day">
       <div class="flex items-center justify-between gap-2 flex-wrap mb-3">
-        <h3 class="text-lg font-semibold m-0">{title}</h3>
-        <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-xs text-gray">Last 3 days · your time</span>
-          <Chip pressed={view === 'continent'} onClick={() => setView('continent')}>By continent</Chip>
-          <Chip pressed={view === 'plan'} onClick={() => setView('plan')}>By plan</Chip>
-        </div>
+        <h3 class="text-lg font-semibold m-0">When {plan.label} leaves the continent</h3>
+        <span class="text-xs text-gray">Last 3 days · your time</span>
       </div>
-      {view === 'plan' && (
-        <div class="flex gap-1.5 flex-wrap mb-3" role="group" aria-label="Continent">
-          <Chip pressed={continent === 'all'} onClick={() => setContinent('all')}>All</Chip>
-          {CONTINENTS.map(([code, name]) => (
-            <Chip key={code} pressed={continent === code} onClick={() => setContinent(code)}><span title={name}>{code}</span></Chip>
-          ))}
-        </div>
-      )}
       {/* Room for three rows, so the usual answer lands without moving the page. */}
       <div style={{ minHeight: ROWS_MIN_HEIGHT }} aria-busy={loading}>
       {loading ? (
@@ -136,10 +97,10 @@ export default function RerouteHours({ planKey, onSelect }) {
             </div>
           ))}
         </div>
-      ) : !shown.length ? <p class="text-sm text-gray m-0">{empty}</p> : (
+      ) : !shown.length ? <p class="text-sm text-gray m-0">No time-of-day pattern for {plan.label} in the last 3 days.</p> : (
         <div class="overflow-x-auto">
           <div class="stack gap-1.5 min-w-[34rem]">
-            {shown.map((r) => <Row key={r.key} label={r.label} local={r.local} peak={r.peak} onClick={r.onClick} />)}
+            {shown.map((r) => <Row key={r.key} label={r.label} local={r.local} peak={r.peak} />)}
             <div class="grid gap-x-3" style={{ gridTemplateColumns: COLUMNS }} aria-hidden="true">
               <span />
               <div class="grid text-[10px] text-gray tabular-nums" style={{ gridTemplateColumns: 'repeat(24, minmax(0, 1fr))' }}>
