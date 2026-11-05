@@ -114,7 +114,8 @@ namespace Action_Delay_API_Core.Jobs
 
             if (tryGetResult.IsFailed)
             {
-                _logger.LogInformation($"Error getting response {tryGetResult.Errors.FirstOrDefault()?.Message}, aborting location..");
+                if (!token.IsCancellationRequested)
+                    _logger.LogInformation($"Error getting response {tryGetResult.Errors.FirstOrDefault()?.Message}, aborting location..");
                 return RunLocationResult.TransportFailure(tryGetResult.Errors, null, -1);
             }
             var getResponse = tryGetResult.Value;

@@ -103,7 +103,8 @@ namespace Action_Delay_API_Core.Extensions
                 {
                     foreach (var message in response.Messages)
                     {
-                        logger.LogWarning($"API Returned Message with {assetName}: {message}");
+                        // Successful calls come with informational messages like "Successful request".
+                        logger.Log(response.Success ? LogLevel.Debug : LogLevel.Warning, $"API Returned Message with {assetName}: {message}");
                     }
                 }
 
@@ -224,7 +225,8 @@ this HttpClient client, HttpRequestMessage httpRequest, string assetName, ILogge
                 {
                     foreach (var message in response.Messages)
                     {
-                        logger.LogWarning($"API Returned Message with {assetName}: {message}");
+                        // Successful calls come with informational messages like "Successful request".
+                        logger.Log(response.Success ? LogLevel.Debug : LogLevel.Warning, $"API Returned Message with {assetName}: {message}");
                     }
                 }
 
@@ -345,7 +347,8 @@ this HttpClient client, HttpRequestMessage httpRequest, string assetName, ILogge
                 {
                     foreach (var message in response.Messages)
                     {
-                        logger.LogWarning($"API Returned Message with {assetName}: {message}");
+                        // Successful calls come with informational messages like "Successful request".
+                        logger.Log(response.Success ? LogLevel.Debug : LogLevel.Warning, $"API Returned Message with {assetName}: {message}");
                     }
                 }
 

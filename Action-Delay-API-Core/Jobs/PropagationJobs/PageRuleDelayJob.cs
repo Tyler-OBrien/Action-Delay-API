@@ -154,8 +154,9 @@ public class PageRuleDelayJob : BasePropagationJob
 
         if (tryGetResult.IsFailed)
         {
-            _logger.LogInformation(
-                $"Error getting response {tryGetResult.Errors.FirstOrDefault()?.Message}, aborting location..");
+            if (!token.IsCancellationRequested)
+                _logger.LogInformation(
+                    $"Error getting response {tryGetResult.Errors.FirstOrDefault()?.Message}, aborting location..");
             return RunLocationResult.TransportFailure(tryGetResult.Errors, null, -1);
         }
 

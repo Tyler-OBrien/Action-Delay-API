@@ -413,7 +413,9 @@ namespace Action_Delay_API_Core.Services
             catch (Exception ex)
             {
                 span?.Finish(ex);
-                _logger.LogWarning(ex, "NATS Connection to {subject} failed.", subject);
+                // The caller cancelled (e.g. an overlapped probe no longer needed) - not a transport problem.
+                if (!cancellationToken.IsCancellationRequested)
+                    _logger.LogWarning(ex, "NATS Connection to {subject} failed.", subject);
                 return Result.Fail(new QueueError(ClassifyTransportException(ex),
                     $"NATS request to {subject} failed: {ex.Message}"));
             }

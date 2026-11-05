@@ -125,7 +125,8 @@ namespace Action_Delay_API_Core.Jobs
             var tryGetResult = await SendRequest(location, token);
             if (tryGetResult.IsFailed)
             {
-                _logger.LogInformation($"{location.Name}: Error getting response for {location.Name}: {tryGetResult.Errors.FirstOrDefault()?.Message}");
+                if (!token.IsCancellationRequested)
+                    _logger.LogInformation($"{location.Name}: Error getting response for {location.Name}: {tryGetResult.Errors.FirstOrDefault()?.Message}");
                 return RunLocationResult.TransportFailure(tryGetResult.Errors, null, -1);
             }
 
