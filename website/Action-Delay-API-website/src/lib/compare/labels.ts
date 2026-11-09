@@ -26,11 +26,13 @@ const regions: Record<string, string> = { eeur: 'Eastern Europe', weur: 'Western
 const websocketSources: Record<string, string> = {
   'AWS-CloudFront': 'AWS · CloudFront',
   'Google-LB': 'Google · Load Balancer',
+  Direct: 'Direct (no CDN)',
+  AMS: 'Amsterdam', EWR: 'Newark', MCI: 'Kansas City', NRT: 'Tokyo', PDX: 'Portland', SIN: 'Singapore',
 };
 export const websocketLabel = (id: string) => websocketSources[id] ?? [id.split('-').map(t => regions[t] ?? ({ DurableObjects: 'Durable Objects', Websocket: 'WebSocket' }[t] ?? humanize(t))).join(' · '), id.startsWith('Cloudflare') && !/(^|-)free($|-)/i.test(id) ? 'Paid' : ''].filter(Boolean).join(' · ');
 export function sourceLabel(family: string, id: string): string {
   if (family === 'yabs') return yabsLabel(id);
-  if (family === 'websocketMonitoring') return websocketLabel(id);
+  if (family === 'websocketMonitoring' || family === 'websocketMonitoringMinute') return websocketLabel(id);
   if (/perf/i.test(family)) return performanceLabel(id);
   if (/ai/i.test(family)) return aiLabel(id);
   return delayLabel(id);

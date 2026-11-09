@@ -246,7 +246,7 @@ export const FAMILIES: FamilyDef[] = [
   {
     id: "websocketMonitoring",
     label: "WebSocket Monitoring",
-    description: "Long-lived WebSocket connection duration and ping, per source.",
+    description: "One row per WebSocket connection that ended: how long it lasted, its ping, and how it closed.",
     rawOnly: true,
     metrics: [
       { id: "duration", label: "Connection Duration", unit: "ms", direction: "higher", fields: fullOps("duration") },
@@ -255,7 +255,28 @@ export const FAMILIES: FamilyDef[] = [
     ],
     dimensions: [
       { id: "source", label: "Source" },
+      { id: "location", label: "Monitoring Location" },
       { id: "closecode", label: "Close Code" },
+      { id: "closedby", label: "Closed By" },
+    ],
+  },
+  {
+    id: "websocketMonitoringMinute",
+    label: "WebSocket Health",
+    description: "Ping, lost pings and connection failures per minute, for each path and monitoring location.",
+    rawOnly: true,
+    metrics: [
+      { id: "medping", label: "Ping", unit: "ms", direction: "lower", fields: fullOps("medping"), zeroIsMissing: true },
+      { id: "p90ping", label: "Ping (p90)", unit: "ms", direction: "lower", fields: fullOps("p90ping"), zeroIsMissing: true },
+      { id: "maxping", label: "Ping (max)", unit: "ms", direction: "lower", fields: fullOps("maxping"), zeroIsMissing: true },
+      { id: "pingslost", label: "Lost Pings", unit: "count", direction: "lower", fields: fullOps("pingslost") },
+      { id: "connectfailures", label: "Failed Connections", unit: "count", direction: "lower", fields: fullOps("connectfailures") },
+      { id: "sessionsended", label: "Connections Ended", unit: "count", direction: "lower", fields: fullOps("sessionsended") },
+      { id: "connections", label: "Open Connections", unit: "count", direction: "neutral", fields: fullOps("connections") },
+    ],
+    dimensions: [
+      { id: "source", label: "Source" },
+      { id: "location", label: "Monitoring Location" },
     ],
   },
   {

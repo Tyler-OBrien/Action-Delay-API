@@ -5,6 +5,7 @@ import { FAMILIES } from '../src/lib/compare/catalog.ts';
 import { STORIES, initialPreset, resolveStories } from '../src/lib/compare/stories.ts';
 import { runCompare, buildQuery } from '../src/lib/compare/gql.ts';
 import { sourceLabel } from '../src/lib/compare/labels.ts';
+import { CURATED, curatedSpec } from '../src/lib/compare/curated.ts';
 for (const [n, expected] of [[999,'999 ms'],[1000,'1.00 s'],[60000,'1.00 min'],[3600000,'1.00 h'],[1610,'1.61 s'],[0,'0 ms']]) assert.equal(formatValue(n,'ms'), expected);
 assert.equal(rawValue(1610,'ms'),'1,610 ms');
 for (const unit of ['ms','count','mhz','kb','kbps','iops','score']) {
@@ -391,11 +392,25 @@ assert.equal(highlights(facts(gbSeries('pages','geekbench7multi',[1,2,3,4,5]),gb
 assert.equal(highlights(facts(gbSeries('pages','geekbenchmulti',[1,2,3,4,5]),gbSeries('githubactions','geekbench7multi',[6,7,8,9,10]))),null);
 
 
-const {endingCounts,endingLabel,runEndings}=await import('../src/lib/compare/endings.ts');
+const {endingCode,endingCounts,endingLabel,runEndings}=await import('../src/lib/compare/endings.ts');
 const endings=endingCounts([{source:'Bunny',closecode:'NormalClosure',count:3},{source:'Bunny',closecode:'Empty',count:1},{source:'Bunny',closecode:'',count:1},{source:'Bunny',closecode:'NewCode',count:5}],['Bunny','absent']);
 assert.equal(endings.rows[0].total,10);assert.equal(endings.rows[0].cells.find(c=>c.code==='').percent,20);
 assert.equal(endings.categories.find(c=>c.code==='').rawCodes.length,2);
 assert(endings.rows[1].cells.every(c=>c.count===0&&c.percent===null));
+assert.equal(endingCode('Disconnected'),'');
+assert.equal(sourceLabel('websocketMonitoringMinute','Direct'),'Direct (no CDN)');
+assert.equal(sourceLabel('websocketMonitoringMinute','MCI'),'Kansas City');
+assert(measurement('websocketMonitoringMinute','medping','median','Bunny').rankingEligible);
+assert(measurement('websocketMonitoring','duration','median','Bunny').measurementContext.includes('Portland'));
+{
+  const ids=new Map(CURATED.map(c=>[c.id,c]));
+  const avail=new Set(['Direct','Cloudflare','Bunny','Cloudflare-DurableObjects-Websocket-weur','Cloudflare-DurableObjects-Websocket-Free-weur']);
+  const spec=curatedSpec(ids.get('ws-free-vs-paid'),avail,0,Date.parse('2026-12-01T00:00:00Z'));
+  assert.deepEqual(spec.series[0].filters.location,['AMS']);assert.equal(spec.series[0].family,'websocketMonitoringMinute');
+  const byLoc=curatedSpec(ids.get('ws-by-location'),avail,0,Date.parse('2026-12-01T00:00:00Z'));
+  assert.equal(byLoc.series[0].groupBy,'location');assert.equal(byLoc.series[0].filters.location.length,6);assert.deepEqual(byLoc.series[0].filters.source,['Cloudflare']);
+  for(const id of ['ws-hibernation','ws-free-vs-paid','ws-cdn-vs-direct','ws-by-location','ws-reliability']) assert.deepEqual(validateSpec(curatedSpec(ids.get(id),null,0,Date.parse('2026-12-01T00:00:00Z')),Date.parse('2026-12-01T00:00:00Z')).errors??[],[],id);
+}
 assert.equal(endingLabel('EndpointUnavailable'),'Endpoint unavailable');assert.equal(endingLabel('NewCode'),'New Code');
 const endSpec={from:'2026-09-01T00:15:00Z',to:'2026-09-02T00:15:00Z',series:[{family:'websocketMonitoring',metric:'duration',op:'median',groupBy:'source',filters:{source:['Bunny'],closecode:['Empty']}}]};
 const endingResult=await runEndings(endSpec,'mock',undefined,async(_url,init)=>{

@@ -1,6 +1,7 @@
 import type { CompareSpec } from './spec';
 import { sourceLabel } from './labels';
-export const endingCode=(raw:string)=>raw===''||raw==='Empty'?'':raw;
+// `Disconnected` is wsmon's name for what the old client recorded as `Empty`: no close frame.
+export const endingCode=(raw:string)=>raw===''||raw==='Empty'||raw==='Disconnected'?'':raw;
 export function endingLabel(code:string) {
   if(!code) return 'No close code';
   if(code==='NormalClosure') return 'Normal closure';

@@ -25,6 +25,10 @@ export interface CuratedSet {
   /** Dimension the values below belong to (`source`, `jobName`, ...). */
   dimension: string;
   values: string[];
+  /** Applied to every line, e.g. one monitoring location. */
+  filters?: Record<string, string[]>;
+  /** The values aren't of the dimension discovery reports for this family, so don't check them against it. */
+  literalValues?: boolean;
   /**
    * Metrics to offer, first one default. Several of these sets are only
    * interesting *because* the ranking changes with the metric, so they are
@@ -38,6 +42,11 @@ export interface CuratedSet {
    */
   days: number;
 }
+
+const WS_PATHS = [
+  "Direct", "Cloudflare", "Cloudflare-free", "Cloudflare-Worker-Proxy", "Cloudflare-Worker-Proxy-Free",
+  "Bunny", "AWS-CloudFront", "Google-LB",
+];
 
 export const CURATED: CuratedSet[] = [
   ...CACHE_COMPARISONS.map(c => ({
@@ -76,15 +85,16 @@ export const CURATED: CuratedSet[] = [
     label: "Hibernation vs standard",
     description:
       "Recorded ping for hibernating and standard Durable Object WebSockets in western and eastern Europe. This measures neither billing cost nor isolated wake-up latency.",
-    family: "websocketMonitoring",
+    family: "websocketMonitoringMinute",
     dimension: "source",
+    filters: { location: ["AMS"] },
     values: [
       "Cloudflare-DurableObjects-Websocket-weur",
       "Cloudflare-DurableObjects-Hibernation-weur",
       "Cloudflare-DurableObjects-Websocket-eeur",
       "Cloudflare-DurableObjects-Hibernation-eeur",
     ],
-    metrics: [{ metric: "avgping", op: "median", label: "Ping" }],
+    metrics: [{ metric: "medping", op: "median", label: "Ping" }],
     days: 30,
   },
   {
@@ -93,15 +103,16 @@ export const CURATED: CuratedSet[] = [
     label: "Free vs paid",
     description:
       "How does Durable Object WebSocket ping compare between free and paid plans?",
-    family: "websocketMonitoring",
+    family: "websocketMonitoringMinute",
     dimension: "source",
+    filters: { location: ["AMS"] },
     values: [
       "Cloudflare-DurableObjects-Websocket-weur",
       "Cloudflare-DurableObjects-Websocket-Free-weur",
       "Cloudflare-DurableObjects-Hibernation-weur",
       "Cloudflare-DurableObjects-Hibernation-Free-weur",
     ],
-    metrics: [{ metric: "avgping", op: "median", label: "Ping" }],
+    metrics: [{ metric: "medping", op: "median", label: "Ping" }],
     days: 30,
   },
   {
@@ -114,6 +125,50 @@ export const CURATED: CuratedSet[] = [
     dimension: "source",
     values: ["Cloudflare", "Cloudflare-free", "Bunny", "Cloudflare-Worker-Proxy", "Cloudflare-Worker-Proxy-Free", "AWS-CloudFront", "Google-LB"],
     metrics: [{ metric: "duration", op: "median", label: "Connection duration" }],
+    days: 30,
+  },
+  {
+    id: "ws-cdn-vs-direct",
+    group: "WebSocket",
+    label: "CDN vs direct",
+    description:
+      "Round trip from Amsterdam to the same origin, through each CDN and straight to it. The gap to the direct line is what each path adds.",
+    family: "websocketMonitoringMinute",
+    dimension: "source",
+    filters: { location: ["AMS"] },
+    values: WS_PATHS,
+    metrics: [
+      { metric: "medping", op: "median", label: "Ping" },
+      { metric: "p90ping", op: "median", label: "Ping (p90)" },
+    ],
+    days: 30,
+  },
+  {
+    id: "ws-by-location",
+    group: "WebSocket",
+    label: "Cloudflare by location",
+    description: "Round trip through Cloudflare from each monitoring location.",
+    family: "websocketMonitoringMinute",
+    dimension: "location",
+    filters: { source: ["Cloudflare"] },
+    literalValues: true,
+    values: ["PDX", "MCI", "EWR", "AMS", "NRT", "SIN"],
+    metrics: [{ metric: "medping", op: "median", label: "Ping" }],
+    days: 30,
+  },
+  {
+    id: "ws-reliability",
+    group: "WebSocket",
+    label: "Reliability",
+    description: "Lost pings, failed connections and ended connections per path, averaged per minute across every monitoring location.",
+    family: "websocketMonitoringMinute",
+    dimension: "source",
+    values: WS_PATHS,
+    metrics: [
+      { metric: "pingslost", op: "avg", label: "Lost pings" },
+      { metric: "connectfailures", op: "avg", label: "Failed connections" },
+      { metric: "sessionsended", op: "avg", label: "Connections ended" },
+    ],
     days: 30,
   },
 ];
@@ -132,7 +187,7 @@ export function curatedSpec(
   metricIndex = 0,
   now = Date.now()
 ): CompareSpec | null {
-  const values = available ? set.values.filter((v) => available.has(v)) : set.values;
+  const values = available && !set.literalValues ? set.values.filter((v) => available.has(v)) : set.values;
   if (values.length < 2) return null;
 
   const choice = set.metrics[metricIndex] ?? set.metrics[0];
@@ -141,7 +196,7 @@ export function curatedSpec(
     metric: choice.metric,
     op: choice.op,
     groupBy: set.dimension,
-    filters: { [set.dimension]: values },
+    filters: { ...set.filters, [set.dimension]: values },
   };
 
   return {

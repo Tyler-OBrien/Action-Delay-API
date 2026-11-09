@@ -5,6 +5,7 @@ import { experiment, experimentDetails } from './experiments';
 import { EXPERIMENT_COMPARISONS } from './experimentComparisons';
 
 export const LIFETIME_CONTEXT = 'Based on connections reported during this period; ongoing connections aren’t included.';
+const WEBSOCKET_CUTOVER = 'On 9 November 2026 the origin moved from Amsterdam to Portland and monitoring grew from one location to six, so earlier values aren’t directly comparable.';
 const DELAY_PURPOSE: Record<string, string> = {
   worker: 'deployment', wfp: 'deployment', dns: 'dns-update', dnsfree: 'dns-update',
   cron: 'scheduled-execution', workerlogs: 'log-delivery', waf: 'custom-rule-update',
@@ -18,9 +19,10 @@ export function measurement(family: string, metric: string, op: string, sourceId
   const metricContext=family==='yabs' ? benchmarkMetricNote(metric) : undefined;
   let purpose = sourceId, ranking = true;
   let context = 'Each chart point summarizes readings over time. The typical value summarizes those chart points.';
-  if (family === 'websocketMonitoring') {
+  if (family === 'websocketMonitoring' || family === 'websocketMonitoringMinute') {
     purpose = metric;
     if (metric === 'duration') { ranking = false; context = LIFETIME_CONTEXT; }
+    context += ' ' + WEBSOCKET_CUTOVER;
   } else if (family === 'yabs') {
     purpose = 'hardware-benchmark';
     context = [metricContext,benchmark?.configuration,benchmark ? `Configured schedule: ${benchmarkCadence(benchmark.cadenceMinutes)}; actual reporting frequency varies.` : '',benchmark?.capacity].filter(Boolean).join(' ');
