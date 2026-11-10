@@ -14,9 +14,10 @@ interface JobHealthInput {
 
 /** Resolve a job (+ optional active-incident flag) to a health level. */
 export function jobHealth(job: JobHealthInput, hasIncident = false): Health {
-  // Hard error: API failing now, or predicted to error.
+  // Hard error: API failing now, the run errored (too few locations succeeded), or predicted to error.
   if (
     (job.currentRunStatus === "API_Error" && job.lastRunStatus === "API_Error") ||
+    job.currentRunStatus === "Errored" ||
     job.predictedRunStatus === "API_Error"
   ) {
     return "bad";

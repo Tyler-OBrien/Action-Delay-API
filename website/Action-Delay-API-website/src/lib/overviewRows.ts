@@ -34,7 +34,8 @@ export interface OverviewRow {
 
 export function toRow(job: RowJob, group: string, hrefBase: string, hasIncident = false, pooled = true): OverviewRow {
   const done = job.currentRunStatus === "Deployed" || job.currentRunStatus === "Success";
-  const error = job.currentRunStatus === "Failure" || (job.currentRunStatus === "API_Error" && job.lastRunStatus === "API_Error");
+  // "Errored": the run finished but too few locations succeeded, so its length isn't a real delay.
+  const error = job.currentRunStatus === "Failure" || job.currentRunStatus === "Errored" || (job.currentRunStatus === "API_Error" && job.lastRunStatus === "API_Error");
   // A new run starts every minute, so only call it "running" once it has been
   // in flight long enough to matter (the cards use the same 5s floor).
   const running = (job.currentRunStatus === "Undeployed" || job.currentRunStatus === "Pending") && (job.currentRunLengthMs ?? 0) > 5000;
