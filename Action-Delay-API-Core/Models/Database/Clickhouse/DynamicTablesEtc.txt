@@ -85,6 +85,39 @@ PARTITION BY toYYYYMM(timestamp)
 PRIMARY KEY (timestamp, source)
 ORDER BY (timestamp, source);
 
+-- wsmon (ADP-Smokeping repo, deploy/wsmon/clickhouse.sql) adds these, and the per-minute table.
+ALTER TABLE websocket_monitoring
+    ADD COLUMN IF NOT EXISTS `location` LowCardinality(String) DEFAULT 'AMS' AFTER `source`,
+    ADD COLUMN IF NOT EXISTS `closedby` LowCardinality(String) DEFAULT '',
+    ADD COLUMN IF NOT EXISTS `pingssent` UInt32 DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS `pongsrecv` UInt32 DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS `minping` Float32 DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS `maxping` Float32 DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS `connectms` Float32 DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS `error` String DEFAULT '';
+
+CREATE TABLE websocket_monitoring_minute
+(
+    `location` LowCardinality(String),
+    `source` LowCardinality(String),
+    `timestamp` DateTime CODEC(Delta(4), ZSTD(1)),
+    `connections` UInt16,
+    `configured` UInt16,
+    `connects` UInt32,
+    `connectfailures` UInt32,
+    `sessionsended` UInt32,
+    `pingssent` UInt32,
+    `pongsrecv` UInt32,
+    `pingslost` UInt32,
+    `medping` Float32,
+    `p90ping` Float32,
+    `minping` Float32,
+    `maxping` Float32
+)
+ENGINE = MergeTree
+PARTITION BY toYYYYMM(timestamp)
+ORDER BY (timestamp, source, location);
+
 
 
 
