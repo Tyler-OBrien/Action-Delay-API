@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -119,6 +120,15 @@ func TestParseEmptyConfig(t *testing.T) {
 	}
 	if cfg.HasHTTPEndpoints() {
 		t.Error("HasHTTPEndpoints() = true, want false for empty config")
+	}
+}
+
+// YAML configs are not supported; they must fail with a clear error, not as malformed JSON.
+func TestParse_RejectsYAML(t *testing.T) {
+	for _, ext := range []string{".yaml", ".YML"} {
+		if _, err := Parse([]byte("location: NY\n"), ext); err == nil || !strings.Contains(err.Error(), "appsettings.json") {
+			t.Errorf("Parse(%s) error = %v, want a clear unsupported-format error", ext, err)
+		}
 	}
 }
 

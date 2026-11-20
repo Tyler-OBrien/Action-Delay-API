@@ -19,24 +19,38 @@ go build -o worker .
 
 ## Configuration
 
-Create a `config.yaml` file:
+The worker reads an `appsettings.json` (the C# worker's format; YAML is not supported):
 
-```yaml
-sentry_dsn: ""
-nats_connection_urls:
-  - "nats://127.0.0.1:4222"
-location: "NY"
-node_name: ""
-http_request_secret: "your-secret"
-http_listen_addr: ":7843"
-enable_logs_for_all_requests: false
-disable_logs_for_errors: false
+```json
+{
+  "Base": {
+    "SENTRY_DSN": "",
+    "NATSConnectionURLs": ["nats://127.0.0.1:4222"],
+    "NATSCredentialsFile": "",
+    "location": "NY",
+    "NodeName": "",
+    "HttpRequestSecret": "your-secret",
+    "EnableLogsForAllRequests": false,
+    "DisableLogsForErrors": false,
+    "AllowedPrivateTargets": []
+  },
+  "Kestrel": {
+    "Endpoints": {
+      "Http": { "Url": "http://127.0.0.1:7843", "Protocols": "Http1AndHttp2" }
+    }
+  }
+}
 ```
+
+- `NATSCredentialsFile`: a NATS `.creds` file (JWT + nkey seed) to authenticate with; none when empty.
+- `AllowedPrivateTargets`: probes refuse loopback, private, link-local and CGNAT addresses (the
+  host's metadata endpoint, local services, the tailnet), whether given as an IP literal, a
+  `DNSResolveOverride`, a DNS server or a DNS answer. List CIDRs here to allow some, e.g. a test network.
 
 ## Running
 
 ```bash
-./worker -config config.yaml
+./worker -config appsettings.json
 ```
 
 ## HTTP API
@@ -75,5 +89,5 @@ The worker subscribes to:
 
 ```bash
 docker build -t action-delay-worker .
-docker run -v $(pwd)/config.yaml:/app/config.yaml action-delay-worker
+docker run -v $(pwd)/appsettings.json:/app/appsettings.json action-delay-worker
 ```

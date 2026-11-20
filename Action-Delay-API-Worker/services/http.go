@@ -35,7 +35,7 @@ import (
 )
 
 // WorkerVersion is sent as X-Action-Delay-API-Worker-Version and reported in build_info.
-const WorkerVersion = "2.3.2-go.1"
+const WorkerVersion = "2.3.3-go"
 
 const maxBodySize = 10 * 1024 * 1024 // 10 MB
 
@@ -45,6 +45,18 @@ const maxDecompressedSize = 100 * 1024 * 1024
 
 // maxRandomBytesBody bounds RandomBytesBody for the same reason.
 const maxRandomBytesBody = 100 * 1024 * 1024
+
+// maxTimeoutMs caps a request's TimeoutMs (HTTP, DNS and ping), so a request cannot hold a
+// goroutine and its buffers for hours. Core's longest is 40s (Workers AI).
+const maxTimeoutMs = 120_000
+
+// requestTimeoutMs is TimeoutMs, or def when unset, capped at maxTimeoutMs.
+func requestTimeoutMs(timeoutMs *int, def int) int {
+	if timeoutMs != nil && *timeoutMs > 0 {
+		return min(*timeoutMs, maxTimeoutMs)
+	}
+	return def
+}
 
 // reusePoolLifetime is how long a shared transport serves new requests before it is replaced,
 // like the C# PooledConnectionLifetime (15 min): long-lived reused connections then pick up DNS
@@ -126,6 +138,9 @@ func resolveDialIPs(ctx context.Context, resolveHost string, netType *models.Net
 	if ip := net.ParseIP(resolveHost); ip != nil {
 		if dnsTime != nil {
 			dnsTime.Store(0)
+		}
+		if err := checkTargets(resolveHost); err != nil {
+			return nil, err
 		}
 		return []net.IP{ip}, nil
 	}
@@ -379,10 +394,12 @@ func (s *HTTPService) performHTTP(ctx context.Context, req *models.HTTPRequest, 
 		req.Headers = make(map[string]string)
 	}
 
-	timeout := 10000
-	if req.TimeoutMs != nil && *req.TimeoutMs > 0 {
-		timeout = *req.TimeoutMs
+	// A refused target fails at once rather than going through the retries.
+	if err := checkTargets(host, req.DNSResolveOverride, req.CustomDNSServerOverride); err != nil {
+		return models.FailedHTTPResponse(err.Error())
 	}
+
+	timeout := requestTimeoutMs(req.TimeoutMs, 10000)
 	// TimeoutMs bounds the whole request, retries included, so an answer reaches Core (which
 	// waits 30s) even when every attempt is slow.
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Millisecond)
@@ -676,10 +693,16 @@ func (s *HTTPService) prepareHTTPRequest(ctx context.Context, req *models.HTTPRe
 	}
 
 	if req.ContentType != "" && len(bodyBytes) > 0 {
+		if !httpguts.ValidHeaderFieldValue(req.ContentType) {
+			return nil, &requestBuildError{fmt.Errorf("invalid ContentType %q", req.ContentType)}
+		}
 		httpReq.Header.Set("Content-Type", req.ContentType)
 	}
 	for k, v := range req.Headers {
 		if strings.EqualFold(k, "host") {
+			if !httpguts.ValidHostHeader(v) {
+				return nil, &requestBuildError{fmt.Errorf("invalid Host header %q", v)}
+			}
 			httpReq.Host = v
 			continue
 		}

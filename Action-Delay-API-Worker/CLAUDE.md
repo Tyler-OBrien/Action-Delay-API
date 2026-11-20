@@ -19,7 +19,6 @@ go test ./config/...
 
 # Run with a config file
 ./worker -config appsettings.json
-./worker -config config.yaml
 ```
 
 ## Architecture
@@ -59,6 +58,8 @@ POST /http → server/server.go
 
 **CSharpRandom:** `services/csharp_random.go` reimplements .NET `System.Random`'s subtractive generator exactly. This is intentional — it ensures `RandomBytesBody` with a given seed produces the same bytes as the original C# worker.
 
-**Config compatibility:** The config loader in `config/config.go` parses both `appsettings.json` (C#/Kestrel format with a `Base` section and nested `Kestrel.Endpoints`) and `config.yaml` (flat YAML). It tolerates trailing commas and duplicate JSON keys to remain compatible with .NET config conventions.
+**Config compatibility:** The config loader in `config/config.go` parses `appsettings.json` (C#/Kestrel format with a `Base` section and nested `Kestrel.Endpoints`); a `.yaml`/`.yml` path is refused. It tolerates trailing commas and duplicate JSON keys to remain compatible with .NET config conventions.
+
+**Probe targets:** `checkTargets`/`targetAllowed` in `services/resolver.go` refuse non-public addresses (loopback, private, link-local, CGNAT) for IP-literal targets, `DNSResolveOverride`, DNS servers and DNS answers, except CIDRs in `AllowedPrivateTargets`. The services' tests allow loopback in `TestMain` (`services/target_test.go`); the e2e worker allows its compose network.
 
 **HTTP transport:** Two transports exist in `services/http.go` — a pooled one (connection reuse, 90s idle timeout, 100 max idle) and a single-use one (1s idle timeout). Which is used depends on `HTTPRequest.EnableConnectionReuse`.

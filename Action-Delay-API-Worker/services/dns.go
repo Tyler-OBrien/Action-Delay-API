@@ -97,10 +97,7 @@ func (s *DNSService) PerformLookup(ctx context.Context, req *models.DNSRequest) 
 }
 
 func (s *DNSService) lookup(ctx context.Context, req *models.DNSRequest) *models.DNSResponse {
-	timeout := 5000
-	if req.TimeoutMs != nil && *req.TimeoutMs > 0 {
-		timeout = *req.TimeoutMs
-	}
+	timeout := requestTimeoutMs(req.TimeoutMs, 5000)
 	// One deadline for the whole lookup, server resolution and retries included (C#: one CTS).
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Millisecond)
 	defer cancel()
@@ -109,6 +106,10 @@ func (s *DNSService) lookup(ctx context.Context, req *models.DNSRequest) *models
 	if !ok {
 		return dnsFailure(req, "Refused", models.FailureInternal,
 			fmt.Sprintf("Invalid QueryType: %s, trying to query %s via %s", req.QueryType, req.QueryName, req.DnsServer))
+	}
+
+	if err := checkTargets(req.DnsServer); err != nil {
+		return dnsFailure(req, "Refused", models.FailureInternal, err.Error())
 	}
 
 	// Resolve DNS server address with retry (like C# version)

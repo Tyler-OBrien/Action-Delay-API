@@ -43,6 +43,14 @@ func main() {
 		os.Exit(1)
 	}
 
+	if err := services.SetAllowedPrivateTargets(cfg.AllowedPrivateTargets); err != nil {
+		logger.Error("invalid config", "error", err)
+		os.Exit(1)
+	}
+	if cfg.HasHTTPEndpoints() && cfg.HttpRequestSecret == "example-secret" {
+		logger.Warn("HttpRequestSecret is the sample value; anyone who knows it can send requests through /http, /DNS and /ICMP")
+	}
+
 	metrics.SetBuildInfo(services.WorkerVersion, cfg.Location)
 	if cfg.MetricsListenAddr != "" {
 		go func() {

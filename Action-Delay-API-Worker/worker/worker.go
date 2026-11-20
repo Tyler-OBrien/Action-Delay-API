@@ -27,10 +27,30 @@ import (
 // NATS messages are small JSON documents coded one at a time with EncodeAll/DecodeAll, so the
 // coders run single-threaded with small buffers. klauspost/zstd defaults to one worker per CPU,
 // each with megabytes of buffers, which put a 4-CPU node at ~300MB (vs ~45MB on 1 CPU).
+// The decoder is capped at natsMaxDecodedSize: by default it allows 64 GiB and allocates whatever
+// a frame header claims, so one small message could run the node out of memory.
 var (
-	natsDecoderOptions = []zstd.DOption{zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true)}
+	natsDecoderOptions = []zstd.DOption{zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true), zstd.WithDecoderMaxMemory(natsMaxDecodedSize)}
 	natsEncoderOptions = []zstd.EOption{zstd.WithEncoderConcurrency(1), zstd.WithWindowSize(1 << 20), zstd.WithLowerEncoderMem(true)}
 )
+
+// natsMaxDecodedSize bounds a decompressed NATS message. Requests are a few KB of JSON; the largest
+// carry a Base64Body, and NATS caps a message at 1 MB by default, so 16 MB leaves ample room.
+const natsMaxDecodedSize = 16 << 20
+
+// redactURL drops any credentials (user:password or a token) from a NATS URL before it is
+// logged, used as a metrics label or served on /health.
+func redactURL(raw string) string {
+	at := strings.LastIndex(raw, "@")
+	if at < 0 {
+		return raw
+	}
+	scheme := ""
+	if i := strings.Index(raw, "://"); i >= 0 && i < at {
+		scheme = raw[:i+3]
+	}
+	return scheme + "redacted@" + raw[at+1:]
+}
 
 // natsDialer connects to NATS servers named like the C# worker would find them. Go's resolver
 // reads /etc/resolv.conf and stops at the first "no such host", so a host listing public resolvers
@@ -178,6 +198,7 @@ func (w *Worker) Run(ctx context.Context) error {
 }
 
 func (w *Worker) runNATSConnection(ctx context.Context, natsURL string) {
+	label := redactURL(natsURL)
 	for {
 		select {
 		case <-ctx.Done():
@@ -185,26 +206,30 @@ func (w *Worker) runNATSConnection(ctx context.Context, natsURL string) {
 		default:
 		}
 
-		nc, err := nats.Connect(natsURL,
+		opts := []nats.Option{
 			nats.SetCustomDialer(&natsDialer{Dialer: net.Dialer{Timeout: nats.DefaultTimeout}}),
 			nats.MaxReconnects(-1),
 			nats.ReconnectWait(nats.DefaultReconnectWait),
 			nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
 				w.updateConnectionStatus()
-				metrics.NATSConnected(natsURL, false)
+				metrics.NATSConnected(label, false)
 				if err != nil {
-					w.logger.Warn("NATS disconnected", "error", err, "url", natsURL)
+					w.logger.Warn("NATS disconnected", "error", err, "url", label)
 				}
 			}),
 			nats.ReconnectHandler(func(_ *nats.Conn) {
 				w.updateConnectionStatus()
-				metrics.NATSConnected(natsURL, true)
-				metrics.NATSReconnect(natsURL)
-				w.logger.Info("NATS reconnected", "url", natsURL)
+				metrics.NATSConnected(label, true)
+				metrics.NATSReconnect(label)
+				w.logger.Info("NATS reconnected", "url", label)
 			}),
-		)
+		}
+		if w.cfg.NATSCredentialsFile != "" {
+			opts = append(opts, nats.UserCredentials(w.cfg.NATSCredentialsFile))
+		}
+		nc, err := nats.Connect(natsURL, opts...)
 		if err != nil {
-			w.logger.Error("failed to connect to NATS", "error", err, "url", natsURL)
+			w.logger.Error("failed to connect to NATS", "error", err, "url", label)
 			w.updateConnectionStatus()
 			select {
 			case <-ctx.Done():
@@ -220,8 +245,8 @@ func (w *Worker) runNATSConnection(ctx context.Context, natsURL string) {
 		w.connMu.Unlock()
 		w.updateConnectionStatus()
 
-		w.logger.Info("connected to NATS", "url", natsURL)
-		metrics.NATSConnected(natsURL, true)
+		w.logger.Info("connected to NATS", "url", label)
+		metrics.NATSConnected(label, true)
 
 		var subWg sync.WaitGroup
 		subWg.Add(3)
@@ -232,7 +257,7 @@ func (w *Worker) runNATSConnection(ctx context.Context, natsURL string) {
 
 		// Subscriptions are gone; let requests already being handled reply before closing.
 		// (nc.Drain only waits for the subscription callbacks, which return immediately.)
-		w.logger.Info("waiting for in-flight requests", "url", natsURL)
+		w.logger.Info("waiting for in-flight requests", "url", label)
 		done := make(chan struct{})
 		go func() {
 			w.inflight.Wait()
@@ -241,12 +266,12 @@ func (w *Worker) runNATSConnection(ctx context.Context, natsURL string) {
 		select {
 		case <-done:
 		case <-time.After(shutdownGrace):
-			w.logger.Warn("in-flight requests still running at shutdown, closing anyway", "url", natsURL)
+			w.logger.Warn("in-flight requests still running at shutdown, closing anyway", "url", label)
 		}
 		_ = nc.Flush()
 		nc.Close()
-		w.logger.Info("NATS connection closed", "url", natsURL)
-		metrics.NATSConnected(natsURL, false)
+		w.logger.Info("NATS connection closed", "url", label)
+		metrics.NATSConnected(label, false)
 
 		// Remove from tracked connections
 		w.connMu.Lock()
@@ -296,7 +321,7 @@ func (w *Worker) NATSStatus() map[string]any {
 	var connDetails []map[string]any
 	for _, nc := range w.connections {
 		connDetails = append(connDetails, map[string]any{
-			"url":       nc.ConnectedUrl(),
+			"url":       redactURL(nc.ConnectedUrl()),
 			"connected": nc.IsConnected(),
 			"status":    nc.Status().String(),
 		})

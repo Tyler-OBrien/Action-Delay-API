@@ -33,18 +33,23 @@ func (s *PingService) PerformPing(ctx context.Context, req *models.PingRequest) 
 	return resp
 }
 
+// maxPingCount caps a request's PingCount.
+const maxPingCount = 100
+
 func (s *PingService) ping(ctx context.Context, req *models.PingRequest) *models.PingResponse {
-	timeout := 5000
-	if req.TimeoutMs != nil && *req.TimeoutMs > 0 {
-		timeout = *req.TimeoutMs
+	if err := checkTargets(req.Hostname, req.CustomDNSServerOverride); err != nil {
+		return models.FailedPingResponse(err.Error())
 	}
+
+	timeout := requestTimeoutMs(req.TimeoutMs, 5000)
 	// TimeoutMs bounds the whole request: resolution and every ping share it.
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Millisecond)
 	defer cancel()
 
 	pingCount := 1
 	if req.PingCount != nil && *req.PingCount > 0 {
-		pingCount = *req.PingCount
+		// Core sends 10; the cap stops a huge count with failing writes spinning until the deadline
+		pingCount = min(*req.PingCount, maxPingCount)
 	}
 
 	// Resolve hostname to IP
@@ -60,7 +65,7 @@ func (s *PingService) ping(ctx context.Context, req *models.PingRequest) *models
 	}
 
 	// Perform ICMP ping
-	results, sent, errInfo := s.doICMPPing(ctx, addr, pingCount)
+	results, sent, errInfo, localFailure := s.doICMPPing(ctx, addr, pingCount)
 	metrics.Ping(req.Hostname, sent, len(results))
 
 	if len(results) > 0 {
@@ -84,6 +89,13 @@ func (s *PingService) ping(ctx context.Context, req *models.PingRequest) *models
 			ResponseTimeMsAvg: avg,
 			Info:              errInfo,
 		}
+	}
+
+	// No ping could leave this host (no raw socket, no route), so it is our failure, not the target's.
+	if localFailure != "" {
+		resp := models.FailedPingResponse(errInfo)
+		resp.FailureKind = localFailure
+		return resp
 	}
 
 	// Every ping got a definite negative from the network rather than failing on our side, so
@@ -146,8 +158,10 @@ func (s *PingService) resolveHostname(ctx context.Context, req *models.PingReque
 
 // doICMPPing sends count echo requests. Each ping may use whatever is left of ctx's deadline,
 // and only a reply carrying our ID and sequence from addr counts - a raw ICMP socket also sees
-// replies meant for other pings running in this process.
-func (s *PingService) doICMPPing(ctx context.Context, addr net.IP, count int) ([]float64, int, string) {
+// replies meant for other pings running in this process. localFailure is set when nothing could be
+// sent from this host: FailureInternal without a raw ICMP socket, FailureConnect when every write
+// failed (e.g. no route for the address family).
+func (s *PingService) doICMPPing(ctx context.Context, addr net.IP, count int) (results []float64, sent int, lastErr string, localFailure string) {
 	isIPv6 := addr.To4() == nil
 
 	var network string
@@ -166,13 +180,11 @@ func (s *PingService) doICMPPing(ctx context.Context, addr net.IP, count int) ([
 
 	conn, err := icmp.ListenPacket(network, "")
 	if err != nil {
-		return nil, 0, fmt.Sprintf("failed to listen: %v", err)
+		return nil, 0, fmt.Sprintf("failed to listen: %v", err), models.FailureInternal
 	}
 	defer conn.Close()
 
-	var results []float64
-	var lastErr string
-	sent := 0
+	writeFailed := false
 	id := rand.IntN(0xffff) + 1
 	dst := net.Addr(&net.IPAddr{IP: addr})
 	reply := make([]byte, 1500)
@@ -183,7 +195,7 @@ func (s *PingService) doICMPPing(ctx context.Context, addr net.IP, count int) ([
 			if lastErr == "" {
 				lastErr = "Timeout"
 			}
-			return results, sent, lastErr
+			break
 		}
 
 		seq := i + 1
@@ -201,6 +213,7 @@ func (s *PingService) doICMPPing(ctx context.Context, addr net.IP, count int) ([
 		start := time.Now()
 		if _, err := conn.WriteTo(msgBytes, dst); err != nil {
 			lastErr = fmt.Sprintf("write error: %v", err)
+			writeFailed = true
 			continue
 		}
 		sent++
@@ -231,5 +244,8 @@ func (s *PingService) doICMPPing(ctx context.Context, addr net.IP, count int) ([
 		}
 	}
 
-	return results, sent, lastErr
+	if sent == 0 && writeFailed {
+		return results, sent, lastErr, models.FailureConnect
+	}
+	return results, sent, lastErr, ""
 }

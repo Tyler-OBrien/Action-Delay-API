@@ -83,7 +83,9 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	var listeners []listener
 	for _, ep := range endpoints {
-		srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+		// WriteTimeout covers the probe itself, which may run up to the 120s TimeoutMs cap.
+		srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 60 * time.Second,
+			WriteTimeout: 150 * time.Second, IdleTimeout: 120 * time.Second}
 		addr, https, err := ep.ListenAddr()
 		if err == nil && https {
 			var cert tls.Certificate

@@ -4,17 +4,51 @@ import (
 	"context"
 	"fmt"
 	"net"
-	"strings"
 	"sync"
+	"sync/atomic"
 
 	"action-delay-api-worker/models"
 
 	"github.com/miekg/dns"
 )
 
+// nonPublicNets are ranges Go's IsGlobalUnicast accepts but that are not reachable public hosts:
+// "this network", IETF protocol assignments (incl. 192.0.0.192 cloud metadata), benchmarking,
+// reserved, deprecated site-local, Teredo, local-use NAT64 and discard-only.
+var nonPublicNets = func() []*net.IPNet {
+	var nets []*net.IPNet
+	for _, c := range []string{"0.0.0.0/8", "192.0.0.0/24", "198.18.0.0/15", "240.0.0.0/4",
+		"fec0::/10", "2001::/32", "64:ff9b:1::/48", "100::/64"} {
+		_, n, _ := net.ParseCIDR(c)
+		nets = append(nets, n)
+	}
+	return nets
+}()
+
+var nat64Prefix = net.ParseIP("64:ff9b::")
+
+// embeddedIPv4 returns the IPv4 address an IPv6 transition address forwards to (NAT64 64:ff9b::/96,
+// 6to4 2002::/16, IPv4-compatible ::/96), so the IPv4 address is what gets checked.
+func embeddedIPv4(ip net.IP) net.IP {
+	ip16 := ip.To16()
+	if ip16 == nil || ip.To4() != nil {
+		return nil
+	}
+	switch {
+	case ip16[0] == 0x20 && ip16[1] == 0x02:
+		return net.IPv4(ip16[2], ip16[3], ip16[4], ip16[5])
+	case ip16[:12].Equal(nat64Prefix[:12]):
+		return net.IPv4(ip16[12], ip16[13], ip16[14], ip16[15])
+	case net.IP(ip16[:12]).Equal(make(net.IP, 12)) && !ip.IsLoopback() && !ip.IsUnspecified():
+		return net.IPv4(ip16[12], ip16[13], ip16[14], ip16[15])
+	}
+	return nil
+}
+
 // isPublicIP returns true if the IP is globally routable.
 // Rejects loopback, private (RFC 1918 / RFC 4193), link-local (169.254.0.0/16),
-// CGNAT (100.64.0.0/10), multicast, and unspecified addresses.
+// CGNAT (100.64.0.0/10), multicast, unspecified, the reserved ranges above, and IPv6 transition
+// addresses that embed a non-public IPv4 address.
 func isPublicIP(ip net.IP) bool {
 	if ip == nil {
 		return false
@@ -27,7 +61,64 @@ func isPublicIP(ip net.IP) bool {
 	if ip4 := ip.To4(); ip4 != nil && ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127 {
 		return false
 	}
+	for _, n := range nonPublicNets {
+		if n.Contains(ip) {
+			return false
+		}
+	}
+	if ip4 := embeddedIPv4(ip); ip4 != nil {
+		return isPublicIP(ip4)
+	}
 	return ip.IsGlobalUnicast()
+}
+
+// allowedPrivateNets are the non-public ranges probes may still reach (config AllowedPrivateTargets,
+// e.g. the e2e harness's network). Anything else non-public is refused, so a request cannot point a
+// probe at the host's metadata endpoint, loopback services or the tailnet.
+var allowedPrivateNets atomic.Pointer[[]*net.IPNet]
+
+// SetAllowedPrivateTargets sets the non-public CIDRs probes may reach.
+func SetAllowedPrivateTargets(cidrs []string) error {
+	nets := make([]*net.IPNet, 0, len(cidrs))
+	for _, c := range cidrs {
+		_, n, err := net.ParseCIDR(c)
+		if err != nil {
+			return fmt.Errorf("AllowedPrivateTargets: %w", err)
+		}
+		nets = append(nets, n)
+	}
+	allowedPrivateNets.Store(&nets)
+	return nil
+}
+
+// targetAllowed reports whether a probe may connect to ip.
+func targetAllowed(ip net.IP) bool {
+	if isPublicIP(ip) {
+		return true
+	}
+	if nets := allowedPrivateNets.Load(); nets != nil {
+		for _, n := range *nets {
+			if n.Contains(ip) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// checkTargets refuses any IP literal (optionally with a port) among a probe's target, resolve
+// override and DNS server that it may not reach. Hostnames pass: their answers are filtered once
+// resolved (queryDNS).
+func checkTargets(hosts ...string) error {
+	for _, host := range hosts {
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		if ip := net.ParseIP(host); ip != nil && !targetAllowed(ip) {
+			return fmt.Errorf("address %s is not a public routable IP", ip)
+		}
+	}
+	return nil
 }
 
 // Default DNS servers (Cloudflare + ControlD like the C# version), tried in order until one answers.
@@ -67,10 +158,10 @@ func ResolveWithNetType(ctx context.Context, host string, netType *models.NetTyp
 
 func ResolveWithNetTypeAndServer(ctx context.Context, host string, netType *models.NetType, dnsServer string) ([]net.IP, error) {
 	// If it's already an IP, validate and return it
+	if err := checkTargets(host, dnsServer); err != nil {
+		return nil, err
+	}
 	if ip := net.ParseIP(host); ip != nil {
-		if !isPublicIP(ip) {
-			return nil, fmt.Errorf("resolved address %s is not a public routable IP", ip)
-		}
 		return []net.IP{ip}, nil
 	}
 
@@ -82,13 +173,27 @@ func ResolveWithNetTypeAndServer(ctx context.Context, host string, netType *mode
 	// Determine DNS servers to use
 	servers := defaultDNSServers()
 	if dnsServer != "" {
-		server := dnsServer
-		if net.ParseIP(server) != nil {
-			server = net.JoinHostPort(server, "53")
-		} else if !strings.Contains(server, ":") {
-			server = server + ":53"
+		serverHost, port := dnsServer, "53"
+		if h, p, err := net.SplitHostPort(dnsServer); err == nil {
+			serverHost, port = h, p
 		}
-		servers = []string{server}
+		if net.ParseIP(serverHost) != nil {
+			servers = []string{net.JoinHostPort(serverHost, port)}
+		} else {
+			// A named server goes through our filtered resolver, not the system one, so it cannot
+			// point the query at an internal host (checkTargets only sees IP literals).
+			ips, err := ResolveWithNetType(ctx, serverHost, nil)
+			if err != nil {
+				return nil, err
+			}
+			servers = make([]string, 0, len(ips))
+			for _, ip := range ips {
+				servers = append(servers, net.JoinHostPort(ip.String(), port))
+			}
+			if len(servers) == 0 {
+				return nil, fmt.Errorf("DNS server %s resolved to no addresses", serverHost)
+			}
+		}
 	}
 
 	client := new(dns.Client)
@@ -132,11 +237,11 @@ func queryDNS(ctx context.Context, client *dns.Client, server, fqdn string, qtyp
 	for _, ans := range r.Answer {
 		switch rr := ans.(type) {
 		case *dns.A:
-			if isPublicIP(rr.A) {
+			if targetAllowed(rr.A) {
 				ips = append(ips, rr.A)
 			}
 		case *dns.AAAA:
-			if isPublicIP(rr.AAAA) {
+			if targetAllowed(rr.AAAA) {
 				ips = append(ips, rr.AAAA)
 			}
 		}

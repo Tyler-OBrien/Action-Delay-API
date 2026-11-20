@@ -20,4 +20,4 @@ COPY --from=builder /build/worker .
 
 EXPOSE 7843
 
-ENTRYPOINT ["./worker", "-config", "config.yaml"]
+ENTRYPOINT ["./worker", "-config", "appsettings.json"]

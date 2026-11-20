@@ -17,8 +17,9 @@ import (
 type Config struct {
 	SentryDSN                            string            `json:"SENTRY_DSN,omitempty"`
 	NATSConnectionURLs                   []string          `json:"NATSConnectionURLs,omitempty"`
-	NATSConnectionURL                    string            `json:"NATSConnectionURL,omitempty"` // pre-NATSConnectionURLs configs
-	MetricsListenAddr                    string            `json:"MetricsListenAddr,omitempty"` // e.g. "100.x.y.z:9466"; /metrics is off when empty
+	NATSConnectionURL                    string            `json:"NATSConnectionURL,omitempty"`   // pre-NATSConnectionURLs configs
+	NATSCredentialsFile                  string            `json:"NATSCredentialsFile,omitempty"` // .creds file (JWT + nkey seed); none when empty
+	MetricsListenAddr                    string            `json:"MetricsListenAddr,omitempty"`   // e.g. "100.x.y.z:9466"; /metrics is off when empty
 	Location                             string            `json:"location,omitempty"`
 	NodeName                             string            `json:"NodeName,omitempty"`
 	HttpRequestSecret                    string            `json:"HttpRequestSecret,omitempty"`
@@ -26,6 +27,9 @@ type Config struct {
 	DisableLogsForErrors                 bool              `json:"DisableLogsForErrors,omitempty"`
 	DumpToDirectoryForDictionaryTraining bool              `json:"DumpToDirectoryForDictionaryTraining,omitempty" yaml:"dump_to_directory_for_dictionary_training"`
 	CustomRequestHeadersForAPI           map[string]string `json:"CustomRequestHeadersForAPI,omitempty"`
+	// AllowedPrivateTargets are non-public CIDRs probes may reach (e.g. a test network); every other
+	// loopback, private, link-local or CGNAT address is refused.
+	AllowedPrivateTargets []string `json:"AllowedPrivateTargets,omitempty"`
 
 	// Kestrel-style HTTP endpoints
 	Endpoints []Endpoint `json:"-"` // Populated from Kestrel section
@@ -100,9 +104,13 @@ func removeTrailingCommas(data []byte) []byte {
 	return re.ReplaceAll(data, []byte("$1"))
 }
 
-// Parse parses configuration data based on file extension
+// Parse parses appsettings.json-format configuration. ext is the file's extension; YAML is refused
+// with a clear error rather than failing as malformed JSON.
 func Parse(data []byte, ext string) (*Config, error) {
 	ext = strings.ToLower(ext)
+	if ext == ".yaml" || ext == ".yml" {
+		return nil, fmt.Errorf("config must be appsettings.json format (JSON), not %s", ext)
+	}
 
 	// Pre-process to remove trailing commas (common in .NET configs)
 	data = removeTrailingCommas(data)
