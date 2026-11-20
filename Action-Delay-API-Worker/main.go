@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"flag"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -46,8 +47,15 @@ func main() {
 	if cfg.MetricsListenAddr != "" {
 		go func() {
 			srv := &http.Server{Addr: cfg.MetricsListenAddr, Handler: metricsMux(), ReadHeaderTimeout: 10 * time.Second}
+			// A Tailscale listen address may not exist yet at boot, so keep retrying the bind
+			ln, err := net.Listen("tcp", cfg.MetricsListenAddr)
+			for err != nil {
+				logger.Warn("waiting to bind metrics address", "addr", cfg.MetricsListenAddr, "error", err)
+				time.Sleep(5 * time.Second)
+				ln, err = net.Listen("tcp", cfg.MetricsListenAddr)
+			}
 			logger.Info("serving metrics", "addr", cfg.MetricsListenAddr)
-			if err := srv.ListenAndServe(); err != nil {
+			if err := srv.Serve(ln); err != nil {
 				logger.Error("metrics server stopped", "error", err)
 			}
 		}()
