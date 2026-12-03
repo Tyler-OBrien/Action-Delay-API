@@ -27,10 +27,43 @@ namespace Action_Delay_API_Sync
             _config = config.Value;
         }
 
-        public static string lastCacheDatesFile = Path.Combine(Assembly.GetEntryAssembly().Location, "lastCacheDates.json");
+        // Single-file builds have an empty Assembly.Location, so use the app directory instead.
+        public static string lastCacheDatesFile = Path.Combine(AppContext.BaseDirectory, "lastCacheDates.json");
+
+        // A run that never finishes (2026-11-04: one thread spun at 100% CPU for 3+ hours) can't be
+        // cancelled from inside, so a separate thread kills the process and systemd restarts it.
+        private static readonly TimeSpan HangTimeout = TimeSpan.FromMinutes(10);
+        private long _lastRunFinishedTicks = DateTime.UtcNow.Ticks;
+
+        // Incremental runs re-read this much before the last run, for clock skew between hosts and
+        // rows committed after their LastEditDate. A full reconcile re-reads everything, which fills
+        // any gap an incremental run left (a missed row is otherwise never pulled again).
+        private static readonly TimeSpan IncrementalOverlap = TimeSpan.FromMinutes(2);
+        private static readonly TimeSpan FullReconcileInterval = TimeSpan.FromHours(6);
+        private DateTime _lastFullReconcile = DateTime.MinValue;
+
+        private void StartWatchdog()
+        {
+            var thread = new Thread(() =>
+            {
+                while (true)
+                {
+                    Thread.Sleep(TimeSpan.FromSeconds(30));
+                    var since = DateTime.UtcNow - new DateTime(Interlocked.Read(ref _lastRunFinishedTicks), DateTimeKind.Utc);
+                    if (since > HangTimeout)
+                    {
+                        _logger.LogCritical("No sync run has finished in {Minutes} minutes, exiting so the service restarts", (int)since.TotalMinutes);
+                        Serilog.Log.CloseAndFlush();
+                        Environment.FailFast($"Sync run hung for {since}");
+                    }
+                }
+            }) { IsBackground = true, Name = "Sync watchdog" };
+            thread.Start();
+        }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
+            StartWatchdog();
 
             try
             {
@@ -68,6 +101,12 @@ namespace Action_Delay_API_Sync
                     await using ActionDelayDatabaseContext dbContextSrc = dbContextPoolSrc.CreateDbContext();
                     await using ActionDelayDatabaseContext dbContextDst = dbContextPoolDst.CreateDbContext();
 
+                    if (DateTime.UtcNow - _lastFullReconcile > FullReconcileInterval)
+                    {
+                        _logger.LogInformation("Full reconcile: re-reading every table");
+                        lastCacheDates.Clear();
+                        _lastFullReconcile = DateTime.UtcNow;
+                    }
 
                     await RunAsync(dbContextSrc, dbContextDst);
 
@@ -87,6 +126,7 @@ namespace Action_Delay_API_Sync
                 }
                 finally
                 {
+                    Interlocked.Exchange(ref _lastRunFinishedTicks, DateTime.UtcNow.Ticks);
                     _logger.LogInformation(
                         $"Finished Sync Run");
                 }
@@ -182,7 +222,7 @@ namespace Action_Delay_API_Sync
             DateTime lastSyncDate = DateTime.MinValue;
 
             if (lastCacheDates.TryGetValue(src.EntityType.Name, out var lastCacheDate))
-                lastSyncDate = lastCacheDate;
+                lastSyncDate = lastCacheDate - IncrementalOverlap;
 
             List<T> objectCache = new List<T>();
             lastCacheDates[src.EntityType.Name] = DateTime.UtcNow;
@@ -220,7 +260,13 @@ namespace Action_Delay_API_Sync
                 if (dstObj != null)
                 {
                     // Update the destination object with the values from the source object.
-                    dst.Entry(dstObj).CurrentValues.SetValues(srcObj);
+                    var entry = dst.Entry(dstObj);
+                    entry.CurrentValues.SetValues(srcObj);
+                    // The destination stamps its own LastEditDate on save, so it never matches the
+                    // source's: a row where nothing else changed is a re-read, not an edit.
+                    if (entry.State == EntityState.Modified &&
+                        entry.Properties.Where(p => p.IsModified).All(p => p.Metadata.Name == "LastEditDate"))
+                        entry.State = EntityState.Unchanged;
                 }
                 else
                 {
