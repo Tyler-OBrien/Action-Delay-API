@@ -1,0 +1,62 @@
+[Unit]
+Description=Action Delay API location roster health checks
+Documentation=https://github.com/Chaika-Tech/Action-Delay-API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Type=exec needs systemd 240+. On anything older use Type=simple.
+Type=exec
+ExecStart=/opt/action-delay-api-healthchecks-v2/action-delay-healthchecks
+
+# Also how config.yaml is found: the loader searches the working directory first.
+WorkingDirectory=/opt/action-delay-api-healthchecks-v2
+
+# LOCATION_NAME is per host and must be set here; secrets live here too so config.yaml
+# stays byte-identical across the fleet. The leading - makes the file optional.
+EnvironmentFile=-/opt/action-delay-api-healthchecks-v2/env
+
+Restart=always
+RestartSec=5s
+
+# A NATS outage makes every probe fail, which is exactly when the roster is most needed.
+# Do not gate restarts on /internal/health: it reports 503 while broken open, and
+# restarting then would throw away the frozen hysteresis counters.
+
+# State is deliberately not under /opt - that stays read-only program files, and systemd
+# creates and owns /var/lib/action-delay-healthchecks for the dynamic user.
+DynamicUser=yes
+StateDirectory=action-delay-healthchecks
+StateDirectoryMode=0750
+UMask=0077
+
+# Hardening. This process makes outbound NATS connections, binds one loopback port, and
+# writes a single state file - it needs nothing else.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateTmp=yes
+PrivateDevices=yes
+# Leaves /opt readable but read-only; StateDirectory stays writable.
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+# Safe for a Go binary - the runtime does not JIT.
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

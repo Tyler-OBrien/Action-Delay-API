@@ -1,0 +1,11 @@
+{
+  "GeneratedAtUtc": "2026-07-25T21:00:55.088539Z",
+  "Status": "Degraded",
+  "Locations": [
+    { "Name": "PDX", "Disabled": false, "Compression": true },
+    { "Name": "HKG", "Disabled": false, "NetType": 1 },
+    { "Name": "AMS", "Disabled": false, "NetType": 2 },
+    { "Name": "SIN", "Disabled": false, "NATSName": "SIN-2", "DisplayName": "Singapore", "DNSResolveOverride": "1.2.3.4" },
+    { "Name": "LIM", "Disabled": true }
+  ]
+}

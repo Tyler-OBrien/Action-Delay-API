@@ -1,0 +1,5 @@
+.git
+.claude
+**/*_test.go
+**/testdata/
+*.md

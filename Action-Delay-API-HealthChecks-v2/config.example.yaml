@@ -1,0 +1,53 @@
+# Example only. Copy to config.yaml (gitignored) and fill in the real probe targets and locations.
+#
+# The roster endpoint has no authentication - the loopback bind is the entire access
+# control. Do not move listen_address off 127.0.0.1 without putting something in front of it.
+
+# Per host; normally set with LOCATION_NAME in the environment instead.
+location_name: AAA
+
+nats:
+  url: nats://127.0.0.1:4222
+  compression: true
+
+# Secrets: leave empty here and set SENTRY_DSN / SLACK_WEBHOOK_URL in the environment.
+sentry:
+  dsn: ""
+
+slack:
+  webhook_url: ""
+
+roster:
+  listen_address: 127.0.0.1
+  listen_port: 5199
+  check_interval_seconds: 60
+  probe_timeout_ms: 8000
+  failures_to_disable: 4
+  successes_to_enable: 6
+  # Above this fraction of locations failing, assume the fault is local and serve config verbatim.
+  break_open_fraction: 0.8
+  state_path: ""
+  state_max_age_minutes: 60
+  escalate_after_minutes: 60
+
+  # Raced per address family: a family is only down when every provider failed.
+  probe_targets:
+    - name: provider-a
+      v4_url: https://healthcheck-a.example.com/
+      v6_url: https://healthcheck-a.example.com/
+    - name: provider-b
+      v4_url: https://healthcheck-b.example.com/
+      v6_url: https://healthcheck-b.example.com/
+
+# net_type: 1 pins a location to IPv4. url is only for consumers on the HTTP transport
+# instead of NATS, and must not end in a slash.
+locations:
+  - name: AAA
+    disabled: false
+    url: https://192.0.2.10:7844
+    compression: true
+  - name: BBB
+    disabled: false
+    net_type: 1
+  - name: CCC
+    disabled: true

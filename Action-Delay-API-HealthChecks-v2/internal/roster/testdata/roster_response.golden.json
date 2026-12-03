@@ -1,0 +1,22 @@
+{
+  "GeneratedAtUtc": "2026-07-25T21:00:55.088539Z",
+  "Producer": "PDX",
+  "CycleIntervalSeconds": 30,
+  "Status": "Healthy",
+  "TotalConfigured": 1,
+  "EnabledCount": 1,
+  "Locations": [
+    {
+      "Name": "LIS",
+      "Disabled": false,
+      "Compression": true,
+      "Diagnostics": {
+        "Health": "ok",
+        "Policy": "Auto",
+        "SinceUtc": "2026-07-25T21:00:55.088539Z",
+        "IPv4": { "Up": true, "ConsecutiveFailures": 0, "WonBy": "tyler" },
+        "IPv6": { "Up": true, "ConsecutiveFailures": 0, "WonBy": "tyler" }
+      }
+    }
+  ]
+}

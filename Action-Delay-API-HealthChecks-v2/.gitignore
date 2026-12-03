@@ -1,0 +1,19 @@
+# build output. deploy/ is the shipped bundle, but its binary is a build artifact -
+# regenerate it with `make deploy-bundle` rather than committing 10 MB per change.
+/healthchecks
+/healthchecks-linux-amd64
+/deploy/action-delay-healthchecks
+*.exe
+
+# real fleet config (internal hosts); config.example.yaml is the committed template
+/config.yaml
+/deploy/config.yaml
+
+# runtime state
+/state/
+
+# coverage
+*.out
+
+# OS / editor
+.DS_Store
