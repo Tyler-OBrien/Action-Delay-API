@@ -124,7 +124,7 @@ namespace Action_Delay_API_Core.Services
                 request.NetType = null;
             using var newCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(token);
             newCancellationTokenSource.CancelAfter(TimeSpan.FromSeconds(30));
-            var tryGetReply = await SendMessage<NATSDNSRequest, SerializableDNSResponse>($"DNS-{location.NATSName ?? location.Name}", request, cancellationToken: newCancellationTokenSource.Token, compressed: _configuration.NATSRequestCompression || (location.Compression ?? false));
+            var tryGetReply = await SendMessage<NATSDNSRequest, SerializableDNSResponse>($"DNS-{location.NATSName ?? location.Name}", request, cancellationToken: newCancellationTokenSource.Token, compressed: _configuration.NATSRequestCompression || (location.Compression ?? false), callerToken: token);
             if (tryGetReply.IsFailed)
                 return Result.Fail(tryGetReply.Errors);
             if (tryGetReply.ValueOrDefault == null)
@@ -146,11 +146,17 @@ namespace Action_Delay_API_Core.Services
                 request.ReturnBody = null;
             if (request.ReturnBodyOnError == true)
                 request.ReturnBodyOnError = null;
+            // The worker only reads Body/Base64Body, BodyBytes is the http proxy's field
+            if (request.BodyBytes != null && request.Base64Body == null)
+                request.Base64Body = Convert.ToBase64String(request.BodyBytes);
+            // Give the worker time to report its own timeout, otherwise a slow target reads as our transport failure
+            if (request.TimeoutMs.HasValue)
+                secondsTimeout = Math.Max(secondsTimeout, request.TimeoutMs.Value / 1000 + 10);
             using var newCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(token);
             newCancellationTokenSource.CancelAfter(TimeSpan.FromSeconds(secondsTimeout));
 
      
-            var tryGetReply = await SendMessage<NATSHttpRequest, SerializableHttpResponse>($"HTTP-{location.NATSName ?? location.Name}", request, cancellationToken: newCancellationTokenSource.Token, secondsTimeout, compressed: _configuration.NATSRequestCompression || (location.Compression ?? false));
+            var tryGetReply = await SendMessage<NATSHttpRequest, SerializableHttpResponse>($"HTTP-{location.NATSName ?? location.Name}", request, cancellationToken: newCancellationTokenSource.Token, secondsTimeout, compressed: _configuration.NATSRequestCompression || (location.Compression ?? false), callerToken: token);
             if (tryGetReply.IsFailed)
                 return Result.Fail(tryGetReply.Errors);
             if (tryGetReply.ValueOrDefault == null) 
@@ -161,7 +167,7 @@ namespace Action_Delay_API_Core.Services
         {
             using var newCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(token);
             newCancellationTokenSource.CancelAfter(TimeSpan.FromSeconds(30));
-            var tryGetReply = await SendMessage<NATSPingRequest, SerializablePingResponse>($"PING-{location.NATSName ?? location.Name}", request, cancellationToken: newCancellationTokenSource.Token, compressed: _configuration.NATSRequestCompression || (location.Compression ?? false));
+            var tryGetReply = await SendMessage<NATSPingRequest, SerializablePingResponse>($"PING-{location.NATSName ?? location.Name}", request, cancellationToken: newCancellationTokenSource.Token, compressed: _configuration.NATSRequestCompression || (location.Compression ?? false), callerToken: token);
             if (tryGetReply.IsFailed)
                 return Result.Fail(tryGetReply.Errors);
             if (tryGetReply.ValueOrDefault == null)
@@ -285,7 +291,7 @@ namespace Action_Delay_API_Core.Services
             return Result.Fail(new QueueError(QueueErrorKind.Connection, "NATS Connection Failed"));
         }
 
-        public async Task<Result<tOut?>> SendMessage<TIn, tOut>(string subject, TIn message, CancellationToken cancellationToken, int secondsTimeout = 30, bool compressed = false)
+        public async Task<Result<tOut?>> SendMessage<TIn, tOut>(string subject, TIn message, CancellationToken cancellationToken, int secondsTimeout = 30, bool compressed = false, CancellationToken callerToken = default)
         {
             var span = SentrySdk.GetSpan();
             if (span != null)
@@ -414,7 +420,8 @@ namespace Action_Delay_API_Core.Services
             {
                 span?.Finish(ex);
                 // The caller cancelled (e.g. an overlapped probe no longer needed) - not a transport problem.
-                if (!cancellationToken.IsCancellationRequested)
+                // cancellationToken also carries our own timeout, which is worth a warning.
+                if (!callerToken.IsCancellationRequested)
                     _logger.LogWarning(ex, "NATS Connection to {subject} failed.", subject);
                 return Result.Fail(new QueueError(ClassifyTransportException(ex),
                     $"NATS request to {subject} failed: {ex.Message}"));

@@ -38,13 +38,13 @@ namespace Action_Delay_API_Core.Models.NATS.Requests
         /// <summary>
         /// Http proxy only
         /// </summary>
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonIgnore]
         public Stream? BodyStream { get; set; }
 
         /// <summary>
-        /// http proxy only
+        /// http proxy only - NATSQueue sends it to the worker as Base64Body
         /// </summary>
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonIgnore]
         public byte[]? BodyBytes { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ContentType { get; set; }
