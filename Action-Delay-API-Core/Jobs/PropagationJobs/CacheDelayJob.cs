@@ -175,7 +175,9 @@ namespace Action_Delay_API_Core.Jobs
                 tryFindData.LastUpdated = DateTime.UtcNow;
                 tryFindData.Value = _valueToLookFor;
                 tryFindData.Metadata = "Updated";
-                await TrySave(true);
+                // Not TrySave - it swallows failures, and purging without the new marker saved can never succeed.
+                // No location tasks are running yet, so saving directly is safe.
+                await _dbContext.SaveChangesAsync();
             }
             catch (Exception ex)
             {
