@@ -21,7 +21,7 @@ namespace Action_Delay_API_Core.Jobs
         private readonly IBunnyAPIBroker _apiBroker;
 
         private string _generatedValue { get; set; }
-        private readonly string fileName = "ADPFile.txt";
+        private readonly string fileName = "ADPFile";
         private int _repeatedRunCount = 1;
 
         internal BunnyUploadReplicationDelayJobConfig? _jobConfig;
