@@ -27,6 +27,7 @@ public class CacheSingletonServiceTests : IDisposable
         CacheSingletonService.JOB_NAMES_LAST_CACHE = DateTime.MinValue;
         CacheSingletonService.LOCATION_NAMES_LAST_CACHE = DateTime.MinValue;
         CacheSingletonService.INTERNAL_JOB_NAME_TO_TYPE = null;
+        CacheSingletonService.RESOLVE_INTERNAL_JOB_NAME = null;
         CacheSingletonService.PUBLIC_TO_INTERNAL_NAMES = null;
         CacheSingletonService.RESOLVE_TYPE = null;
         CacheSingletonService.LOCATION_NAMES = null;
@@ -65,6 +66,28 @@ public class CacheSingletonServiceTests : IDisposable
 
         // Assert
         Assert.Equal("test-job-1", result);
+    }
+
+    [Fact]
+    public async Task GetInternalJobName_DifferentCase_ReturnsStoredName()
+    {
+        // Act
+        var result = await _service.GetInternalJobName("TEST-JOB-1", _cancellationToken);
+
+        // Assert
+        Assert.Equal("test-job-1", result);
+    }
+
+    [Fact]
+    public void CacheJobNames_RowsDifferingOnlyByCase_DoNotThrow()
+    {
+        _service.CacheJobNames(new List<JobData>
+        {
+            new() { JobName = "Case Job", InternalJobName = "case-job", JobType = "Normal", JobDescription = "test" },
+            new() { JobName = "CASE JOB", InternalJobName = "CASE-JOB", JobType = "normal", JobDescription = "test" },
+        });
+
+        Assert.Equal("case-job", CacheSingletonService.RESOLVE_INTERNAL_JOB_NAME["Case-Job"]);
     }
 
     [Fact]

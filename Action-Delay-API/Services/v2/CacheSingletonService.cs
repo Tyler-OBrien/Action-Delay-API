@@ -16,6 +16,8 @@ public class CacheSingletonService : ICacheSingletonService
 
 
     public static Dictionary<string, string> INTERNAL_JOB_NAME_TO_TYPE;
+    // case-insensitive lookup -> the stored spelling, which Postgres/ClickHouse/SignalR groups compare against exactly
+    public static Dictionary<string, string> RESOLVE_INTERNAL_JOB_NAME;
     public static Dictionary<string, string> PUBLIC_TO_INTERNAL_NAMES;
 
     public static Dictionary<string, string[]> REGION_TO_LOCATION;
@@ -35,9 +37,11 @@ public class CacheSingletonService : ICacheSingletonService
 
     public void CacheJobNames(List<JobData> jobs)
     {
-        Interlocked.Exchange(ref INTERNAL_JOB_NAME_TO_TYPE, jobs.DistinctBy(job => job.InternalJobName).ToDictionary(job => job.InternalJobName, job => job.JobType, StringComparer.OrdinalIgnoreCase));
-        Interlocked.Exchange(ref PUBLIC_TO_INTERNAL_NAMES, jobs.DistinctBy(job => job.JobName).ToDictionary(job => job.JobName, job => job.InternalJobName, StringComparer.OrdinalIgnoreCase));
-        Interlocked.Exchange(ref RESOLVE_TYPE, jobs.DistinctBy(job => job.JobType).ToDictionary(job => job.JobType, job => job.JobType, StringComparer.OrdinalIgnoreCase));
+        // Distinct with the same comparer as the dictionaries - two rows differing only by case would otherwise throw on every request
+        Interlocked.Exchange(ref INTERNAL_JOB_NAME_TO_TYPE, jobs.DistinctBy(job => job.InternalJobName, StringComparer.OrdinalIgnoreCase).ToDictionary(job => job.InternalJobName, job => job.JobType, StringComparer.OrdinalIgnoreCase));
+        Interlocked.Exchange(ref RESOLVE_INTERNAL_JOB_NAME, jobs.DistinctBy(job => job.InternalJobName, StringComparer.OrdinalIgnoreCase).ToDictionary(job => job.InternalJobName, job => job.InternalJobName, StringComparer.OrdinalIgnoreCase));
+        Interlocked.Exchange(ref PUBLIC_TO_INTERNAL_NAMES, jobs.DistinctBy(job => job.JobName, StringComparer.OrdinalIgnoreCase).ToDictionary(job => job.JobName, job => job.InternalJobName, StringComparer.OrdinalIgnoreCase));
+        Interlocked.Exchange(ref RESOLVE_TYPE, jobs.DistinctBy(job => job.JobType, StringComparer.OrdinalIgnoreCase).ToDictionary(job => job.JobType, job => job.JobType, StringComparer.OrdinalIgnoreCase));
 
         JOB_NAMES_LAST_CACHE = DateTime.UtcNow;
     }
@@ -56,8 +60,8 @@ public class CacheSingletonService : ICacheSingletonService
     {
         await CacheJobNames(token);
 
-        if (INTERNAL_JOB_NAME_TO_TYPE.ContainsKey(jobName)) return jobName;
-        if (INTERNAL_JOB_NAME_TO_TYPE.ContainsKey(jobName.Replace("%2F", "/"))) return jobName.Replace("%2F", "/"); // try ai variant
+        if (RESOLVE_INTERNAL_JOB_NAME.TryGetValue(jobName, out var storedName)) return storedName;
+        if (RESOLVE_INTERNAL_JOB_NAME.TryGetValue(jobName.Replace("%2F", "/"), out var storedNameAi)) return storedNameAi; // try ai variant
 
         if (PUBLIC_TO_INTERNAL_NAMES.TryGetValue(jobName, out var internalName)) return internalName;
         if (PUBLIC_TO_INTERNAL_NAMES.TryGetValue(jobName.Replace("%2F", "/"), out var internalNameai)) return internalNameai; // try ai variant

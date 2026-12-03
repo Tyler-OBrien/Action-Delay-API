@@ -129,6 +129,32 @@ public class ExternalJobServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SendJobResult_DifferentCase_UpdatesTheStoredJob()
+    {
+        var jobRequest = new JobResultRequestDTO
+        {
+            InternalJobName = "EXISTING-JOB",
+            JobName = "Existing Job",
+            RunStatus = "Running",
+            RunLengthMs = 3000,
+            RunTime = DateTime.UtcNow,
+        };
+        ClickhouseJobRun? emitted = null;
+        _mockClickHouseService
+            .Setup(s => s.InsertRun(It.IsAny<ClickhouseJobRun>(), It.IsAny<List<ClickhouseJobLocationRun>>(),
+                It.IsAny<ClickhouseAPIError?>(), It.IsAny<CancellationToken>()))
+            .Callback<ClickhouseJobRun, List<ClickhouseJobLocationRun>, ClickhouseAPIError?, CancellationToken>((run, _, _, _) => emitted = run)
+            .Returns(Task.CompletedTask);
+
+        var result = await _service.SendJobResult(jobRequest, 1, _cancellationToken);
+
+        Assert.True(result.IsSuccess);
+        // No second row differing only by case - that would break the API's job name cache
+        Assert.Equal(1, await _dbContext.JobData.CountAsync(j => j.InternalJobName.ToLower() == "existing-job"));
+        Assert.Equal("existing-job", emitted?.JobName);
+    }
+
+    [Fact]
     public async Task SendJobResult_WithCalculateRunLength_CalculatesCorrectly()
     {
         // Arrange
@@ -503,6 +529,48 @@ public class ExternalJobServiceTests : IDisposable
             ),
             Times.Exactly(2)
         );
+    }
+
+    [Theory]
+    [InlineData("job_runs")]
+    [InlineData("api_errors_perf")]
+    [InlineData("system.users")]
+    [InlineData("yabs_results WHERE 1=0; DROP TABLE x")]
+    [InlineData("`yabs_results`")]
+    [InlineData("")]
+    public async Task IngestGenericMetric_UnsafeOrReservedTable_IsRejected(string inputType)
+    {
+        var jobRequest = new GenericDataIngestDTO
+        {
+            Data = new List<GenericDataPoint>
+            {
+                new GenericDataPoint { InputType = inputType, Data = new JsonObject { ["Name"] = "John" } }
+            }
+        };
+
+        var result = await _service.IngestGenericMetric(jobRequest, _cancellationToken);
+
+        Assert.True(result.IsFailed);
+        _mockClickHouseService.Verify(x => x.InsertGeneric(It.IsAny<List<object[]>>(), It.IsAny<string[]>(),
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task IngestGenericMetric_UnsafeColumnName_IsRejected()
+    {
+        var jobRequest = new GenericDataIngestDTO
+        {
+            Data = new List<GenericDataPoint>
+            {
+                new GenericDataPoint { InputType = "yabs_results", Data = new JsonObject { ["x`) SELECT 1 --"] = "John" } }
+            }
+        };
+
+        var result = await _service.IngestGenericMetric(jobRequest, _cancellationToken);
+
+        Assert.True(result.IsFailed);
+        _mockClickHouseService.Verify(x => x.InsertGeneric(It.IsAny<List<object[]>>(), It.IsAny<string[]>(),
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

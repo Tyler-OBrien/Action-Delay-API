@@ -12,6 +12,7 @@ using System.Text.Json.Serialization;
 using Action_Delay_API.Models.API.Requests.DTOs;
 using Action_Delay_API.Models.Services.v2;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Action_Delay_API.Services.v2
 {
@@ -34,6 +35,16 @@ namespace Action_Delay_API.Services.v2
         public async Task<Result<DataResponse<bool>>> IngestGenericMetric(GenericDataIngestDTO jobRequest, 
             CancellationToken token)
         {
+            // InputType and the JSON keys become the ClickHouse table and column names, which the bulk
+            // copy puts into its SQL unquoted - only plain identifiers, and never our own result tables.
+            foreach (var dataPoint in jobRequest.Data)
+            {
+                if (IsAllowedTable(dataPoint.InputType) == false)
+                    return Result.Fail(new ErrorResponse(400, $"Invalid InputType", "invalid_input_type"));
+                if (dataPoint.Data is JsonObject jsonObject && jsonObject.Any(p => SafeIdentifier.IsMatch(p.Key) == false))
+                    return Result.Fail(new ErrorResponse(400, $"Invalid column name for {dataPoint.InputType}", "invalid_column_name"));
+            }
+
             try
             {
                 foreach (var dataByType in jobRequest.Data.GroupBy(data => data.InputType + GetColumnNames(data)))
@@ -64,6 +75,14 @@ namespace Action_Delay_API.Services.v2
             return new DataResponse<bool>(true);
         }
 
+
+        private static readonly Regex SafeIdentifier = new("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(50));
+
+        private static readonly string[] ReservedTablePrefixes = ["job_runs", "api_errors"];
+
+        public static bool IsAllowedTable(string? tableName) =>
+            tableName != null && SafeIdentifier.IsMatch(tableName) &&
+            ReservedTablePrefixes.Any(prefix => tableName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) == false;
 
         public string GetColumnNames(
             GenericDataPoint dataPoint)
@@ -167,7 +186,11 @@ namespace Action_Delay_API.Services.v2
 
             }
 
-            var tryGetJob = await _genericServersContext.JobData.FirstOrDefaultAsync(job => job.InternalJobName == jobRequest.InternalJobName, token);
+            // Match the stored spelling, a case variant would create a second row that breaks the job name cache
+            var internalJobNameLower = jobRequest.InternalJobName.ToLower();
+            var tryGetJob = await _genericServersContext.JobData.FirstOrDefaultAsync(job => job.InternalJobName.ToLower() == internalJobNameLower, token);
+            if (tryGetJob != null)
+                jobRequest.InternalJobName = tryGetJob.InternalJobName;
             if (tryGetJob == null)
             {
                 tryGetJob = new JobData();
@@ -183,7 +206,7 @@ namespace Action_Delay_API.Services.v2
                 tryGetJob.LastRunLengthMs = tryGetJob.CurrentRunLengthMs;
                 tryGetJob.LastRunTime = tryGetJob.CurrentRunTime;
 
-                if (jobRequest.CalculateRunLengthFromLastTime)
+                if (jobRequest.CalculateRunLengthFromLastTime && tryGetJob.LastRunTime.HasValue)
                 {
                     var getRunLength = (jobRequest.RunTime - tryGetJob.LastRunTime.Value).TotalMilliseconds;
                     if (getRunLength > 0)
