@@ -435,6 +435,7 @@ public class Program
         Log.Logger.Error(e.Exception,
             "[ERROR] Unobserved Error: {UnobservedTaskExceptionEventArgs} - {UnobservedTaskExceptionEventArgsException} - {senderObj}",
             e, e.Exception, sender);
-        throw e.Exception;
+        // Rethrowing here runs on the finalizer thread and would take the whole process down
+        e.SetObserved();
     }
 }
