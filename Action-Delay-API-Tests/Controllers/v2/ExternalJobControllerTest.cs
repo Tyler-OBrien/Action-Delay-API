@@ -1,4 +1,5 @@
 ﻿using Action_Delay_API.Controllers.v2;
+using Action_Delay_API.Middleware;
 using Action_Delay_API.Models.API.Local;
 using Action_Delay_API.Models.API.Requests.DTOs;
 using Action_Delay_API.Models.API.Responses;
@@ -6,6 +7,10 @@ using Action_Delay_API.Models.Services.v2;
 using FluentResults;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -33,8 +38,7 @@ namespace Action_Delay_API_Tests.Controllers.v2
 
             _controller = new ExternalJobController(
                 _mockExternalJobService.Object,
-                _mockLogger.Object,
-                _mockApiConfig.Object);
+                _mockLogger.Object);
 
             // Setup default HttpContext
             _controller.ControllerContext = new ControllerContext
@@ -47,35 +51,53 @@ namespace Action_Delay_API_Tests.Controllers.v2
 
         #region API Key Validation Tests
 
-        [Fact]
-        public async Task GetLocations_NoApiKeyHeader_ReturnsUnauthorized()
+        // The key is checked by ExternalJobApiKeyAttribute, an authorization filter, so it runs before the body is bound
+        private AuthorizationFilterContext RunApiKeyFilter(string? apiKey)
         {
-            // Arrange
-            var jobResult = new JobResultRequestDTO();
+            var httpContext = new DefaultHttpContext
+            {
+                RequestServices = new ServiceCollection().AddSingleton(_mockApiConfig.Object).BuildServiceProvider()
+            };
+            if (apiKey != null)
+                httpContext.Request.Headers["APIKEY"] = apiKey;
+            var context = new AuthorizationFilterContext(
+                new ActionContext(httpContext, new RouteData(), new ActionDescriptor()), new List<IFilterMetadata>());
+            new ExternalJobApiKeyAttribute().OnAuthorization(context);
+            return context;
+        }
 
-            // Act
-            var result = await _controller.SendJobResult(jobResult, _cancellationToken);
+        [Fact]
+        public void ApiKeyFilter_NoApiKeyHeader_ReturnsUnauthorized()
+        {
+            var context = RunApiKeyFilter(null);
 
-            // Assert
-            var unauthorizedResult = Assert.IsType<ObjectResult>(result);
+            var unauthorizedResult = Assert.IsType<ObjectResult>(context.Result);
+            Assert.Equal(401, unauthorizedResult.StatusCode);
             var response = Assert.IsType<ErrorResponse>(unauthorizedResult.Value);
             Assert.Equal("no_apikey_header", response.Error.Type);
         }
 
         [Fact]
-        public async Task GetLocations_InvalidApiKey_ReturnsUnauthorized()
+        public void ApiKeyFilter_InvalidApiKey_ReturnsUnauthorized()
         {
-            // Arrange
-            var jobResult = new JobResultRequestDTO();
-            _controller.ControllerContext.HttpContext.Request.Headers["APIKEY"] = "invalid-key";
+            var context = RunApiKeyFilter("invalid-key");
 
-            // Act
-            var result = await _controller.SendJobResult(jobResult, _cancellationToken);
-
-            // Assert
-            var unauthorizedResult = Assert.IsType<ObjectResult>(result);
+            var unauthorizedResult = Assert.IsType<ObjectResult>(context.Result);
+            Assert.Equal(401, unauthorizedResult.StatusCode);
             var response = Assert.IsType<ErrorResponse>(unauthorizedResult.Value);
             Assert.Equal("invalid_api_key", response.Error.Type);
+        }
+
+        [Fact]
+        public void ApiKeyFilter_ValidApiKey_LetsTheRequestThrough()
+        {
+            Assert.Null(RunApiKeyFilter(ValidApiKey).Result);
+        }
+
+        [Fact]
+        public void ExternalJobController_IsGuardedByTheApiKeyFilter()
+        {
+            Assert.NotNull(typeof(ExternalJobController).GetCustomAttributes(typeof(ExternalJobApiKeyAttribute), true).SingleOrDefault());
         }
 
         [Fact]

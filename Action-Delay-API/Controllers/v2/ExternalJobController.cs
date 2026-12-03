@@ -1,4 +1,5 @@
 ﻿using Action_Delay_API.Extensions;
+using Action_Delay_API.Middleware;
 using Action_Delay_API.Models.API.Local;
 using Action_Delay_API.Models.API.Requests.DTOs;
 using Action_Delay_API.Models.API.Responses;
@@ -14,35 +15,20 @@ namespace Action_Delay_API.Controllers.v2;
 
 [Route("v2/externaljob")]
 [ApiExplorerSettings(IgnoreApi = true)]
+[ExternalJobApiKey]
+// Ingest batches are small; the default is 30MB
+[RequestSizeLimit(10 * 1024 * 1024)]
 public class ExternalJobController : CustomBaseController
 {
     private readonly IExternalJobService _externalJobService;
     private readonly ILogger _logger;
-    private readonly APIConfig _apiConfig;
 
 
     public ExternalJobController(IExternalJobService externalJobService,
-        ILogger<ExternalJobController> logger, IOptions<APIConfig> apiConfig)
+        ILogger<ExternalJobController> logger)
     {
         _externalJobService = externalJobService;
         _logger = logger;
-        _apiConfig = apiConfig.Value;
-    }
-
-
-    private Result<bool> CheckAccess()
-    {
-        if (this.HttpContext.Request.Headers.TryGetValue("APIKEY", out var apiKeyValue) == false)
-        {
-            return Result.Fail(new ErrorResponse(401, $"No APIKEY Header", "no_apikey_header"));
-        }
-
-        if (String.IsNullOrWhiteSpace(apiKeyValue) ||
-            apiKeyValue.ToString().Equals(_apiConfig.ExternalJobAPIKey, StringComparison.Ordinal) == false)
-        {
-            return Result.Fail(new ErrorResponse(401, $"Invalid API Key.", "invalid_api_key"));
-        }
-        return true;
     }
 
 
@@ -52,12 +38,6 @@ public class ExternalJobController : CustomBaseController
 
     public async Task<IActionResult> SendJobResult([FromBody] JobResultRequestDTO jobResult, CancellationToken token)
     {
-        var tryApiKey = CheckAccess();
-        if (tryApiKey.IsFailed)
-        {
-            return tryApiKey.MapToResult();
-        }
-
         int coloId = 0; 
         if (this.HttpContext.Request.Headers.TryGetValue("colo", out var coloCode) && String.IsNullOrWhiteSpace(coloCode) == false &&
                 int.TryParse(coloCode, out var foundColoId))
@@ -75,14 +55,6 @@ public class ExternalJobController : CustomBaseController
 
     public async Task<IActionResult> IngestMetrics([FromBody] GenericDataIngestDTO jobResult, CancellationToken token)
     {
-        var tryApiKey = CheckAccess();
-        if (tryApiKey.IsFailed)
-        {
-            return tryApiKey.MapToResult();
-        }
-
-
-
         return (await _externalJobService.IngestGenericMetric(jobResult, token)).MapToResult();
     }
 
