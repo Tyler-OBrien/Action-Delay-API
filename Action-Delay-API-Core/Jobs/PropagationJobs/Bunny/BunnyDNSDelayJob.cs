@@ -69,7 +69,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Bunny
 
         public override async Task RunAction()
         {
-            _valueToLookFor = $"Automagically Updating DNS Record - Last Updated: {DateTime.UtcNow:R} - {Name} - Action Delay API {Program.VERSION} {_config.Location}";
+            _valueToLookFor = $"Automagically Updating DNS Record - Last Updated: {DateTime.UtcNow:R} {Guid.NewGuid().ToString("N")[..8]} - {Name} - Action Delay API {Program.VERSION} {_config.Location}";
             await RunRepeatableAction();
         }
 
