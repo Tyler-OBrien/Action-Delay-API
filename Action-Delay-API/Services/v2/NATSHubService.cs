@@ -88,12 +88,13 @@ public class NATSHubService
 
 
     private readonly ILogger _logger;
-    private readonly ICacheSingletonService _cacheSingletonService;
+    private readonly IServiceScopeFactory _scopeFactory;
+    private ICacheSingletonService _cacheSingletonService;
     private readonly ILoggerFactory _loggerFactory;
 
-    public NATSHubService(ILogger<NATSHubService> logger, IOptions<APIConfig> baseConfiguration, ILoggerFactory loggerFactory, IHubContext<JobSignalRHub> hubContext, ICacheSingletonService cacheSingletonService)
+    public NATSHubService(ILogger<NATSHubService> logger, IOptions<APIConfig> baseConfiguration, ILoggerFactory loggerFactory, IHubContext<JobSignalRHub> hubContext, IServiceScopeFactory scopeFactory)
     {
-        _cacheSingletonService = cacheSingletonService;
+        _scopeFactory = scopeFactory;
         _hubContext = hubContext;
         _configuration = baseConfiguration.Value;
         _logger = logger;
@@ -133,6 +134,15 @@ public class NATSHubService
 
     public async Task Run(CancellationToken stoppingToken)
     {
+        if (_configuration.NATSConnectionURLsForEvents is not { Count: > 0 })
+        {
+            _logger.LogWarning($"Warning: No NATSConnectionURLsForEvents to use to connect for events");
+            return;
+        }
+
+        // The cache service is scoped (it holds a DbContext), this is a singleton - keep one scope per run
+        using var scope = _scopeFactory.CreateScope();
+        _cacheSingletonService = scope.ServiceProvider.GetRequiredService<ICacheSingletonService>();
         await _cacheSingletonService.CacheJobNames(stoppingToken);
 
 
@@ -158,7 +168,15 @@ public class NATSHubService
                                                cancellationToken: stoppingToken,
                                                serializer: NatsRawSerializer<NatsMemoryOwner<byte>>.Default))
                         {
-                            _ = HandleNatsMessage(msg, stoppingToken);
+                            // Bounded, so SignalR clients that stop reading can't make relays pile up without limit
+                            if (_inflightRelays.Wait(0) == false)
+                            {
+                                msg.Data.Dispose();
+                                if (RateLimitedDropLog())
+                                    _logger.LogWarning("Dropping NATS job updates, {count} relays already in flight", MaxInflightRelays);
+                                continue;
+                            }
+                            _ = RelayNatsMessage(msg, stoppingToken);
                         }
                     }
                     catch (Exception ex)
@@ -171,10 +189,34 @@ public class NATSHubService
             });
             tasks.Add(task);
         }
-        if (_configuration.NATSConnectionURLsForEvents.Any() == false) 
-            _logger.LogWarning($"Warning: No NATSConnectionURLsForEvents to use to connect for events");
         await Task.WhenAll(tasks);
         _logger.LogWarning($"Nats Hub Done, ending loop");
+    }
+
+    private const int MaxInflightRelays = 1000;
+    private readonly SemaphoreSlim _inflightRelays = new(MaxInflightRelays);
+    private long _lastDropLogTicks;
+
+    private bool RateLimitedDropLog()
+    {
+        var now = Environment.TickCount64;
+        var last = Interlocked.Read(ref _lastDropLogTicks);
+        return now - last > 60_000 && Interlocked.CompareExchange(ref _lastDropLogTicks, now, last) == last;
+    }
+
+    private async Task RelayNatsMessage(NatsMsg<NatsMemoryOwner<byte>> msg, CancellationToken stoppingToken)
+    {
+        try
+        {
+            // A send blocked on one client's full socket gives up rather than holding the relay forever
+            using var sendTimeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            sendTimeout.CancelAfter(TimeSpan.FromSeconds(10));
+            await HandleNatsMessage(msg, sendTimeout.Token);
+        }
+        finally
+        {
+            _inflightRelays.Release();
+        }
     }
 
     private async Task HandleNatsMessage(NatsMsg<NatsMemoryOwner<byte>> msg, CancellationToken stoppingToken)

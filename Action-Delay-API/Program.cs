@@ -53,7 +53,28 @@ public class Program
             var service =  builtHost.Services.GetRequiredService<NATSHubService>();
 
             using var cts = new CancellationTokenSource();
-            service.Run(cts.Token).ConfigureAwait(false);
+            // Without this the live updates die silently if e.g. Postgres is down at boot
+            _ = Task.Run(async () =>
+            {
+                while (!cts.IsCancellationRequested)
+                {
+                    try
+                    {
+                        await service.Run(cts.Token);
+                        return;
+                    }
+                    catch (Exception ex) when (!cts.IsCancellationRequested)
+                    {
+                        Log.Error(ex, "NATS event relay for SignalR failed, retrying in 10s");
+                        try { await Task.Delay(TimeSpan.FromSeconds(10), cts.Token); }
+                        catch (OperationCanceledException) { return; }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+                }
+            });
             
             await builtHost.RunAsync();
             await cts.CancelAsync();
@@ -102,6 +123,16 @@ public class Program
                 options.MaxRequestBodySize = RequestSize.Always;
                 options.MinimumBreadcrumbLevel = LogLevel.Debug;
                 options.MinimumEventLevel = LogLevel.Error;
+                // SendDefaultPii attaches request headers: the external job API key and, behind nginx/Cloudflare, visitor IPs
+                string[] scrubbedHeaders = ["APIKEY", "X-Forwarded-For", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP"];
+                options.SetBeforeSend((sentryEvent, _) =>
+                {
+                    var headers = sentryEvent.Request?.Headers;
+                    if (headers != null)
+                        foreach (var key in headers.Keys.Where(key => scrubbedHeaders.Contains(key, StringComparer.OrdinalIgnoreCase)).ToList())
+                            headers.Remove(key);
+                    return sentryEvent;
+                });
             });
 #endif
 
