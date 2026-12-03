@@ -553,10 +553,20 @@ namespace Action_Delay_API_Core.Jobs.Performance
                     var getBytesSha256 = Convert.ToHexString(SHA256.HashData(randomBytes));
                     // if this worked, let's pull it back and look at what we get back!
                     newRequest.Method = MethodType.GET;
+                    // The GET must not carry the upload body - GCS resets the HTTP/2 stream on a GET with a body.
+                    newRequest.RandomSeed = null;
+                    newRequest.RandomBytesBody = null;
                     newRequest.ReturnBodySha256 = true;
                     newRequest.ReturnBodyOnError = false;
                     var tryGet = await _queue.HTTP(newRequest, location, token);
-                    if (tryGet.ValueOrDefault != null && tryGet is { IsSuccess: true, ValueOrDefault.WasSuccess: true } && tryGet.Value.BodySha256 != null)
+                    if (tryGet is not { IsSuccess: true, ValueOrDefault.WasSuccess: true } ||
+                        tryGet.Value.BodySha256 == null)
+                    {
+                        if (RateLimitedEventLogger.ShouldLog())
+                            _logger.LogWarning(
+                                $"{Name}: could not pull back the upload from {location.Name} to check its hash, status: {tryGet.ValueOrDefault?.StatusCode}, info: {tryGet.ValueOrDefault?.Info ?? tryGet.Errors.FirstOrDefault()?.Message}");
+                    }
+                    else
                     {
                         if (tryGet.ValueOrDefault!.BodySha256!.Equals(getBytesSha256, StringComparison.OrdinalIgnoreCase) == false)
                         {
