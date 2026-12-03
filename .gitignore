@@ -381,3 +381,10 @@ website/Action-Delay-API-website/.wrangler
 *.DS_Store
 # Terraform (GCP propagation-delay stack) - contains state and tfvars
 terraform/
+# Local secrets and notes
+.env
+**/.env
+docs/known-issues.md
+utils/Action-Delay-API-Bunny-Machine-Stats/Build/
+# Go rewrite of the REST API, not ready to commit
+Action-Delay-API-API-v2/
