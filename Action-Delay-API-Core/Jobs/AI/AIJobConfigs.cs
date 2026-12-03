@@ -71,7 +71,6 @@ namespace Action_Delay_API_Core.Jobs.AI
         private const string ChatDescription = "Streams a reply to a ~20-word prompt, capped at 100 tokens; latency is the full reply.";
         private const string EmbedDescription = "Embeds one ~20-word paragraph.";
         private const string TranscribeDescription = "Transcribes a 2-second speech clip.";
-        private const string ImageDescription = "Generates one image at 20 steps; reads the whole PNG.";
         private const string ClefDescription = "Answers one yes/no question about a ~20-word paragraph.";
 
         private Dictionary<string, Func<string, AIJobConfig>> BuildByName()
@@ -120,28 +119,23 @@ namespace Action_Delay_API_Core.Jobs.AI
             }
 
             // Clairic (CLEF's sibling): extracts typed values from a "state", with confidences. Also
-            // rejects max_tokens. One datetime field: the answer is the run's own timestamp.
-            map.Add("@cf/cloudflare/clairic", "Extracts one typed value (a timestamp) from a ~20-word paragraph.", m => Raw(m, new
+            // rejects max_tokens. One datetime field: the answer is the run's own timestamp. Since
+            // 2026-11-18 clairic is the 27B model and clairic-flash the 9B one; each only accepts its
+            // own selector.
+            foreach (var (name, selector) in new[] { ("@cf/cloudflare/clairic", "clairic"), ("@cf/cloudflare/clairic-flash", "clairic-flash") })
             {
-                model = "clairic",
-                state = GetText(),
-                fields = new Dictionary<string, object>
+                map.Add(name, "Extracts one typed value (a timestamp) from a ~20-word paragraph.", m => Raw(m, new
                 {
-                    ["time"] = new { type = "datetime", instructions = "The current time stated in the text." },
-                },
-            }));
+                    model = selector,
+                    state = GetText(),
+                    fields = new Dictionary<string, object>
+                    {
+                        ["time"] = new { type = "datetime", instructions = "The current time stated in the text." },
+                    },
+                }));
+            }
 
             // Speech
-
-            map.Add("@cf/myshell-ai/melotts", "Speaks a ~20-word paragraph; checks audio came back.", m => new AIJobConfig
-            {
-                ModelName = m,
-                Input = "text",
-                InputField = "prompt",
-                OutputType = "JsonCheckFieldStr",
-                OutputTypeCheck = "audio",
-                ContentStr = GetText(),
-            });
 
             map.Add("@cf/openai/whisper-large-v3-turbo", TranscribeDescription, m => new AIJobConfig
             {
@@ -158,12 +152,6 @@ namespace Action_Delay_API_Core.Jobs.AI
             // Images in
 
             map.Add("@cf/microsoft/resnet-50", "Classifies a 480x502 photo.", m => Uint8Array(m, "image", GetNewImage()));
-            map.Add("@cf/llava-hf/llava-1.5-7b-hf", "Describes a 480x502 photo, capped at 100 tokens.", m =>
-            {
-                var config = Uint8Array(m, "image", GetNewImage());
-                config.MaxTokens = 100;
-                return config;
-            });
 
             // Always answers as an event stream, even when not asked to stream.
             map.Add("@cf/moondream/moondream3.1-9B-A2B", "Answers one question about a 480x502 photo.", m => Raw(m, new
@@ -203,22 +191,8 @@ namespace Action_Delay_API_Core.Jobs.AI
                 target_language = "hin_Deva",
             }));
 
-            // Text-to-image. Steps are pinned at each model's default so a silent default change can't
-            // move the series. These return a binary PNG stream, which "json" would report as {} without
-            // reading it; "stream" reads it and fails an empty image.
-
-            foreach (var name in new[] { "@cf/lykon/dreamshaper-8-lcm", "@cf/bytedance/stable-diffusion-xl-lightning", "@cf/stabilityai/stable-diffusion-xl-base-1.0" })
-                map.Add(name, ImageDescription, m => Raw(m, new { prompt = GetText(), num_steps = 20 }, outputType: "stream"));
-
-            map.Add("@cf/runwayml/stable-diffusion-v1-5-inpainting", "Inpaints a 480x502 photo at 20 steps; reads the whole PNG.", m => Raw(m, new
-            {
-                prompt = GetImageGenText(),
-                image = Base64ToUint8Array(GetNewImage()),
-                mask = Base64ToUint8Array(GetNewImage()),
-                num_steps = 20,
-            }, outputType: "stream"));
-
-            // Rejects max_tokens ("Additional or unevaluated properties").
+            // Text-to-image. Steps are pinned at the model's default so a silent default change can't move
+            // the series. Rejects max_tokens ("Additional or unevaluated properties").
             map.Add("@cf/black-forest-labs/flux-1-schnell", "Generates one image at 4 steps; checks an image came back.", m =>
             {
                 var config = Raw(m, new { prompt = GetText(), steps = 4 }, outputType: "JsonCheckFieldStr");
@@ -229,49 +203,37 @@ namespace Action_Delay_API_Core.Jobs.AI
             // Same request shape per task
 
             // Speech recognition: the raw WAV bytes as a uint8 array.
-            foreach (var name in new[] { "@cf/openai/whisper", "@cf/openai/whisper-tiny-en" })
-                map.Add(name, TranscribeDescription, m => Uint8Array(m, "audio", GetNewAudio()));
+            map.Add("@cf/openai/whisper", TranscribeDescription, m => Uint8Array(m, "audio", GetNewAudio()));
 
             foreach (var name in new[]
                      {
                          "@cf/baai/bge-base-en-v1.5", "@cf/baai/bge-large-en-v1.5", "@cf/baai/bge-small-en-v1.5",
-                         "@cf/google/embeddinggemma-300m", "@cf/pfnet/plamo-embedding-1b", "@cf/qwen/qwen3-embedding-0.6b",
+                         "@cf/pfnet/plamo-embedding-1b", "@cf/qwen/qwen3-embedding-0.6b",
                      })
                 map.Add(name, EmbedDescription, m => Text(m, "text", GetText()));
+
+            // Multimodal embeddings with an OpenAI-style body: { input } in, { data: [{ embedding }] } out.
+            map.Add("@cf/google/embeddinggemma-2", EmbedDescription, m => Raw(m, new { input = GetText() }));
 
             // Chat models: system + user messages, streamed, 100 output tokens.
             foreach (var name in new[]
                      {
                          "@cf/aisingapore/gemma-sea-lion-v4-27b-it",
                          "@cf/daily-co/phonellm-mini-alpha-2",
-                         "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b",
-                         "@cf/deepseek-ai/deepseek-v4-flash-0731",
-                         "@cf/deepseek-ai/deepseek-v4-pro-0813",
-                         "@cf/google/gemma-2b-it-lora",
+                         "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
                          "@cf/google/gemma-4-26b-a4b-it",
-                         "@cf/google/gemma-7b-it-lora",
                          "@cf/ibm-granite/granite-4.0-h-micro",
-                         "@cf/meta-llama/llama-2-7b-chat-hf-lora",
                          "@cf/meta/llama-3.1-70b-instruct",
                          "@cf/meta/llama-3.1-8b-instruct-fast",
-                         "@cf/meta/llama-3.1-8b-instruct-fp8",
-                         "@cf/meta/llama-3.2-1b-instruct",
-                         "@cf/meta/llama-3.2-3b-instruct",
                          "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
                          "@cf/meta/llama-4-scout-17b-16e-instruct",
                          "@cf/mistral/mistral-7b-instruct-v0.2-lora",
                          "@cf/mistralai/mistral-small-3.1-24b-instruct",
-                         "@cf/moonshotai/kimi-k2.6",
-                         "@cf/moonshotai/kimi-k2.7-code",
-                         "@cf/nvidia/nemotron-3-120b-a12b",
                          "@cf/qwen/qwen2.5-coder-32b-instruct",
-                         "@cf/qwen/qwen3-30b-a3b-fp8",
                          "@cf/qwen/qwen3.8-27b",
-                         "@cf/qwen/qwq-32b",
+                         "@cf/thinkingmachines/inkling-2-small",
                          "@cf/zai-org/glm-4.7-flash",
-                         "@cf/zai-org/glm-5.2",
                          "@cf/zai-org/glm-5.3",
-                         "@cf/zai-org/glm-5.3-flash",
                      })
                 map.Add(name, ChatDescription, ChatStream);
 

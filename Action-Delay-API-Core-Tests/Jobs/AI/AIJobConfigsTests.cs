@@ -47,8 +47,9 @@ public class AIJobConfigsTests
                  {
                      "@cf/baai/bge-reranker-base", "@cf/cloudflare/clef", "@cf/cloudflare/clef-flash", "@cf/cloudflare/clef-omni",
                      "@cf/pipecat-ai/smart-turn-v2", "@cf/ai4bharat/indictrans2-en-indic-1B", "@cf/moondream/moondream3.1-9B-A2B",
-                     "@cf/qwen/qwen3-30b-a3b-fp8", "@cf/daily-co/phonellm-mini-alpha-2", "@cf/cloudflare/clairic",
+                     "@cf/qwen/qwen3.8-27b", "@cf/daily-co/phonellm-mini-alpha-2", "@cf/cloudflare/clairic", "@cf/cloudflare/clairic-flash",
                      "@cf/meta/llama-3.1-70b-instruct", "@cf/meta/llama-3.1-8b-instruct-fast",
+                     "@cf/deepseek-ai/deepseek-v4.1-flash-1017", "@cf/thinkingmachines/inkling-2-small", "@cf/google/embeddinggemma-2",
                  })
             Assert.Contains(expected, names);
     }
@@ -63,16 +64,47 @@ public class AIJobConfigsTests
     [InlineData("@cf/black-forest-labs/flux-2-klein-4b")]
     [InlineData("@cf/swiss-ai/apertus-v1.5-8b")] // "This account is not allowed to access"
     [InlineData("@cf/utter-project/eurollm-9b-it")] // "AI model does not have config"
+    [InlineData("@cf/black-forest-labs/flux-2-klein-9b")] // Partner, per its model page
     public void PartnerGatedAndUndeployedModelsAreNotListed(string name)
     {
         Assert.DoesNotContain(name, _configs.ModelNames);
         Assert.Null(_configs.GetConfig(name));
     }
 
+    /// <summary>Retired on 2026-11-20 (changelog 2026-11-05): requests fail with 410 / 5028.</summary>
+    public static IEnumerable<object[]> RetiredNov2026 => new[]
+    {
+        "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b", "@cf/nvidia/nemotron-3-120b-a12b", "@cf/deepseek-ai/deepseek-v4-pro-0813",
+        "@cf/deepseek-ai/deepseek-v4-flash-0731", "@cf/qwen/qwq-32b", "@cf/qwen/qwen3-30b-a3b-fp8", "@cf/moonshotai/kimi-k2.6",
+        "@cf/moonshotai/kimi-k2.7-code", "@cf/zai-org/glm-5.2", "@cf/zai-org/glm-5.3-flash", "@cf/meta-llama/llama-2-7b-chat-hf-lora",
+        "@cf/google/gemma-2b-it-lora", "@cf/google/gemma-7b-it-lora", "@cf/meta/llama-3.1-8b-instruct-fp8", "@cf/meta/llama-3.2-1b-instruct",
+        "@cf/meta/llama-3.2-3b-instruct", "@cf/myshell-ai/melotts", "@cf/stabilityai/stable-diffusion-xl-base-1.0",
+        "@cf/runwayml/stable-diffusion-v1-5-inpainting", "@cf/bytedance/stable-diffusion-xl-lightning", "@cf/lykon/dreamshaper-8-lcm",
+        "@cf/openai/whisper-tiny-en", "@cf/llava-hf/llava-1.5-7b-hf", "@cf/google/embeddinggemma-300m",
+    }.Select(n => new object[] { n });
+
+    [Theory]
+    [MemberData(nameof(RetiredNov2026))]
+    public void RetiredModelsAreNotListed(string name)
+    {
+        Assert.DoesNotContain(name, _configs.ModelNames);
+        Assert.Null(_configs.GetConfig(name));
+    }
+
+    [Fact]
+    public void EmbeddingGemma2_SendsAnOpenAiStyleInput()
+    {
+        var config = Config("@cf/google/embeddinggemma-2");
+        Assert.Equal("raw", config.Input);
+        Assert.Equal("json", config.OutputType);
+        Assert.Null(config.MaxTokens);
+        Assert.False(string.IsNullOrEmpty(Body(config).GetProperty("input").GetString()));
+    }
+
     [Fact]
     public void GenericTextGeneration_StreamsMessagesWith100Tokens()
     {
-        var config = Config("@cf/meta/llama-3.1-8b-instruct-fp8");
+        var config = Config("@cf/meta/llama-3.1-8b-instruct-fast");
         Assert.Equal("raw", config.Input);
         Assert.Equal("buffereventstream", config.OutputType);
         Assert.Equal(100, config.MaxTokens);
@@ -94,14 +126,16 @@ public class AIJobConfigsTests
         Assert.False(string.IsNullOrEmpty(body.GetProperty("state").GetString()));
     }
 
-    [Fact]
-    public void Clairic_SendsItsSelectorAndOneDatetimeField_WithoutMaxTokens()
+    [Theory]
+    [InlineData("@cf/cloudflare/clairic", "clairic")]
+    [InlineData("@cf/cloudflare/clairic-flash", "clairic-flash")]
+    public void Clairic_SendsItsSelectorAndOneDatetimeField_WithoutMaxTokens(string name, string selector)
     {
-        var config = Config("@cf/cloudflare/clairic");
+        var config = Config(name);
         var body = Body(config);
         Assert.Equal("json", config.OutputType);
         Assert.Null(config.MaxTokens); // Like CLEF, rejects max_tokens.
-        Assert.Equal("clairic", body.GetProperty("model").GetString());
+        Assert.Equal(selector, body.GetProperty("model").GetString());
         Assert.Equal("datetime", body.GetProperty("fields").GetProperty("time").GetProperty("type").GetString());
         Assert.False(string.IsNullOrEmpty(body.GetProperty("state").GetString()));
     }
@@ -137,17 +171,6 @@ public class AIJobConfigsTests
         Assert.Null(config.MaxTokens);
         Assert.Equal("query", body.GetProperty("task").GetString());
         Assert.StartsWith("data:image/jpeg;base64,", body.GetProperty("image").GetString());
-    }
-
-    [Theory]
-    [InlineData("@cf/lykon/dreamshaper-8-lcm")]
-    [InlineData("@cf/bytedance/stable-diffusion-xl-lightning")]
-    [InlineData("@cf/stabilityai/stable-diffusion-xl-base-1.0")]
-    [InlineData("@cf/runwayml/stable-diffusion-v1-5-inpainting")]
-    public void BinaryImageModels_ReadTheWholeStream(string name)
-    {
-        // A PNG stream serialized as "json" is {}, a success that never checked an image came back.
-        Assert.Equal("stream", Config(name).OutputType);
     }
 
     [Fact]
@@ -187,7 +210,7 @@ public class AIJobConfigsTests
 
     private static readonly HashSet<string> TextGenerators = new(StringComparer.OrdinalIgnoreCase)
     {
-        "@cf/meta/llama-guard-3-8b", "@cf/meta/llama-3.2-11b-vision-instruct", "@cf/llava-hf/llava-1.5-7b-hf",
+        "@cf/meta/llama-guard-3-8b", "@cf/meta/llama-3.2-11b-vision-instruct",
     };
 
     [Theory]
@@ -201,7 +224,6 @@ public class AIJobConfigsTests
     }
 
     [Theory]
-    [InlineData("@cf/google/gemma-2b-it-lora")]
     [InlineData("@cf/meta/llama-3.2-11b-vision-instruct")]
     public void FormerlyJsonChatModels_NowStream(string name)
     {
@@ -216,10 +238,6 @@ public class AIJobConfigsTests
     }
 
     [Theory]
-    [InlineData("@cf/lykon/dreamshaper-8-lcm", "num_steps", 20)]
-    [InlineData("@cf/bytedance/stable-diffusion-xl-lightning", "num_steps", 20)]
-    [InlineData("@cf/stabilityai/stable-diffusion-xl-base-1.0", "num_steps", 20)]
-    [InlineData("@cf/runwayml/stable-diffusion-v1-5-inpainting", "num_steps", 20)]
     [InlineData("@cf/black-forest-labs/flux-1-schnell", "steps", 4)]
     public void ImageSteps_ArePinnedAtTheModelDefault(string name, string field, int steps)
     {
