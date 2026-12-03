@@ -409,6 +409,9 @@ public class AnalyticsService : IAnalyticsService
     {
         string? currentJobType = null;
         List<string> newJobList = new List<string>();
+        jobNames = jobNames.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (jobNames.Length > 20)
+            return Result.Fail(new ErrorResponse(400, "Too many jobs specified, the limit is 20", "too_many_jobs"));
         foreach (var jobName in jobNames)
         {
             var tryGetJobInternalName = await _cacheSingletonService.GetInternalJobName(jobName, token);
@@ -441,9 +444,9 @@ public class AnalyticsService : IAnalyticsService
 
         Task<NormalJobAnalytics> tryGetAnalytics = null;
 
-        if (currentJobType.Equals("AI", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(currentJobType, "AI", StringComparison.OrdinalIgnoreCase))
             tryGetAnalytics = _clickhouseService.GetNormalJobLocationAnalytics(newJobList.ToArray(), locations, startDateTime, endDateTime, JobLocationAnalyticsAIConfig, maxPoints, options, token);
-        else if (currentJobType.Equals("Perf", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(currentJobType, "Perf", StringComparison.OrdinalIgnoreCase))
             tryGetAnalytics = _clickhouseService.GetNormalJobLocationAnalytics(newJobList.ToArray(), locations, startDateTime, endDateTime, JobLocationAnalyticsPerfConfig, maxPoints, options, token);
         else
             tryGetAnalytics = _clickhouseService.GetNormalJobLocationAnalytics(newJobList.ToArray(), locations, startDateTime, endDateTime, JobLocationAnalyticsWorkersDelayConfig, maxPoints, options, token);
@@ -468,6 +471,9 @@ public class AnalyticsService : IAnalyticsService
 
         string? currentJobType = null;
         List<string> newJobList = new List<string>();
+        jobNames = jobNames.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (jobNames.Length > 20)
+            return Result.Fail(new ErrorResponse(400, "Too many jobs specified, the limit is 20", "too_many_jobs"));
         foreach (var jobName in jobNames)
         {
             var tryGetJobInternalName = await _cacheSingletonService.GetInternalJobName(jobName, token);
@@ -500,7 +506,7 @@ public class AnalyticsService : IAnalyticsService
 
         Task<RegionJobAnalytics> tryGetAnalytics = null;
 
-        if (currentJobType.Equals("Perf", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(currentJobType, "Perf", StringComparison.OrdinalIgnoreCase))
             tryGetAnalytics = _clickhouseService.GetCountJobLocationAnalyticsByRegion(newJobList.ToArray(), tryGetLocs, startDateTime, endDateTime, JobLocationAnalyticsPerfRegionConfig, maxPoints, options, token);
         else
             return Result.Fail(new ErrorResponse(404,
@@ -697,7 +703,9 @@ public class AnalyticsService : IAnalyticsService
 
     public async Task<Result<DataResponse<ColoLocationAnalyticsDTO>>> GetJobColoLocationAnalytics(string jobName, string locationName, DateTime startDateTime, DateTime endDateTime, CancellationToken token, int maxPoints = 200)
     {
-        var tryValidateDates = ValidateParams(startDateTime, endDateTime, JobAnalyticsRequestOptions.MedianRunLength, maxPoints > 250 ? 200 : maxPoints);
+        // Clamp once so the value queried is the value validated
+        maxPoints = maxPoints > 250 ? 200 : maxPoints;
+        var tryValidateDates = ValidateParams(startDateTime, endDateTime, JobAnalyticsRequestOptions.MedianRunLength, maxPoints);
         if (tryValidateDates.IsFailed)
             return Result.Fail(tryValidateDates.Errors.First());
 
