@@ -68,7 +68,7 @@ All monitoring logic lives in `Jobs/`. The class hierarchy is:
 
 2. **`BasePropagationJob : BaseJob`** — For jobs that measure propagation delay. Extends the lifecycle: runs `RunAction()` to trigger the change, pre-warms all locations, then fans out `RunLocation()` calls across all configured edge locations concurrently. Tracks per-location status in `JobDataLocation` DB rows.
 
-   **Completion rule:** job is marked `STATUS_DEPLOYED` when ≥80% of locations return success; marked `STATUS_ERRORED` when ≥80% complete but <75% succeeded. Once ≥80% are done, remaining locations are cancelled after `CancelAfterIfHalfDone` (default: 5 minutes).
+   **Completion rule:** job is marked `STATUS_DEPLOYED` as soon as ≥80% of locations return success (run length = that success). If that never happens, the decision waits until every location has finished: ≥75% succeeded → `STATUS_DEPLOYED` (run length = the last success), otherwise `STATUS_ERRORED`. Once ≥80% of locations have *finished* (success or not), the rest are cancelled after `CancelAfterIfHalfDone` (default: 5 minutes).
 
    Key virtual properties to override:
    ```csharp

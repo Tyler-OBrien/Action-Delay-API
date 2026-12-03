@@ -241,6 +241,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                 {
                     _logger.LogWarning(ex, "Run for {jobName} failed due to API Issues: {err}", Name, ex.Message);
                     JobData.CurrentRunStatus = Status.STATUS_API_ERROR;
+                    JobRunOutcome = RunOutcome.ApiError;
                     _ = PushJobUpdateEvent();
                     await InsertRunFailure(Status.STATUS_API_ERROR, ex);
                     throw;
@@ -267,6 +268,8 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
 
                 SentrySdk.AddBreadcrumb($"Started Locations for {Name}");
 
+                var lastSuccessUtc = ConfirmedUpdateUtc;
+                var stragglerCancelArmed = false;
                 try
                 {
                     // Check the status of tasks continuously
@@ -303,6 +306,16 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                             RunningLocations.Remove(completedLocation);
 
                             FinishedLocationStatus.Add(completedLocation, taskResult);
+                            if (taskResult)
+                                lastSuccessUtc = endTime;
+
+                            // Once 80% have finished, the rest get CancelAfterIfHalfDone to show up - otherwise a run
+                            // where over 20% failed could never reach the success threshold below and would never end.
+                            if (!stragglerCancelArmed && FinishedLocationStatus.Count >= RunLocationCount * 0.80)
+                            {
+                                cancellationTokenSource.CancelAfter(CancelAfterIfHalfDone);
+                                stragglerCancelArmed = true;
+                            }
 
                             //  if more then 80% are done, we just say the entire job is.
 
@@ -322,8 +335,9 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                                         cancellationTokenSource.CancelAfter(CancelAfterIfHalfDone);
                                         JobData.CurrentRunStatus = Status.STATUS_DEPLOYED;
                                         JobRunOutcome = RunOutcome.Deployed;
+                                        // The last success, not a straggler that was just cancelled
                                         JobData.CurrentRunLengthMs =
-                                            (ulong?)(endTime - ConfirmedUpdateUtc).TotalMilliseconds;
+                                            (ulong?)(lastSuccessUtc - ConfirmedUpdateUtc).TotalMilliseconds;
                                         _ = PushJobUpdateEvent();
                                         await TrySave(true);
                                     }

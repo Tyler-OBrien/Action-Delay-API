@@ -1,6 +1,7 @@
 using Action_Delay_API_Core.Jobs.PropagationJobs;
 using Action_Delay_API_Core.Models.Database.Clickhouse;
 using Action_Delay_API_Core.Models.Database.Postgres;
+using Action_Delay_API_Core.Models.Errors;
 using Action_Delay_API_Core.Models.Jobs;
 using Action_Delay_API_Core.Models.Local;
 using Action_Delay_API_Core.Models.Services;
@@ -292,17 +293,8 @@ public class LocationOutcomeTests : IDisposable
     }
 
     [Fact]
-    public async Task CancelledLocationsOnlyOccurOnARunThatSucceeded()
+    public async Task ARunThatSucceeded_CancelsItsStragglers()
     {
-        // Documents a constraint in the completion rule that is easy to misread. The gate counts
-        // *successes* >= 80%, so the insufficient-coverage branch is only ever reached through
-        // "RunningLocations.Count <= 0" - every location has already finished, and there is nothing
-        // left to cancel. A run therefore cannot carry both insufficient_coverage and cancelled
-        // locations today.
-        //
-        // RefineJobOutcome still excludes cancelled from "our fault" deliberately: if the completion
-        // rule is ever changed so the two can co-occur, a run that missed coverage purely because
-        // propagation was slow must not be excusable as a probe problem.
         var job = NewJobWithLocations(5);
         job._cancelAfterHalfDone = TimeSpan.FromMilliseconds(200);
         for (var i = 1; i <= 4; i++) job.SetLocationResult($"location{i}", true);
@@ -312,6 +304,41 @@ public class LocationOutcomeTests : IDisposable
 
         Assert.Equal("cancelled", Emitted("location5").Outcome);
         Assert.Equal("deployed", _emittedRun!.Outcome);
+    }
+
+    [Fact]
+    public async Task ARunWhereTooManyFailed_StillCancelsItsStragglers()
+    {
+        // Over 20% failed, so successes can never reach the 80% gate. The straggler deadline arms off
+        // finished locations, otherwise this run would wait on location5 forever and block the job.
+        // RefineJobOutcome keeps cancelled out of "our fault": slow propagation is not a probe problem.
+        var job = NewJobWithLocations(5);
+        job._cancelAfterHalfDone = TimeSpan.FromMilliseconds(200);
+        job.SetLocationResult("location1", true);
+        job.SetLocationResult("location2", true);
+        job.SetLocationResult("location3", false);
+        job.SetLocationResult("location4", false);
+        job.HangingLocations.Add("location5");
+
+        await job.BaseRun().WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal("cancelled", Emitted("location5").Outcome);
+        Assert.Equal("insufficient_coverage", _emittedRun!.Outcome);
+        Assert.Equal(Status.STATUS_ERRORED, _emittedRun.RunStatus);
+    }
+
+    [Fact]
+    public async Task AnApiErrorOnTheTriggeringCall_IsRecordedAsApiError()
+    {
+        var job = new TestableBasePropagationJob(
+            _configMock.Object, _loggerMock.Object, _clickhouseMock.Object, _context, _queueMock.Object,
+            shouldFailAction: true);
+
+        await Assert.ThrowsAsync<CustomAPIError>(() => job.BaseRun());
+
+        Assert.NotNull(_emittedRun);
+        Assert.Equal("api_error", _emittedRun!.Outcome);
+        Assert.Equal(Status.STATUS_API_ERROR, _emittedRun.RunStatus);
     }
 
     [Fact]
