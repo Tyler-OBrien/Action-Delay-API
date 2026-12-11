@@ -1,3 +1,5 @@
+import { CustomError, processLineByLine } from './stream';
+
 import { Crypto } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 
@@ -138,7 +140,7 @@ var handler = {
 				var firstTokenDelay = startProcessRequest - start;
 				var foundFirstToken = false;
 
-				for (const key of result) {
+				for (const key of result.chunks) {
 					resultString += key.token;
 					interTokenDelays.push(key.delay);
 					if (foundFirstToken == false) {
@@ -151,7 +153,7 @@ var handler = {
 				}
 				var overallRequestTimeTaken = performance.now() - start;
 
-				var generatedTokenCount = result.length;
+				var generatedTokenCount = result.tokens;
 
 				let totalTPS = -1;
 				let medianTPS = -1;
@@ -189,13 +191,13 @@ var handler = {
 
 
 
-				insertSuccess(env, modelToUse, result.length, overallRequestTimeTaken, totalTPS, medianTPS, firstTokenDelay);
+				insertSuccess(env, modelToUse, generatedTokenCount, overallRequestTimeTaken, totalTPS, medianTPS, firstTokenDelay);
 
 				return new Response(
 					JSON.stringify({
 						success: true,
 						result: { response: resultString },
-						tokens: result.length,
+						tokens: generatedTokenCount,
 						totalTPS: totalTPS,
 						medianTPS: medianTPS,
 						firstTokenDelay: firstTokenDelay
@@ -212,8 +214,8 @@ var handler = {
 				return new Response(
 					JSON.stringify({
 						success: true,
-						result: { response: result },
-						tokens: result.length,
+						result: { response: result.chunks },
+						tokens: result.tokens,
 					}),
 					{
 						headers: {
@@ -355,89 +357,6 @@ function base64ToUint8Array(base64: string) {
 		bytes[i] = binary_string.charCodeAt(i);
 	}
 	return bytes;
-}
-
-interface StreamResponse {
-	token: string;
-	delay: number;
-}
-
-class CustomError extends Error {
-	constructor(message: string) {
-		super(message);
-		this.name = 'CustomError';
-	}
-}
-
-async function processLineByLine(readableStream: ReadableStream): Promise<StreamResponse[]> {
-	let decoder = new TextDecoder('utf-8');
-	let reader = readableStream.getReader();
-	let { done, value } = await reader.read();
-	let line = '';
-	var output: StreamResponse[] = [];
-	var start = Date.now();
-	var lastError: string | null = null;
-	var errorParsingCount = 0;
-	var instantlyDone: boolean = done;
-	let lastToken = Date.now();
-	while (!done) {
-		let segment = decoder.decode(value);
-
-		for (let character of segment) {
-			if (character === '\n' && line.length > 0) {
-				if (line.endsWith('[DONE]')) {
-					done = true;
-					break;
-				}
-				var findPosition = line.indexOf('{');
-				var findLastPosition = line.lastIndexOf('}');
-				if (findLastPosition == -1 || findLastPosition == -1) {
-					lastError = `Failed to parse json out of ${line}, got first pos ${findPosition}, last ${findLastPosition}`;
-					errorParsingCount++;
-					console.log(lastError);
-					break;
-				}
-				var jsonString = line.substring(findPosition, findLastPosition + 1);
-				try {
-					var parsedData = JSON.parse(jsonString);
-					if (parsedData.response == null) {
-						if (parsedData.tool_calls == null) {
-							// boring tool call response at the end of some models, ignore...
-							lastError = `Failed to parse ${jsonString} out of ${line}, nothing in response ${JSON.stringify(parsedData)}`;
-							errorParsingCount++;
-							console.log(lastError);
-						}
-					} else {
-						output.push({
-							token: parsedData.response,
-							delay: Date.now() - lastToken,
-						});
-						lastToken = Date.now();
-					}
-				} catch (error) {
-					console.error(error);
-					lastError = `Failed to parse ${jsonString} out of ${line}, error: ${error}`;
-					errorParsingCount++;
-					console.log(lastError);
-				}
-
-				line = '';
-			} else {
-				line += character;
-			}
-		}
-
-		let result = await reader.read();
-		done = result.done;
-		value = result.value;
-	}
-	if (output.length == 0) {
-		let extraErrorInfo = '';
-		if (lastError) extraErrorInfo = ' ' + lastError + ` Error Count: ${errorParsingCount}`;
-		if (instantlyDone) extraErrorInfo = ' Instantly Done.';
-		throw new CustomError('Empty Stream Response, no tokens returned.' + extraErrorInfo);
-	}
-	return output;
 }
 
 async function getReadableStreamSizeAndCheckIfEmpty(stream) {

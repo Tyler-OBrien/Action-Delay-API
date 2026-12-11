@@ -9,6 +9,10 @@ binding = "AI"
 # wrangler.toml (wrangler v3.88.0^)
 [observability.logs]
 enabled = true
+invocation_logs = false
+
+[observability.traces]
+enabled = true
 
 
 
