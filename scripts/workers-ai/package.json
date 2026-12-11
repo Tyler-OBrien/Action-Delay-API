@@ -5,7 +5,8 @@
 	"private": true,
 	"scripts": {
 		"start": "wrangler dev",
-		"deploy": "wrangler deploy"
+		"deploy": "wrangler deploy",
+		"test": "node --test src/"
 	},
 	"devDependencies": {
 		"@cloudflare/workers-types": "^5.20261006.1",

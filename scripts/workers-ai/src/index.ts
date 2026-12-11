@@ -164,16 +164,14 @@ var handler = {
 				} 
 
 				if (interTokenDelays && interTokenDelays.length > 0) {
-					// Use the concise pure JS function
 					const medianDelayMs = median(interTokenDelays);
-				
-				
-					 if (medianDelayMs > 0) {
-						 const medianDelaySeconds = medianDelayMs / 1000;
-						const medianTpsCalc = 1 / medianDelaySeconds;
-						medianTPS = roundToTwo(medianTpsCalc);
-					 } 
-				 }
+
+					if (medianDelayMs > 0) {
+						// The delays are between chunks, and some models put several tokens in a chunk.
+						const tokensPerChunk = generatedTokenCount / result.chunks.length;
+						medianTPS = roundToTwo(tokensPerChunk / (medianDelayMs / 1000));
+					}
+				}
 
 		/*
 				if (resultString.toLowerCase().includes("too many requests in") || resultString.toLowerCase().includes("try again later")) { // some models do this

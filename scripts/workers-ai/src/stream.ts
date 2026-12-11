@@ -34,72 +34,91 @@ function isKnownChunk(parsed: any): boolean {
 }
 
 export async function processLineByLine(readableStream: ReadableStream): Promise<StreamResult> {
-	let decoder = new TextDecoder('utf-8');
-	let reader = readableStream.getReader();
-	let { done, value } = await reader.read();
-	let line = '';
-	var output: StreamResponse[] = [];
+	const decoder = new TextDecoder('utf-8');
+	const reader = readableStream.getReader();
+	const output: StreamResponse[] = [];
 	// The largest usage.completion_tokens seen. Not a sum: the last chunk repeats the running total.
-	var completionTokens = 0;
-	var lastError: string | null = null;
-	var errorParsingCount = 0;
-	var instantlyDone: boolean = done;
+	let completionTokens = 0;
+	let lastError: string | null = null;
+	let errorParsingCount = 0;
+	// What the text-less chunks held, for the error when a stream has no text at all.
+	let knownChunks = 0;
+	const deltaKeys = new Set<string>();
+	const finishReasons = new Set<string>();
 	let lastToken = Date.now();
-	while (!done) {
-		let segment = decoder.decode(value);
+	let sawDone = false;
 
-		for (let character of segment) {
-			if (character === '\n' && line.length > 0) {
-				if (line.endsWith('[DONE]')) {
-					done = true;
-					break;
-				}
-				var findPosition = line.indexOf('{');
-				var findLastPosition = line.lastIndexOf('}');
-				if (findLastPosition == -1 || findLastPosition == -1) {
-					lastError = `Failed to parse json out of ${line}, got first pos ${findPosition}, last ${findLastPosition}`;
-					errorParsingCount++;
-					console.log(lastError);
-					break;
-				}
-				var jsonString = line.substring(findPosition, findLastPosition + 1);
-				try {
-					var parsedData = JSON.parse(jsonString);
-					var reported = Number(parsedData?.usage?.completion_tokens);
-					if (reported > completionTokens) completionTokens = reported;
+	const fail = (message: string) => {
+		lastError = message;
+		errorParsingCount++;
+		console.log(message);
+	};
 
-					var text = chunkText(parsedData);
-					if (text.length > 0) {
-						output.push({
-							token: text,
-							delay: Date.now() - lastToken,
-						});
-						lastToken = Date.now();
-					} else if (!isKnownChunk(parsedData)) {
-						lastError = `Failed to parse ${jsonString} out of ${line}, nothing in response ${JSON.stringify(parsedData)}`;
-						errorParsingCount++;
-						console.log(lastError);
-					}
-				} catch (error) {
-					console.error(error);
-					lastError = `Failed to parse ${jsonString} out of ${line}, error: ${error}`;
-					errorParsingCount++;
-					console.log(lastError);
-				}
-
-				line = '';
-			} else {
-				line += character;
-			}
+	const handleLine = (rawLine: string) => {
+		const line = rawLine.trim(); // also drops the \r of a \r\n line ending
+		if (line.length == 0 || line.startsWith(':')) return; // blank separator or SSE comment (keep-alive)
+		if (line.endsWith('[DONE]')) {
+			sawDone = true;
+			return;
 		}
+		const findPosition = line.indexOf('{');
+		const findLastPosition = line.lastIndexOf('}');
+		if (findPosition == -1 || findLastPosition < findPosition) {
+			if (line.startsWith('data:')) fail(`Failed to parse json out of ${line}, got first pos ${findPosition}, last ${findLastPosition}`);
+			return; // other SSE fields (event:, id:, retry:) carry no chunk
+		}
+		const jsonString = line.substring(findPosition, findLastPosition + 1);
+		let parsedData: any;
+		try {
+			parsedData = JSON.parse(jsonString);
+		} catch (error) {
+			fail(`Failed to parse ${jsonString} out of ${line}, error: ${error}`);
+			return;
+		}
+		const reported = Number(parsedData?.usage?.completion_tokens);
+		if (reported > completionTokens) completionTokens = reported;
 
-		let result = await reader.read();
-		done = result.done;
-		value = result.value;
+		const text = chunkText(parsedData);
+		if (text.length > 0) {
+			output.push({ token: text, delay: Date.now() - lastToken });
+			lastToken = Date.now();
+		} else if (isKnownChunk(parsedData)) {
+			knownChunks++;
+			const choice = parsedData?.choices?.[0];
+			for (const key of Object.keys(choice?.delta ?? {})) deltaKeys.add(key);
+			if (choice?.finish_reason) finishReasons.add(String(choice.finish_reason));
+		} else {
+			fail(`Failed to parse ${jsonString} out of ${line}, nothing in response ${JSON.stringify(parsedData)}`);
+		}
+	};
+
+	let line = '';
+	let { done, value } = await reader.read();
+	const instantlyDone: boolean = done;
+	while (!done && !sawDone) {
+		// stream: true keeps a multi-byte character that is split across two reads intact.
+		line += decoder.decode(value, { stream: true });
+		let newline: number;
+		while (!sawDone && (newline = line.indexOf('\n')) !== -1) {
+			handleLine(line.substring(0, newline));
+			line = line.substring(newline + 1);
+		}
+		if (sawDone) break;
+		({ done, value } = await reader.read());
 	}
+	// A last line with no newline after it.
+	if (!sawDone) handleLine(line + decoder.decode());
+
 	if (output.length == 0) {
 		let extraErrorInfo = '';
-		if (lastError) extraErrorInfo = ' ' + lastError + ` Error Count: ${errorParsingCount}`;
+		if (knownChunks > 0) {
+			extraErrorInfo += ` ${knownChunks} chunks without text`;
+			if (finishReasons.size > 0) extraErrorInfo += `, finish_reason ${[...finishReasons].join('/')}`;
+			if (deltaKeys.size > 0) extraErrorInfo += `, delta keys ${[...deltaKeys].join('/')}`;
+			if (completionTokens > 0) extraErrorInfo += `, usage reports ${completionTokens} tokens`;
+			extraErrorInfo += '.';
+		}
+		if (lastError) extraErrorInfo += ' ' + lastError + ` Error Count: ${errorParsingCount}`;
 		if (instantlyDone) extraErrorInfo = ' Instantly Done.';
 		throw new CustomError('Empty Stream Response, no tokens returned.' + extraErrorInfo);
 	}
