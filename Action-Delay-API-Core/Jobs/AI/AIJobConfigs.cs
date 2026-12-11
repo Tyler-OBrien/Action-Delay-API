@@ -105,7 +105,7 @@ namespace Action_Delay_API_Core.Jobs.AI
             }
 
             // CLEF: an evaluator that answers typed questions about a "state". It rejects max_tokens.
-            foreach (var (name, selector) in new[] { ("@cf/cloudflare/clef", "clef"), ("@cf/cloudflare/clef-flash", "clef-flash"), ("@cf/cloudflare/clef-omni", "clef-omni") })
+            foreach (var (name, selector) in new[] { ("@cf/cloudflare/clef", "clef"), ("@cf/cloudflare/clef-flash", "clef-flash"), ("@cf/cloudflare/clef-omni", "clef-omni"), ("@cf/cloudflare/clef-2", "clef-2") })
             {
                 map.Add(name, ClefDescription, m => Raw(m, new
                 {

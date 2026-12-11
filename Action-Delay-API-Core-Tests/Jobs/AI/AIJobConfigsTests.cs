@@ -45,7 +45,7 @@ public class AIJobConfigsTests
         Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         foreach (var expected in new[]
                  {
-                     "@cf/baai/bge-reranker-base", "@cf/cloudflare/clef", "@cf/cloudflare/clef-flash", "@cf/cloudflare/clef-omni",
+                     "@cf/baai/bge-reranker-base", "@cf/cloudflare/clef", "@cf/cloudflare/clef-flash", "@cf/cloudflare/clef-omni", "@cf/cloudflare/clef-2",
                      "@cf/pipecat-ai/smart-turn-v2", "@cf/ai4bharat/indictrans2-en-indic-1B", "@cf/moondream/moondream3.1-9B-A2B",
                      "@cf/qwen/qwen3.8-27b", "@cf/daily-co/phonellm-mini-alpha-2", "@cf/cloudflare/clairic", "@cf/cloudflare/clairic-flash",
                      "@cf/meta/llama-3.1-70b-instruct", "@cf/meta/llama-3.1-8b-instruct-fast",
@@ -115,6 +115,7 @@ public class AIJobConfigsTests
     [InlineData("@cf/cloudflare/clef", "clef")]
     [InlineData("@cf/cloudflare/clef-flash", "clef-flash")]
     [InlineData("@cf/cloudflare/clef-omni", "clef-omni")]
+    [InlineData("@cf/cloudflare/clef-2", "clef-2")]
     public void Clef_SendsItsSelectorAndAQuestion_WithoutMaxTokens(string name, string selector)
     {
         var config = Config(name);
