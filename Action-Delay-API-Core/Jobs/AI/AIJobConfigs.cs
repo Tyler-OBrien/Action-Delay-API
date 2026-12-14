@@ -221,6 +221,7 @@ namespace Action_Delay_API_Core.Jobs.AI
                          "@cf/aisingapore/gemma-sea-lion-v4-27b-it",
                          "@cf/daily-co/phonellm-mini-alpha-2",
                          "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+                         "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
                          "@cf/google/gemma-4-26b-a4b-it",
                          "@cf/ibm-granite/granite-4.0-h-micro",
                          "@cf/meta/llama-3.1-70b-instruct",

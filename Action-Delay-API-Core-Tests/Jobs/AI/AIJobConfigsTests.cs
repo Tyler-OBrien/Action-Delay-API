@@ -49,7 +49,7 @@ public class AIJobConfigsTests
                      "@cf/pipecat-ai/smart-turn-v2", "@cf/ai4bharat/indictrans2-en-indic-1B", "@cf/moondream/moondream3.1-9B-A2B",
                      "@cf/qwen/qwen3.8-27b", "@cf/daily-co/phonellm-mini-alpha-2", "@cf/cloudflare/clairic", "@cf/cloudflare/clairic-flash",
                      "@cf/meta/llama-3.1-70b-instruct", "@cf/meta/llama-3.1-8b-instruct-fast",
-                     "@cf/deepseek-ai/deepseek-v4.1-flash-1017", "@cf/thinkingmachines/inkling-2-small", "@cf/google/embeddinggemma-2",
+                     "@cf/deepseek-ai/deepseek-v4.1-flash-1017", "@cf/deepseek-ai/deepseek-v4.1-flash-1214", "@cf/thinkingmachines/inkling-2-small", "@cf/google/embeddinggemma-2",
                  })
             Assert.Contains(expected, names);
     }
