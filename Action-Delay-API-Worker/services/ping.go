@@ -143,7 +143,7 @@ func (s *PingService) resolveHostname(ctx context.Context, req *models.PingReque
 		if !s.cfg.DisableLogsForErrors {
 			s.logger.Warn("failed to resolve hostname", "error", err, "hostname", req.Hostname)
 		}
-		return nil, failure(models.FailureConnect, fmt.Sprintf("Internal Error when trying to resolve Hostname into IP: %v", err))
+		return nil, failure(resolveFailureKind(err), fmt.Sprintf("Internal Error when trying to resolve Hostname into IP: %v", err))
 	}
 	if len(ips) == 0 {
 		netType := "Either"

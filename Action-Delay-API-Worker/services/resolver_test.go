@@ -2,10 +2,13 @@ package services
 
 import (
 	"context"
+	"net"
 	"testing"
 	"time"
 
 	"action-delay-api-worker/models"
+
+	"github.com/miekg/dns"
 )
 
 func TestResolveWithNetType(t *testing.T) {
@@ -92,5 +95,36 @@ func TestResolveWithCustomDNSServer(t *testing.T) {
 	}
 	if len(ips) == 0 {
 		t.Error("Expected at least one IP address")
+	}
+}
+
+// A resolver that answers SERVFAIL has not resolved the name: the next resolver is asked instead
+// of the probe failing as "no addresses".
+func TestResolveMovesOnFromServfailResolver(t *testing.T) {
+	withAllowedTargets(t, "127.0.0.0/8")
+	listen := func(h dns.HandlerFunc) string {
+		pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatalf("listen udp: %v", err)
+		}
+		serveDNS(t, &dns.Server{PacketConn: pc, Handler: h})
+		return pc.LocalAddr().String()
+	}
+	broken := listen(func(w dns.ResponseWriter, r *dns.Msg) { replyRcode(w, r, dns.RcodeServerFailure) })
+	working := listen(func(w dns.ResponseWriter, r *dns.Msg) { replyA(w, r, "1.2.3.4") })
+
+	oldV4, oldV6 := defaultDNSServersV4, defaultDNSServersV6
+	defaultDNSServersV4, defaultDNSServersV6 = []string{broken, working}, nil
+	t.Cleanup(func() { defaultDNSServersV4, defaultDNSServersV6 = oldV4, oldV6 })
+	v4 := models.NetTypeIPv4
+
+	ips, err := ResolveWithNetType(context.Background(), "example.com", &v4)
+	if err != nil || len(ips) != 1 || !ips[0].Equal(net.ParseIP("1.2.3.4")) {
+		t.Errorf("got %v, %v; want [1.2.3.4] from the second resolver", ips, err)
+	}
+
+	defaultDNSServersV4 = []string{broken}
+	if ips, err := ResolveWithNetType(context.Background(), "example.com", &v4); err == nil {
+		t.Errorf("SERVFAIL from the only resolver returned %v with no error", ips)
 	}
 }

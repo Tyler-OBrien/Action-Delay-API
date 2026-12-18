@@ -136,7 +136,7 @@ func (s *DNSService) lookup(ctx context.Context, req *models.DNSRequest) *models
 		if ctx.Err() != nil {
 			return dnsFailure(req, "ServerFailure", models.FailureTimeout, "Timeout on resolving DnsServer :(")
 		}
-		return dnsFailure(req, "ServerFailure", models.FailureConnect,
+		return dnsFailure(req, "ServerFailure", resolveFailureKind(err),
 			fmt.Sprintf("Internal Error when trying to resolve DnsServer into IP: %v", err))
 	}
 	if len(serverAddrs) == 0 {

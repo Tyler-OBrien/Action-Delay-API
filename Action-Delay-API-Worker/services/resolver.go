@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"sync"
@@ -232,6 +233,11 @@ func queryDNS(ctx context.Context, client *dns.Client, server, fqdn string, qtyp
 	if err != nil {
 		return nil, err
 	}
+	// A resolver that could not answer (SERVFAIL, REFUSED, ...) is an error, so the caller moves on
+	// to the next resolver and its retries apply. NXDOMAIN is an answer: the name has no addresses.
+	if r.Rcode != dns.RcodeSuccess && r.Rcode != dns.RcodeNameError {
+		return nil, &resolverRcodeError{server: server, fqdn: fqdn, rcode: r.Rcode}
+	}
 
 	var ips []net.IP
 	for _, ans := range r.Answer {
@@ -247,6 +253,26 @@ func queryDNS(ctx context.Context, client *dns.Client, server, fqdn string, qtyp
 		}
 	}
 	return ips, nil
+}
+
+// resolverRcodeError is a resolver that was reached and answered with a failure code: a DNS
+// failure, as opposed to not being able to reach a resolver at all.
+type resolverRcodeError struct {
+	server, fqdn string
+	rcode        int
+}
+
+func (e *resolverRcodeError) Error() string {
+	return fmt.Sprintf("resolver %s answered %s for %s", e.server, dns.RcodeToString[e.rcode], e.fqdn)
+}
+
+// resolveFailureKind classifies a failed resolution for the probe response.
+func resolveFailureKind(err error) string {
+	var rcodeErr *resolverRcodeError
+	if errors.As(err, &rcodeErr) {
+		return models.FailureDNS
+	}
+	return models.FailureConnect
 }
 
 func queryBothConcurrently(ctx context.Context, client *dns.Client, server, fqdn string) ([]net.IP, error) {
