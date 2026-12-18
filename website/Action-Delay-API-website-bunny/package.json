@@ -10,23 +10,23 @@
     "astro": "astro"
   },
   "dependencies": {
-    "@astrojs/check": "^0.9.10",
-    "@astrojs/preact": "^6.0.6",
+    "@astrojs/check": "^0.9.12",
+    "@astrojs/preact": "^6.1.7",
     "@deno/astro-adapter": "^0.5.2",
-    "@tailwindcss/vite": "^4.3.3",
-    "astro": "^7.3.7",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.2",
     "plotly.js-basic-dist-min": "^3.0.1",
     "plotly.js-geo-dist-min": "^3.4.0",
-    "preact": "^10.25.4",
-    "shiki": "^3.6.0",
-    "tailwindcss": "^4.3.3",
-    "typescript": "^5.5.3"
+    "preact": "^10.29.8",
+    "shiki": "^3.23.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3"
   },
   "overrides": {
     "react": "npm:@preact/compat@latest",
     "react-dom": "npm:@preact/compat@latest"
   },
   "devDependencies": {
-    "vite-bundle-analyzer": "^0.10.5"
+    "vite-bundle-analyzer": "^0.10.6"
   }
 }

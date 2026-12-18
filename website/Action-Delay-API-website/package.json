@@ -20,24 +20,24 @@
     "probe:site": "node scripts/site-live.mjs"
   },
   "dependencies": {
-    "@astrojs/check": "^0.9.10",
-    "@astrojs/cloudflare": "^14.3.4",
-    "@astrojs/preact": "^6.0.6",
-    "@tailwindcss/vite": "^4.3.3",
-    "astro": "^7.3.7",
+    "@astrojs/check": "^0.9.12",
+    "@astrojs/cloudflare": "^14.4.11",
+    "@astrojs/preact": "^6.1.7",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.2",
     "plotly.js-basic-dist-min": "^3.0.1",
     "plotly.js-geo-dist-min": "^3.4.0",
-    "preact": "^10.25.4",
-    "tailwindcss": "^4.3.3",
-    "typescript": "^5.5.3"
+    "preact": "^10.29.8",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3"
   },
   "overrides": {
     "react": "npm:@preact/compat@latest",
     "react-dom": "npm:@preact/compat@latest"
   },
   "devDependencies": {
-    "vite-bundle-analyzer": "^0.10.5",
-    "wrangler": "^4.148.0"
+    "vite-bundle-analyzer": "^0.10.6",
+    "wrangler": "^4.175.0"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
