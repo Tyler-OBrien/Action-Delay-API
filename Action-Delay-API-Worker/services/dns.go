@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -168,22 +169,36 @@ func (s *DNSService) lookup(ctx context.Context, req *models.DNSRequest) *models
 	udp := &dns.Client{Timeout: tryTimeout}
 	tcp := &dns.Client{Net: "tcp", Timeout: tryTimeout}
 
-	// DNS query with retry (6 retries like C# version); error responses are retried too.
+	// No server answered. A timeout is counted against the target. An error that came back at once
+	// (unreachable, refused, malformed reply) is our failure to connect: the C# code name is kept
+	// for display, but without the flag Core reads "ConnectionTimeout" as an rcode the target sent.
+	unanswered := func(err error) *models.DNSResponse {
+		var netErr net.Error
+		if err == nil || errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()) {
+			return dnsFailure(req, "ServerFailure", models.FailureTimeout, "Timeout :(")
+		}
+		return dnsFailure(req, "ConnectionTimeout", models.FailureConnect,
+			fmt.Sprintf("Dns Error, Code: ConnectionTimeout, Message: %v", err))
+	}
+
+	// DNS query with retry (6 retries like C# version); error responses are retried too. Errors
+	// that come back at once are retried until TimeoutMs, the same budget a timeout gets: seven
+	// quick failures take about a second, and Core stops polling a location on a failed probe.
 	var r *dns.Msg
 	var latencyMs float64
-	for attempt := 0; attempt <= 6; attempt++ {
+	for attempt := 0; attempt <= 6 || err != nil; attempt++ {
 		if attempt > 0 {
 			metrics.Retry("dns", req.DnsServer)
-			delay := time.Duration(max(50, attempt*50)) * time.Millisecond
+			delay := time.Duration(min(max(50, attempt*50), 300)) * time.Millisecond
 			select {
 			case <-ctx.Done():
-				return dnsFailure(req, "ServerFailure", models.FailureTimeout, "Timeout :(")
+				return unanswered(err)
 			case <-time.After(delay):
 			}
 		}
-		start := time.Now()
-		r, err = exchangeAny(ctx, udp, tcp, m, serverAddrs, req.DnsServer)
-		latencyMs = ms(time.Since(start))
+		var rtt time.Duration
+		r, rtt, err = exchangeAny(ctx, udp, tcp, m, serverAddrs, req.DnsServer)
+		latencyMs = ms(rtt)
 		if err == nil && r != nil && r.Rcode == dns.RcodeSuccess {
 			break
 		}
@@ -196,17 +211,7 @@ func (s *DNSService) lookup(ctx context.Context, req *models.DNSRequest) *models
 		if !s.cfg.DisableLogsForErrors {
 			s.logger.Warn("DNS query failed", "error", err, "queryName", req.QueryName, "queryType", req.QueryType, "dnsServer", req.DnsServer, "timeoutMs", timeout)
 		}
-		if ctx.Err() != nil {
-			return dnsFailure(req, "ServerFailure", models.FailureTimeout, "Timeout :(")
-		}
-		// C#: transport failures surface as DnsResponseException, reported with its code and
-		// without ProxyFailure.
-		resp := models.NewDNSResponse()
-		resp.QueryName = req.QueryName
-		resp.QueryType = req.QueryType
-		resp.ResponseCode = "ConnectionTimeout"
-		resp.Info = fmt.Sprintf("Dns Error, Code: ConnectionTimeout, Message: %v", err)
-		return resp
+		return unanswered(err)
 	}
 
 	resp := models.NewDNSResponse()
@@ -296,19 +301,23 @@ func perAddressContext(ctx context.Context, remaining int) (context.Context, con
 
 // exchangeAny asks each server address in turn until one answers, like DnsClient moving on to
 // its next name server. A truncated UDP answer is asked again over TCP (DnsClient's UseTcpFallback).
-func exchangeAny(ctx context.Context, udp, tcp *dns.Client, m *dns.Msg, servers []string, label string) (*dns.Msg, error) {
+// The duration is the answering address's alone (its TCP retry included): time lost waiting on an
+// address that never answered is not the server's response time.
+func exchangeAny(ctx context.Context, udp, tcp *dns.Client, m *dns.Msg, servers []string, label string) (*dns.Msg, time.Duration, error) {
 	var lastErr error
 	for i, addr := range servers {
 		// Each server gets its share of the remaining time, so an unreachable one (e.g. an IPv6
 		// address where IPv6 UDP is dropped) does not use up the whole deadline.
 		attemptCtx, cancel := perAddressContext(ctx, len(servers)-i)
+		start := time.Now()
 		r, _, err := udp.ExchangeContext(attemptCtx, m, addr)
 		if err == nil && r != nil && r.Truncated {
 			r, _, err = tcp.ExchangeContext(attemptCtx, m, addr)
 		}
+		rtt := time.Since(start)
 		cancel()
 		if err == nil {
-			return r, nil
+			return r, rtt, nil
 		}
 		if netErr, ok := err.(net.Error); ok && netErr.Timeout() && ctx.Err() == nil {
 			metrics.DNSUnanswered(label)
@@ -318,7 +327,7 @@ func exchangeAny(ctx context.Context, udp, tcp *dns.Client, m *dns.Msg, servers 
 			break
 		}
 	}
-	return nil, lastErr
+	return nil, 0, lastErr
 }
 
 // resolveDNSServer returns every address DnsServer resolves to, in resolver order (IPv6 first);

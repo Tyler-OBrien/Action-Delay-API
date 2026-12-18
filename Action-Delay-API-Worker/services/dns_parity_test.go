@@ -214,3 +214,38 @@ func TestDNS_LostPacketRetriedWithinTimeout(t *testing.T) {
 	p.ok(elapsed > dnsTryTimeout && elapsed < dnsTryTimeout+time.Second, "took %v, want one try timeout plus a retry", elapsed)
 	p.done()
 }
+
+// Errors that come back at once (here a closed port) are retried until TimeoutMs, like a lost
+// packet is: Core stops polling a location on a failed probe, so a second of refusals must not
+// end it. If the server never comes up, the failure is ours to connect, not the target timing out.
+func TestDNS_ImmediateErrorsRetriedUntilTimeout(t *testing.T) {
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen udp: %v", err)
+	}
+	_, port, _ := net.SplitHostPort(pc.LocalAddr().String())
+	pc.Close()
+	old := dnsServerPort
+	dnsServerPort = port
+	t.Cleanup(func() { dnsServerPort = old })
+
+	resp, elapsed := lookup("down.test", "A", 1500)
+	p := newParity(t, "")
+	p.eq("down: ProxyFailure", resp.ProxyFailure, true)
+	p.eq("down: FailureKind", resp.FailureKind, models.FailureConnect)
+	p.eq("down: ResponseCode", resp.ResponseCode, "ConnectionTimeout")
+	p.ok(elapsed > 1400*time.Millisecond, "gave up after %v, want the whole 1.5s budget", elapsed)
+
+	// Down for longer than seven quick tries take (about a second), then answering.
+	time.AfterFunc(1300*time.Millisecond, func() {
+		pc, err := net.ListenPacket("udp", "127.0.0.1:"+port)
+		if err != nil {
+			return
+		}
+		serveDNS(t, &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, r *dns.Msg) { replyA(w, r, "192.0.2.1") })})
+	})
+	resp, _ = lookup("blip.test", "A", 5000)
+	p.eq("blip: ResponseCode", resp.ResponseCode, "NoError")
+	p.eq("blip: answers", len(resp.Answers), 1)
+	p.done()
+}
