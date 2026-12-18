@@ -57,7 +57,7 @@ namespace Action_Delay_API_Core.Services
                 };
 
 
-                await bulkCopyInterface.InitAsync();
+                await ClickHouseRetry.OnConnectionError(() => bulkCopyInterface.InitAsync(), _logger, bulkCopyInterface.DestinationTableName);
                 
                 await bulkCopyInterface.WriteToServerAsync(
                     data, token);
@@ -163,7 +163,7 @@ namespace Action_Delay_API_Core.Services
                             ColumnNames = new[] { "job_name", "location_name", "run_time", "run_length", "run_status", "response_latency", "colo_id", "outcome", "failure_reason" },
                             BatchSize = 100000
                         };
-                        await bulkCopyInterface.InitAsync();
+                        await ClickHouseRetry.OnConnectionError(() => bulkCopyInterface.InitAsync(), _logger, bulkCopyInterface.DestinationTableName);
                         await bulkCopyInterface.WriteToServerAsync(
                             locations.Select(server => new object[]
                                 {
@@ -191,7 +191,7 @@ namespace Action_Delay_API_Core.Services
                             ColumnNames = new[] { "job_name", "run_time", "run_length", "run_status", "run_info", "response_latency", "outcome" },
                         BatchSize = 100000
                     };
-                    await bulkCopyRun.InitAsync();
+                    await ClickHouseRetry.OnConnectionError(() => bulkCopyRun.InitAsync(), _logger, bulkCopyRun.DestinationTableName);
 
                     await bulkCopyRun.WriteToServerAsync(
                         new[]
@@ -223,7 +223,7 @@ namespace Action_Delay_API_Core.Services
                             ColumnNames = new[] { "job_name", "run_time", "error_type", "error_description", "error_hash", "response_latency" },
                             BatchSize = 100000
                         };
-                        await bulkCopyApiError.InitAsync();
+                        await ClickHouseRetry.OnConnectionError(() => bulkCopyApiError.InitAsync(), _logger, bulkCopyApiError.DestinationTableName);
                         await bulkCopyApiError.WriteToServerAsync(
                             new[]
                             {
@@ -345,7 +345,7 @@ namespace Action_Delay_API_Core.Services
                             ColumnNames = new[] { "job_name", "location_name", "run_time", "run_length", "run_status", "response_latency", "colo_id", "binding_response_latency", "outcome", "failure_reason" },
                             BatchSize = 100000
                         };
-                        await bulkCopyInterface.InitAsync();
+                        await ClickHouseRetry.OnConnectionError(() => bulkCopyInterface.InitAsync(), _logger, bulkCopyInterface.DestinationTableName);
                         await bulkCopyInterface.WriteToServerAsync(
                             locations.Select(server => new object[]
                                 {
@@ -373,7 +373,7 @@ namespace Action_Delay_API_Core.Services
                             ColumnNames = new[] { "job_name", "run_time", "run_length", "run_status", "run_info", "average_response_latency", "average_binding_response_latency", "outcome" },
                         BatchSize = 100000
                     };
-                    await bulkCopyRun.InitAsync();
+                    await ClickHouseRetry.OnConnectionError(() => bulkCopyRun.InitAsync(), _logger, bulkCopyRun.DestinationTableName);
                     await bulkCopyRun.WriteToServerAsync(
                         runs.Select(run => new object[]
                             {
@@ -402,7 +402,7 @@ namespace Action_Delay_API_Core.Services
                             ColumnNames = new[] { "job_name", "location_name", "run_time", "error_type", "error_description", "error_hash", "response_latency" },
                             BatchSize = 100000
                         };
-                        await bulkCopyApiError.InitAsync();
+                        await ClickHouseRetry.OnConnectionError(() => bulkCopyApiError.InitAsync(), _logger, bulkCopyApiError.DestinationTableName);
                         await bulkCopyApiError.WriteToServerAsync(
                             apiErrors.Select(apiError => new object[]
                                 {
@@ -522,7 +522,7 @@ namespace Action_Delay_API_Core.Services
                             ColumnNames = new[] { "job_name", "run_time", "run_status", "average_response_latency", "average_binding_response_latency", "outcome" },
                         BatchSize = 100000
                     };
-                    await bulkCopyRun.InitAsync();
+                    await ClickHouseRetry.OnConnectionError(() => bulkCopyRun.InitAsync(), _logger, bulkCopyRun.DestinationTableName);
                     await bulkCopyRun.WriteToServerAsync(
                         runs.Select(run => new object[]
                             {
@@ -550,7 +550,7 @@ namespace Action_Delay_API_Core.Services
                             ColumnNames = new[] { "job_name", "location_name", "run_time", "run_status", "response_latency", "location_id", "binding_response_latency", "outcome", "failure_reason" },
                             BatchSize = 100000
                         };
-                        await bulkCopyInterface.InitAsync();
+                        await ClickHouseRetry.OnConnectionError(() => bulkCopyInterface.InitAsync(), _logger, bulkCopyInterface.DestinationTableName);
                         await bulkCopyInterface.WriteToServerAsync(
                             locations.Select(server => new object[]
                                 {
@@ -583,7 +583,7 @@ namespace Action_Delay_API_Core.Services
                             ColumnNames = new[] { "job_name", "location_name", "run_time", "error_type", "error_description", "error_hash", "response_latency", "location_id" },
                             BatchSize = 100000
                         };
-                        await bulkCopyApiError.InitAsync();
+                        await ClickHouseRetry.OnConnectionError(() => bulkCopyApiError.InitAsync(), _logger, bulkCopyApiError.DestinationTableName);
                         await bulkCopyApiError.WriteToServerAsync(
                             apiErrors.Select(apiError => new object[]
                                 {
