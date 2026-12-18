@@ -573,6 +573,9 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                 {
                     if (token.IsCancellationRequested) throw new OperationCanceledException();
                     var timer = Stopwatch.StartNew();
+                    // The worker's time for this probe has to fall between our sending it and the reply
+                    // reaching us. Anything else is its clock, however plausible it looks within the run.
+                    var sentUtc = DateTime.UtcNow;
                     // Send a request and get a response
                     var response = await RunLocation(location, token);
                     var elapsedTimeRunning = timer.Elapsed;
@@ -599,9 +602,9 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
 
                     if (ignoreBadTimeSync == false && response.ResultUtc != null)
                     {
-                        if (response.ResultUtc < utcStart)
+                        if (response.ResultUtc < sentUtc)
                         {
-                            _logger.LogError($"Warning: {location.DisplayName ?? location.Name} told us the result of the request performed at {response.ResultUtc}, before the start of the op at {utcStart}. Time Sync Issue. Ignoring time from this location from now on");
+                            _logger.LogError($"Warning: {location.DisplayName ?? location.Name} told us the result of the request performed at {response.ResultUtc}, before we sent that request at {sentUtc}. Time Sync Issue. Ignoring time from this location from now on");
                             ignoreBadTimeSync = true;
                         }
                         else if (response.ResultUtc > DateTime.UtcNow)
@@ -688,6 +691,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
         {
             using var probesCts = CancellationTokenSource.CreateLinkedTokenSource(token);
             var inFlight = new List<Task<RunLocationResult>>(); // oldest first
+            var sentAt = new Dictionary<Task<RunLocationResult>, DateTime>();
             try
             {
                 DateTime utcStart = DateTime.UtcNow;
@@ -697,14 +701,15 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                 // value until the first reply, so it cannot be the comparison.
                 ulong reportedMs = 0;
 
-                // When the worker saw it, if its clock is sane, else when the reply reached us.
-                DateTime EndTimeOf(RunLocationResult response)
+                // When the worker saw it, if that falls between our sending the probe and its reply
+                // reaching us, else when the reply reached us.
+                DateTime EndTimeOf(RunLocationResult response, DateTime sentUtc)
                 {
                     var now = DateTime.UtcNow;
                     if (ignoreBadTimeSync || response.ResultUtc == null) return now;
-                    if (response.ResultUtc < utcStart || response.ResultUtc > now)
+                    if (response.ResultUtc < sentUtc || response.ResultUtc > now)
                     {
-                        _logger.LogError($"Warning: {location.DisplayName ?? location.Name} told us the result of the request performed at {response.ResultUtc}, outside {utcStart}..{now}. Time Sync Issue. Ignoring time from this location from now on");
+                        _logger.LogError($"Warning: {location.DisplayName ?? location.Name} told us the result of the request performed at {response.ResultUtc}, outside {sentUtc}..{now}. Time Sync Issue. Ignoring time from this location from now on");
                         ignoreBadTimeSync = true;
                         return now;
                     }
@@ -726,7 +731,9 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                     var now = DateTime.UtcNow;
                     if (inFlight.Count < MaxOverlappedProbes && now >= nextSend)
                     {
-                        inFlight.Add(RunLocation(location, probesCts.Token));
+                        var probe = RunLocation(location, probesCts.Token);
+                        inFlight.Add(probe);
+                        sentAt[probe] = now;
                         nextSend = now + CalculateBackoff((now - utcStart).TotalSeconds);
                     }
 
@@ -749,7 +756,8 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                             continue;
                         }
 
-                        var response = await inFlight[i];
+                        var answered = inFlight[i];
+                        var response = await answered;
                         inFlight.RemoveAt(i);
 
                         RunningLocationsData[location].ResponseTimeUtc = response.ResponseTimeMs;
@@ -765,7 +773,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                             return false;
                         }
 
-                        var endTime = EndTimeOf(response);
+                        var endTime = EndTimeOf(response, sentAt[answered]);
 
                         if (response.Done == false)
                         {
@@ -794,7 +802,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                             {
                                 if (probe.IsCompletedSuccessfully && probe.Result is { Errored: false, Done: true } olderResponse)
                                 {
-                                    var olderEnd = EndTimeOf(olderResponse);
+                                    var olderEnd = EndTimeOf(olderResponse, sentAt[probe]);
                                     if (olderEnd < endTime) endTime = olderEnd;
                                 }
                             }

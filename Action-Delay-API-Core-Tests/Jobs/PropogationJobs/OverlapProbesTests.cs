@@ -41,6 +41,9 @@ public class SimulatedRemoteJob : BasePropagationJob
     /// <summary>When the change becomes visible at the edge, after ConfirmedUpdateUtc.</summary>
     public TimeSpan VisibleAfter { get; set; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>How far the worker's clock is from ours (negative = behind).</summary>
+    public TimeSpan ClockSkew { get; set; } = TimeSpan.Zero;
+
     /// <summary>Per-probe overrides by send order: round trip, and whether the probe sees the change.</summary>
     public List<(TimeSpan RoundTrip, bool Done)> Script { get; } = new();
 
@@ -71,7 +74,7 @@ public class SimulatedRemoteJob : BasePropagationJob
             var sentAt = DateTime.UtcNow;
             var (roundTrip, scriptedDone) = index < Script.Count ? Script[index] : (RoundTrip, false);
             await Task.Delay(roundTrip, token);
-            var workerTime = sentAt + roundTrip / 2;
+            var workerTime = sentAt + roundTrip / 2 + ClockSkew;
             var done = index < Script.Count ? scriptedDone : workerTime >= ConfirmedUpdateUtc + VisibleAfter;
             if (done) DoneResultTimes.Add(workerTime);
             return new RunLocationResult(done, done ? "Deployed" : "Undeployed", workerTime, 10, 1);
@@ -101,6 +104,28 @@ public class OverlapProbesTests : IDisposable
         await job.BaseRun();
         var location = await _context.JobLocations.SingleAsync(l => l.InternalJobName == job.InternalName);
         return (location, job);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WorkerClockBehind_TimeBeforeItsOwnProbeWasSent_IsNotUsed(bool overlap)
+    {
+        // The worker is 100ms behind. Its time for the first probe (300ms round trip) still falls
+        // inside that probe's window. Its time for the second (100ms round trip), which sees the
+        // change, is 50ms before we sent it: after the run started, so only the probe's own window
+        // shows it is wrong. Taking it would report the change before the probe that found it went out.
+        var job = NewJob(overlap);
+        job.ClockSkew = TimeSpan.FromMilliseconds(-100);
+        job.Script.Add((TimeSpan.FromMilliseconds(300), false));
+        job.Script.Add((TimeSpan.FromMilliseconds(100), true));
+
+        var (location, _) = await Run(job);
+
+        Assert.Equal(Status.STATUS_DEPLOYED, location.CurrentRunStatus);
+        // Our clock at the reply: 200ms overlapped (sent at 100ms), 400ms sequential. The worker's
+        // time would have been 50ms and 250ms.
+        Assert.InRange(location.CurrentRunLengthMs!.Value, overlap ? 180UL : 380UL, 1500UL);
     }
 
     [Fact]
