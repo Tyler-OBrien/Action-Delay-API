@@ -269,6 +269,10 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                 SentrySdk.AddBreadcrumb($"Started Locations for {Name}");
 
                 var lastSuccessUtc = ConfirmedUpdateUtc;
+                // The longest a successful location took, on its own (worker clock) measurement. The
+                // job's run length comes from this, so it lines up with the location rows and leaves
+                // out the time a reply spent getting back to us.
+                ulong? lastSuccessMs = null;
                 var stragglerCancelArmed = false;
                 try
                 {
@@ -307,7 +311,12 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
 
                             FinishedLocationStatus.Add(completedLocation, taskResult);
                             if (taskResult)
+                            {
                                 lastSuccessUtc = endTime;
+                                var locationMs = RunningLocationsData[completedLocation].CurrentRunLengthMs;
+                                if (locationMs.HasValue && (lastSuccessMs == null || locationMs > lastSuccessMs))
+                                    lastSuccessMs = locationMs;
+                            }
 
                             // Once 80% have finished, the rest get CancelAfterIfHalfDone to show up - otherwise a run
                             // where over 20% failed could never reach the success threshold below and would never end.
@@ -336,7 +345,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                                         JobData.CurrentRunStatus = Status.STATUS_DEPLOYED;
                                         JobRunOutcome = RunOutcome.Deployed;
                                         // The last success, not a straggler that was just cancelled
-                                        JobData.CurrentRunLengthMs =
+                                        JobData.CurrentRunLengthMs = lastSuccessMs ??
                                             (ulong?)(lastSuccessUtc - ConfirmedUpdateUtc).TotalMilliseconds;
                                         _ = PushJobUpdateEvent();
                                         await TrySave(true);
