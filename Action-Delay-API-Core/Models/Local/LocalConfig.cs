@@ -70,6 +70,7 @@ namespace Action_Delay_API_Core.Models.Local
         public BunnyEdgeRuleDelayJobConfig? BunnyEdgeRuleJob { get; set; }
         public BunnyUploadReplicationDelayJobConfig? BunnyUploadReplicationJob { get; set; }
         public BunnyCacheDelayJobConfig? BunnyCacheJob { get; set; }
+        public BunnyShieldRuleDelayJobConfig? BunnyShieldRuleJob { get; set; }
 
 
         public CustomRuleUpdateConfig? WAFJob { get; set; }
@@ -350,6 +351,17 @@ namespace Action_Delay_API_Core.Models.Local
 
         public string ScriptUrl { get; set; }
 
+    }
+
+    public class BunnyShieldRuleDelayJobConfig : BaseConfig
+    {
+        public string API_Key { get; set; }
+
+        /// <summary>Id of an existing custom WAF rule on a Shield zone that is in Block mode; the job rewrites its value every run.</summary>
+        public string RuleId { get; set; }
+
+        /// <summary>Hostname of the pull zone the Shield zone protects.</summary>
+        public string TargetHostname { get; set; }
     }
 
     public class BunnyEdgeRuleDelayJobConfig : BaseConfig
