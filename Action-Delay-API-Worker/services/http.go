@@ -35,7 +35,7 @@ import (
 )
 
 // WorkerVersion is sent as X-Action-Delay-API-Worker-Version and reported in build_info.
-const WorkerVersion = "2.3.3-go"
+const WorkerVersion = "2.3.4-go"
 
 const maxBodySize = 10 * 1024 * 1024 // 10 MB
 
@@ -80,6 +80,12 @@ type httpPhaseTimings struct {
 	wroteRequest              time.Time
 	gotFirstByte              time.Time
 	bodyReadDone              time.Time
+	// When the request was given its connection, and how long this request's own DNS lookup had
+	// taken by then (0 if it had not finished). With a pool the transport may start a dial for a
+	// request and then hand it a connection that became free first; that dial carries on in the
+	// background, and what it does after this point was not on the request's path.
+	gotConn      time.Time
+	dnsAtGotConn time.Duration
 }
 
 // phaseRecorder guards httpPhaseTimings: httptrace callbacks fire on transport goroutines for
@@ -484,7 +490,9 @@ func (s *HTTPService) doAttempt(ctx context.Context, req *models.HTTPRequest, bo
 
 	resp, err := s.doRequest(ctx, req, bodyBytes, &dnsTime, rec)
 	if err != nil {
-		if t := rec.snapshot(); !t.tlsStart.IsZero() && (t.tlsDone.IsZero() || t.tlsFailed) {
+		// A request that was given a connection did not fail in its own handshake, whatever a dial
+		// it left behind is doing.
+		if t := rec.snapshot(); t.gotConn.IsZero() && !t.tlsStart.IsZero() && (t.tlsDone.IsZero() || t.tlsFailed) {
 			err = &tlsHandshakeError{err}
 		}
 		return nil, err
@@ -514,6 +522,18 @@ func (s *HTTPService) doAttempt(ctx context.Context, req *models.HTTPRequest, bo
 	// body is read, so building the request (e.g. a random body) is not counted.
 	a.elapsed = end.Sub(a.timings.sent)
 	a.dns = time.Duration(dnsTime.Load())
+	if got := a.timings.gotConn; !got.IsZero() {
+		// Only what this request's own dial had done by the time it got a connection was on its
+		// path: a lookup, connect or handshake that finished later belongs to an abandoned dial,
+		// so it is neither subtracted nor reported. (HTTP/3 has no GotConn and keeps dnsTime.)
+		a.dns = a.timings.dnsAtGotConn
+		if a.timings.connectDone.IsZero() || a.timings.connectDone.After(got) {
+			a.timings.connectStart, a.timings.connectDone = time.Time{}, time.Time{}
+		}
+		if a.timings.tlsDone.IsZero() || a.timings.tlsDone.After(got) {
+			a.timings.tlsStart, a.timings.tlsDone = time.Time{}, time.Time{}
+		}
+	}
 	return a, nil
 }
 
@@ -635,7 +655,8 @@ func classifyRequestError(err error) string {
 		return models.FailureConnect
 	case errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF),
 		errors.As(err, &opErr) && (opErr.Op == "read" || opErr.Op == "write"),
-		strings.Contains(err.Error(), "http2:"), strings.Contains(err.Error(), "malformed HTTP"):
+		strings.Contains(err.Error(), "http2:"), strings.Contains(err.Error(), "malformed HTTP"),
+		strings.Contains(err.Error(), "malformed MIME header"):
 		return models.FailureProtocol
 	}
 	return models.FailureInternal
@@ -772,6 +793,7 @@ func (s *HTTPService) doRequest(ctx context.Context, req *models.HTTPRequest, bo
 		},
 		GotConn: func(info httptrace.GotConnInfo) {
 			metrics.HTTPConn(httpReq.URL.Hostname(), info.Reused)
+			stamp(func(t *httpPhaseTimings, n time.Time) { t.gotConn, t.dnsAtGotConn = n, time.Duration(dnsTime.Load()) })
 		},
 	}
 	ctx = httptrace.WithClientTrace(ctx, trace)

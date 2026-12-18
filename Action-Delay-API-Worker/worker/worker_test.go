@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"action-delay-api-worker/config"
+	"action-delay-api-worker/models"
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/nats-io/nats.go"
@@ -69,5 +70,28 @@ func TestResolvConfNameservers(t *testing.T) {
 	got := resolvConfNameservers(path)
 	if len(got) != 2 || got[0] != "1.1.1.1" || got[1] != "100.100.100.100" {
 		t.Fatalf("got %v", got)
+	}
+}
+
+// A reply too big for NATS is re-sent without its body, keeping what Core needs to classify it.
+func TestWithoutBody(t *testing.T) {
+	ms := 12.5
+	resp := &models.HTTPResponse{WasSuccess: true, StatusCode: 200, Body: "big", ResponseTimeMs: &ms,
+		Headers: map[string]string{"colo": "1"}}
+	small, ok := withoutBody(resp).(*models.HTTPResponse)
+	if !ok {
+		t.Fatal("no fallback for a response with a body")
+	}
+	if small.Body != "" || small.WasSuccess || !small.ProxyFailure || small.FailureKind != models.FailureBodyTooLarge {
+		t.Errorf("fallback = %+v, want a body_too_large proxy failure with no body", small)
+	}
+	if small.ResponseTimeMs != resp.ResponseTimeMs || small.Headers["colo"] != "1" {
+		t.Errorf("fallback lost the timing or headers: %+v", small)
+	}
+	if resp.Body != "big" || !resp.WasSuccess {
+		t.Error("original response was modified")
+	}
+	if withoutBody(&models.HTTPResponse{}) != nil || withoutBody(models.FailedDNSResponse("a", "A", "x")) != nil {
+		t.Error("fallback offered where there is no body to drop")
 	}
 }

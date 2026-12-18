@@ -36,6 +36,9 @@ func (s *PingService) PerformPing(ctx context.Context, req *models.PingRequest) 
 // maxPingCount caps a request's PingCount.
 const maxPingCount = 100
 
+// minPingWait is the least time one echo waits for its reply.
+var minPingWait = time.Second
+
 func (s *PingService) ping(ctx context.Context, req *models.PingRequest) *models.PingResponse {
 	if err := checkTargets(req.Hostname, req.CustomDNSServerOverride); err != nil {
 		return models.FailedPingResponse(err.Error())
@@ -156,8 +159,8 @@ func (s *PingService) resolveHostname(ctx context.Context, req *models.PingReque
 	return ips, nil
 }
 
-// doICMPPing sends count echo requests. Each ping may use whatever is left of ctx's deadline,
-// and only a reply carrying our ID and sequence from addr counts - a raw ICMP socket also sees
+// doICMPPing sends count echo requests. Each waits its share of ctx's deadline (at least
+// minPingWait) for the reply, so one lost echo does not use up the time for the rest, and only a reply carrying our ID and sequence from addr counts - a raw ICMP socket also sees
 // replies meant for other pings running in this process. localFailure is set when nothing could be
 // sent from this host: FailureInternal without a raw ICMP socket, FailureConnect when every write
 // failed (e.g. no route for the address family).
@@ -189,8 +192,10 @@ func (s *PingService) doICMPPing(ctx context.Context, addr net.IP, count int) (r
 	dst := net.Addr(&net.IPAddr{IP: addr})
 	reply := make([]byte, 1500)
 
+	deadline, _ := ctx.Deadline()
+	perPing := max(time.Until(deadline)/time.Duration(count), minPingWait)
+
 	for i := 0; i < count; i++ {
-		deadline, _ := ctx.Deadline()
 		if ctx.Err() != nil || !time.Now().Before(deadline) {
 			if lastErr == "" {
 				lastErr = "Timeout"
@@ -209,8 +214,12 @@ func (s *PingService) doICMPPing(ctx context.Context, addr net.IP, count int) (r
 			continue
 		}
 
-		_ = conn.SetReadDeadline(deadline)
 		start := time.Now()
+		pingDeadline := start.Add(perPing)
+		if pingDeadline.After(deadline) {
+			pingDeadline = deadline
+		}
+		_ = conn.SetReadDeadline(pingDeadline)
 		if _, err := conn.WriteTo(msgBytes, dst); err != nil {
 			lastErr = fmt.Sprintf("write error: %v", err)
 			writeFailed = true

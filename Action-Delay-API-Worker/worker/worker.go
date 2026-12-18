@@ -103,8 +103,9 @@ func resolvConfNameservers(path string) []string {
 }
 
 // shutdownGrace is how long shutdown waits for requests already being handled, so a restart
-// (e.g. during a rollout) still answers them. It covers the default 10s TimeoutMs.
-const shutdownGrace = 15 * time.Second
+// (e.g. during a rollout) still answers them. It covers Core's longest TimeoutMs (40s, Workers AI;
+// perf probes use 30s). systemd's default TimeoutStopSec (90s) leaves room for it.
+const shutdownGrace = 45 * time.Second
 
 type Worker struct {
 	cfg         *config.Config
@@ -206,7 +207,12 @@ func (w *Worker) runNATSConnection(ctx context.Context, natsURL string) {
 		default:
 		}
 
+		// Cancelled on shutdown, and when nats.go closes the connection for good (it gives up
+		// reconnecting after repeated auth errors, for one). The loop below then connects afresh
+		// instead of the worker staying up with no subscriptions.
+		connCtx, connClosed := context.WithCancel(ctx)
 		opts := []nats.Option{
+			nats.ClosedHandler(func(_ *nats.Conn) { connClosed() }),
 			nats.SetCustomDialer(&natsDialer{Dialer: net.Dialer{Timeout: nats.DefaultTimeout}}),
 			nats.MaxReconnects(-1),
 			nats.ReconnectWait(nats.DefaultReconnectWait),
@@ -229,6 +235,7 @@ func (w *Worker) runNATSConnection(ctx context.Context, natsURL string) {
 		}
 		nc, err := nats.Connect(natsURL, opts...)
 		if err != nil {
+			connClosed()
 			w.logger.Error("failed to connect to NATS", "error", err, "url", label)
 			w.updateConnectionStatus()
 			select {
@@ -250,23 +257,27 @@ func (w *Worker) runNATSConnection(ctx context.Context, natsURL string) {
 
 		var subWg sync.WaitGroup
 		subWg.Add(3)
-		go func() { defer subWg.Done(); w.subscribe(ctx, nc, "HTTP", w.handleHTTPMessage) }()
-		go func() { defer subWg.Done(); w.subscribe(ctx, nc, "DNS", w.handleDNSMessage) }()
-		go func() { defer subWg.Done(); w.subscribe(ctx, nc, "PING", w.handlePingMessage) }()
+		go func() { defer subWg.Done(); w.subscribe(connCtx, nc, "HTTP", w.handleHTTPMessage) }()
+		go func() { defer subWg.Done(); w.subscribe(connCtx, nc, "DNS", w.handleDNSMessage) }()
+		go func() { defer subWg.Done(); w.subscribe(connCtx, nc, "PING", w.handlePingMessage) }()
 		subWg.Wait()
+		connClosed()
 
 		// Subscriptions are gone; let requests already being handled reply before closing.
 		// (nc.Drain only waits for the subscription callbacks, which return immediately.)
-		w.logger.Info("waiting for in-flight requests", "url", label)
-		done := make(chan struct{})
-		go func() {
-			w.inflight.Wait()
-			close(done)
-		}()
-		select {
-		case <-done:
-		case <-time.After(shutdownGrace):
-			w.logger.Warn("in-flight requests still running at shutdown, closing anyway", "url", label)
+		// A connection that is already closed cannot carry their replies, so there is nothing to wait for.
+		if !nc.IsClosed() {
+			w.logger.Info("waiting for in-flight requests", "url", label)
+			done := make(chan struct{})
+			go func() {
+				w.inflight.Wait()
+				close(done)
+			}()
+			select {
+			case <-done:
+			case <-time.After(shutdownGrace):
+				w.logger.Warn("in-flight requests still running at shutdown, closing anyway", "url", label)
+			}
 		}
 		_ = nc.Flush()
 		nc.Close()
@@ -286,6 +297,13 @@ func (w *Worker) runNATSConnection(ctx context.Context, natsURL string) {
 
 		if ctx.Err() != nil {
 			return
+		}
+		// The connection was closed under us; pause like a failed connect before trying again.
+		w.logger.Warn("NATS connection closed unexpectedly, reconnecting", "url", label)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Second):
 		}
 	}
 }
@@ -455,15 +473,44 @@ func (w *Worker) dumpToFile(rawIn []byte, respJSON []byte) {
 	_ = os.WriteFile(fmt.Sprintf("Dump/%s.out.json", id), respJSON, 0644)
 }
 
+// withoutBody is the reply to send when resp is too big for a NATS message: the same answer with
+// the body dropped and flagged body_too_large, like a body over the HTTP read cap. nil when there
+// is no body to drop.
+func withoutBody(data any) any {
+	resp, ok := data.(*models.HTTPResponse)
+	if !ok || resp == nil || resp.Body == "" {
+		return nil
+	}
+	small := *resp
+	small.Body = ""
+	small.WasSuccess = false
+	small.StatusCode = 502
+	small.ProxyFailure = true
+	small.FailureKind = models.FailureBodyTooLarge
+	small.Info = "The Response Body was too large for a NATS reply"
+	return &small
+}
+
 func (w *Worker) reply(msg *nats.Msg, data any) {
+	if err := w.send(msg, data); errors.Is(err, nats.ErrMaxPayload) {
+		// Core would otherwise wait out its whole timeout for a reply that can never arrive.
+		if small := withoutBody(data); small != nil {
+			if err := w.send(msg, small); err != nil {
+				w.logger.Error("failed to send reply without its body", "error", err)
+			}
+		}
+	}
+}
+
+func (w *Worker) send(msg *nats.Msg, data any) error {
 	if msg.Reply == "" {
-		return
+		return nil
 	}
 
 	jsonData, err := json.Marshal(data)
 	if err != nil {
 		w.logger.Error("failed to marshal response", "error", err)
-		return
+		return err
 	}
 
 	if w.cfg.DumpToDirectoryForDictionaryTraining {
@@ -483,17 +530,18 @@ func (w *Worker) reply(msg *nats.Msg, data any) {
 
 		if err := msg.RespondMsg(replyMsg); err != nil {
 			w.logger.Error("failed to send compressed reply", "error", err)
-			return
+			return err
 		}
 		metrics.NATSMessage(subjectType(msg.Subject), "out", true, len(compressed))
-		return
+		return nil
 	}
 
 	if err := msg.Respond(jsonData); err != nil {
 		w.logger.Error("failed to send reply", "error", err)
-		return
+		return err
 	}
 	metrics.NATSMessage(subjectType(msg.Subject), "out", false, len(jsonData))
+	return nil
 }
 
 // subjectType is the request type for metrics: "HTTP-AMS" -> "http".
