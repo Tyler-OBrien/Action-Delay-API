@@ -130,7 +130,7 @@ public class PerfJobOutcomeTests : IDisposable
     }
 
     [Fact]
-    public async Task WarmupFailure_DropsTheLocationWithoutCountingItAsAFailure()
+    public async Task WarmupFailure_IsRecordedAsTheLocationsResultAndTheProbeIsNotSent()
     {
         _configMock.Object.Value.PerfConfig!.BasicDownloadJobList[0].DisablePrewarmup = false;
         _queueMock
@@ -151,8 +151,14 @@ public class PerfJobOutcomeTests : IDisposable
 
         var run = Assert.Single(_emittedRuns);
         Assert.Equal("Success", run.RunStatus);
-        var row = Assert.Single(_emittedLocations);
-        Assert.Equal("location2", row.LocationName);
+        Assert.Equal(2, _emittedLocations.Count);
+        // A probe on the cold connection would have been recorded as a normal (slower) sample.
+        var failed = Assert.Single(_emittedLocations, row => row.LocationName == "location1");
+        Assert.Equal("Failure", failed.RunStatus);
+        Assert.Equal("transport_failed", failed.Outcome);
+        Assert.Equal("Success", Assert.Single(_emittedLocations, row => row.LocationName == "location2").RunStatus);
+        _queueMock.Verify(x => x.HTTP(It.Is<NATSHttpRequest>(request => request.URL.EndsWith("/") == false),
+            It.Is<Location>(location => location.Name == "location1"), It.IsAny<CancellationToken>(), It.IsAny<int>()), Times.Never);
     }
 
     // Deliberately no success-path test here. GenericDownloadBaseJob.BaseRun contains an unconditional

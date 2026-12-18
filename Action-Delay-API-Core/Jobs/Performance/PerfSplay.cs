@@ -74,15 +74,16 @@ namespace Action_Delay_API_Core.Jobs.Performance
 
         /// <summary>
         /// Waits for the probe's slot, then warms the location (null = no warmup), then runs the probe.
-        /// Returns null when warmup failed: the location sits this run out, as it always has.
+        /// <paramref name="warm"/> returns null once the location is warm. Anything else is the failed
+        /// warmup, which becomes the result and the probe is not sent (see <see cref="PerfProbe.Warm"/>).
         /// </summary>
-        public static async Task<T?> RunInSlot<T>(DateTime slotUtc, Func<Task<bool>>? warm, Func<Task<T>> probe) where T : class
+        public static async Task<T?> RunInSlot<T>(DateTime slotUtc, Func<Task<T?>>? warm, Func<Task<T>> probe) where T : class
         {
             var wait = slotUtc - DateTime.UtcNow;
             if (wait > TimeSpan.Zero)
                 await Task.Delay(wait);
-            if (warm != null && await warm() == false)
-                return null;
+            if (warm != null && await warm() is { } warmupFailure)
+                return warmupFailure;
             return await probe();
         }
     }

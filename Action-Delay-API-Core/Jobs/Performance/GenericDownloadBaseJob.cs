@@ -207,6 +207,8 @@ namespace Action_Delay_API_Core.Jobs.Performance
 
             var cancellationTokenSource = new CancellationTokenSource();
 
+            var runStartUtc = DateTime.UtcNow;
+
             var runningLocations = new Dictionary<(Location location, int num), Task<Result<SerializableHttpResponse>?>>();
 
             var finishedLocationStatus = new List<PerformanceLocationReturn>();
@@ -222,11 +224,12 @@ namespace Action_Delay_API_Core.Jobs.Performance
             // Each request waits for its slot in the minute. The location is warmed right before its first request.
             foreach (var location in locations)
             {
-                Func<Task<bool>>? warm = null;
+                Func<Task<Result<SerializableHttpResponse>?>>? warm = null;
                 if (downloadJobConfig.DisablePrewarmup == false)
                 {
-                    var warmTask = new Lazy<Task<bool>>(() => TryWarmLocation(location, downloadJobConfig, resolvedDnsNameserverIP, cancellationTokenSource.Token));
-                    warm = () => warmTask.Value;
+                    warm = PerfProbe.WarmOnce(() => PerfProbe.Warm(
+                        () => SendRequestWarmup(location, downloadJobConfig, resolvedDnsNameserverIP, CancellationToken.None),
+                        _logger, name, location, cancellationTokenSource.Token));
                 }
 
                 for (int i = 0; i < requestCount; i++)
@@ -254,13 +257,6 @@ namespace Action_Delay_API_Core.Jobs.Performance
                         try
                         {
                             taskResult = await completedTask.WaitAsync(TimeSpan.FromMinutes(2), cancellationTokenSource.Token); 
-                            if (taskResult == null)
-                            {
-                                // Warmup failed, so this location sits the run out rather than counting as a failure.
-                                runningLocations.Remove(completedKvp);
-                                runCounts--;
-                                continue;
-                            }
                         }
                         catch (OperationCanceledException ex)
                         {
@@ -302,7 +298,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
                             finishedLocationStatus.Add(
                                 new PerformanceLocationReturn(completedLocation, tryGetValue.WasSuccess,
                                     (uint)(tryGetValue.ResponseTimeMs.HasValue == false ? 0 : tryGetValue.ResponseTimeMs.Value) ,
-                                    tryGetValue.ResponseUTC ?? DateTime.UtcNow,
+                                    PerfProbe.RunTime(tryGetValue.ResponseUTC, runStartUtc, _logger, completedLocation),
                                     GetColoId(tryGetValue.Headers), TryGetBindingDir(tryGetValue.Headers)) { Outcome = RunOutcome.Deployed });
 
                         }
@@ -311,7 +307,9 @@ namespace Action_Delay_API_Core.Jobs.Performance
                             // One rule for "whose fault was this", shared with the propagation jobs.
                             var probeVerdict = RunLocationResult.FromProbe(tryGetValue, tryGetValue.ResponseTimeMs, -1);
                             _logger.LogInformation($"Non-Success for {name}, location: {completedLocation.DisplayName ?? completedLocation.Name}, status: {tryGetValue.StatusCode} and error looks like: {tryGetValue.Body?.IntelligentCloudflareErrorsS3FriendlyTruncate(50)}");
-                            if (tryGetValue.ProxyFailure == false)
+                            if (tryGetValue.FailureKind == ProbeFailureKind.Timeout)
+                                errors.Add(PerfProbe.TimeoutError(tryGetValue, completedLocation));
+                            else if (tryGetValue.ProxyFailure == false)
                             {
                                 var newError = new CustomAPIErrorPerf(
                                     tryGetValue.Body?.IntelligentCloudflareErrorsS3FriendlyTruncate(255) ??
@@ -327,7 +325,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
                             finishedLocationStatus.Add(
                                 new PerformanceLocationReturn(completedLocation, tryGetValue.WasSuccess,
                                     (uint)(tryGetValue?.ResponseTimeMs.HasValue == false ? 0 : tryGetValue!.ResponseTimeMs!.Value),
-                                    tryGetValue.ResponseUTC ?? DateTime.UtcNow,
+                                    PerfProbe.RunTime(tryGetValue.ResponseUTC, runStartUtc, _logger, completedLocation),
                                     GetColoId(tryGetValue.Headers), TryGetBindingDir(tryGetValue.Headers))
                                 {
                                     Outcome = probeVerdict.Outcome,
@@ -378,8 +376,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
                 }
 
                 var runStatus = (finishedLocationStatus.All(kvp => kvp.Success) ||
-                                 (finishedLocationStatus.Count(kvp => kvp.Success) >=
-                                  (runCounts / 2)))
+                                 PerfProbe.MeetsSuccessBar(finishedLocationStatus.Count(kvp => kvp.Success), runCounts))
                     ? "Success"
                     : "Failure";
 
@@ -481,22 +478,6 @@ namespace Action_Delay_API_Core.Jobs.Performance
             return null;
         }
 
-        private async Task<bool> TryWarmLocation(Location location, DownloadJobGeneric jobConfig, string? overridenCustomNameServerResolved, CancellationToken token)
-        {
-            try
-            {
-                await SendRequestWarmup(location, jobConfig, overridenCustomNameServerResolved, CancellationToken.None)
-                    .WaitAsync(TimeSpan.FromMinutes(2), token);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogCritical(ex,
-                    $"{jobConfig.Name}: Failure warming location: {location.DisplayName ?? location.Name}, removing from this run..");
-                return false;
-            }
-        }
-
         private async Task<Result<SerializableHttpResponse>> SendRequestWarmup(Location location, DownloadJobGeneric jobConfig, string? overridenCustomNameServerResolved, CancellationToken token)
         {
 
@@ -533,7 +514,8 @@ namespace Action_Delay_API_Core.Jobs.Performance
                     ReturnBodyOnError = false,
                     CustomDNSServerOverride = overridenCustomNameServerResolved,
                     DNSResolveOverride = jobConfig.DNSResolveOverride,
-                    RetriesCount = 0,
+                    // A failed warmup is recorded as the location's result, so one blip gets a second try.
+                    RetriesCount = 2,
                     ResponseHeaders = new List<string>()
                 {
                     "colo",

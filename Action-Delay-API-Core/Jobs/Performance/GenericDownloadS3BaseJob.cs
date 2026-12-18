@@ -180,6 +180,8 @@ namespace Action_Delay_API_Core.Jobs.Performance
             // Warm the same hostname the real requests will use.
             var warmupUrl = GetWarmupUrl(s3Job.Endpoint, s3Job.BucketName, s3Job.UsePathStyle is true);
 
+            var runStartUtc = DateTime.UtcNow;
+
             var runningLocations = new Dictionary<Location, Task<Result<SerializableHttpResponse>?>>();
 
             var finishedLocationStatus = new Dictionary<Location, DownloadS3PerformanceLocationReturn>();
@@ -203,7 +205,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
                 // Wait for this location's slot in the minute, then warm it and send the real request.
                 var slot = schedule.SlotFor(PerfSplay.KindS3Download, name, location.Name);
                 runningLocations[location] = PerfSplay.RunInSlot(slot,
-                    () => TryWarmLocation(name, location, () => SendRequestWarmup(location, warmupUrl, s3Job, CancellationToken.None)),
+                    () => PerfProbe.Warm(() => SendRequestWarmup(location, warmupUrl, s3Job, CancellationToken.None), _logger, name, location),
                     () => BaseRunLocation(newClient, location, objectName, getUrl, s3Job, cancellationTokenSource.Token));
             }
 
@@ -224,13 +226,6 @@ namespace Action_Delay_API_Core.Jobs.Performance
                         try
                         {
                             taskResult = await completedTask.WaitAsync(TimeSpan.FromMinutes(2), cancellationTokenSource.Token);
-                            if (taskResult == null)
-                            {
-                                // Warmup failed, so this location sits the run out rather than counting as a failure.
-                                runningLocations.Remove(completedLocation);
-                                locations.Remove(completedLocation);
-                                continue;
-                            }
                         }
                         catch (OperationCanceledException ex)
                         {
@@ -272,7 +267,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
                             finishedLocationStatus.Add(completedLocation,
                                 new DownloadS3PerformanceLocationReturn(tryGetValue.WasSuccess,
                                     (uint)(tryGetValue.ResponseTimeMs ?? 0),
-                                    tryGetValue.ResponseUTC ?? DateTime.UtcNow,
+                                    PerfProbe.RunTime(tryGetValue.ResponseUTC, runStartUtc, _logger, completedLocation),
                                     GetColoId(tryGetValue.Headers), TryGetBindingDir(tryGetValue.Headers)) { Outcome = RunOutcome.Deployed });
 
                         }
@@ -282,7 +277,9 @@ namespace Action_Delay_API_Core.Jobs.Performance
                             var probeVerdict = RunLocationResult.FromProbe(tryGetValue, tryGetValue.ResponseTimeMs, -1);
                             _logger.LogInformation(
                                 $"Non-Success for {name}, location: {completedLocation.DisplayName ?? completedLocation.Name}, status: {tryGetValue.StatusCode} and error looks like: {tryGetValue.Body?.IntelligentCloudflareErrorsS3FriendlyTruncate(75)}, info: {tryGetValue.Info}");
-                            if (tryGetValue.ProxyFailure == false)
+                            if (tryGetValue.FailureKind == ProbeFailureKind.Timeout)
+                                errors.Add(PerfProbe.TimeoutError(tryGetValue, completedLocation));
+                            else if (tryGetValue.ProxyFailure == false)
                             {
                                 var newError = new CustomAPIErrorPerf(
                                     tryGetValue.Body?.IntelligentCloudflareErrorsS3FriendlyTruncate(255),
@@ -299,7 +296,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
                                     (uint)(tryGetValue?.ResponseTimeMs.HasValue == false
                                         ? 0
                                         : tryGetValue!.ResponseTimeMs!.Value),
-                                    tryGetValue.ResponseUTC ?? DateTime.UtcNow,
+                                    PerfProbe.RunTime(tryGetValue.ResponseUTC, runStartUtc, _logger, completedLocation),
                                     GetColoId(tryGetValue.Headers), TryGetBindingDir(tryGetValue.Headers))
                                 {
                                     Outcome = probeVerdict.Outcome,
@@ -349,8 +346,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
                 }
 
                 var runStatus = (finishedLocationStatus.All(kvp => kvp.Value.Success) ||
-                                 (finishedLocationStatus.Count(kvp => kvp.Value.Success) >=
-                                  (locations.Count() / 2)))
+                                 PerfProbe.MeetsSuccessBar(finishedLocationStatus.Count(kvp => kvp.Value.Success), locations.Count()))
                     ? "Success"
                     : "Failure";
 
@@ -450,21 +446,6 @@ namespace Action_Delay_API_Core.Jobs.Performance
                     return trySplit[1];
             }
             return null;
-        }
-
-        private async Task<bool> TryWarmLocation(string name, Location location, Func<Task> warmup)
-        {
-            try
-            {
-                await warmup().WaitAsync(TimeSpan.FromMinutes(2));
-                return true;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogCritical(ex,
-                    $"{name}: Failure warming location: {location.DisplayName ?? location.Name}, removing from this run");
-                return false;
-            }
         }
 
         private async Task<Result<SerializableHttpResponse>> SendRequestWarmup(Location location, string url, DownloadS3Job job,
