@@ -519,6 +519,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
 
         public async Task InsertRunFailure(string errorCause, CustomAPIError? customApiError)
         {
+            RunFailureRecorded = true;
             try
             {
                 if (customApiError != null)

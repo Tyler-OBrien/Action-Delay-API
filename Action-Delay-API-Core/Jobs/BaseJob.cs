@@ -347,8 +347,16 @@ public abstract class BaseJob
         }
     }
 
+    /// <summary>
+    /// True once this run has been written out as a failure. The scheduler's retry exists for
+    /// failures that left no record (database or connection trouble); retrying a recorded one would
+    /// write the same scheduled run several times and call the provider's API again.
+    /// </summary>
+    public bool RunFailureRecorded { get; protected set; }
+
     public async Task InsertRunFailure(string errorCause, CustomAPIError? customApiError)
     {
+        RunFailureRecorded = true;
         try
         {
             if (customApiError != null)

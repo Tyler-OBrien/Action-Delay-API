@@ -91,7 +91,7 @@ Jobs are auto-discovered via reflection at startup — any class inheriting `Bas
 
 The `Worker` BackgroundService loops every 1 second, checks each job's `NextExecutionTime`, and fires jobs as fire-and-forget tasks. Jobs can run concurrently across different job types.
 
-`RunJobAsync()` retries up to 3 times with exponential backoff (`min(500ms × 4^attempt, 5000ms)`, max total 50 seconds). Each retry creates a **fresh DI service scope** to recover from transient EF Core / connection state issues.
+`RunJobAsync()` retries up to 3 times with exponential backoff (`min(500ms × 4^attempt, 5000ms)`, max total 50 seconds). Each retry creates a **fresh DI service scope** to recover from transient EF Core / connection state issues. A run that already recorded its failure (`RunFailureRecorded`, set by `InsertRunFailure` when `RunAction()` throws) is not retried: the next scheduled slot is the retry, so one slot writes one row and makes one API call.
 
 ### Queue / Transport
 

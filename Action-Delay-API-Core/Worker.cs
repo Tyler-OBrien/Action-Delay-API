@@ -182,6 +182,13 @@ namespace Action_Delay_API_Core
                             _logger.LogError(ex, $"Failure Job {job.Name} failed");
                         SentrySdk.CaptureException(ex);
 
+                        if (job.RunFailureRecorded)
+                        {
+                            // Already written out as this slot's run; the next slot is the retry.
+                            _logger.LogInformation($"Not retrying {job.Name}, its failure is recorded as this run's result");
+                            break;
+                        }
+
                         if (attempt == maxRetries - 1)
                         {
                             _logger.LogError($"All {maxRetries} attempts failed for {job.Name}");
