@@ -40,6 +40,8 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Bunny
 
         public override int TargetExecutionSecond => 45;
 
+        public override bool OverlapProbes => _config.BunnyCacheJob?.OverlapProbes ?? false;
+
         public override bool Enabled => _config.BunnyCacheJob != null && (_config.BunnyCacheJob.Enabled.HasValue == false || _config.BunnyCacheJob is { Enabled: true });
 
         public override async Task HandleCompletion()

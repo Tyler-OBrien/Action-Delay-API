@@ -36,6 +36,8 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Bunny
 
         public override int TargetExecutionSecond => 15;
 
+        public override bool OverlapProbes => _config.BunnyShieldRuleJob?.OverlapProbes ?? false;
+
         public override bool Enabled => _config.BunnyShieldRuleJob != null &&
                                         (_config.BunnyShieldRuleJob.Enabled.HasValue == false || _config.BunnyShieldRuleJob is
                                             { Enabled: true });

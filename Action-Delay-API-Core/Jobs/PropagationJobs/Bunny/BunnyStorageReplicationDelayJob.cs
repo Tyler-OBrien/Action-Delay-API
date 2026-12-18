@@ -26,6 +26,8 @@ namespace Action_Delay_API_Core.Jobs
 
         internal BunnyUploadReplicationDelayJobConfig? _jobConfig;
 
+        public override bool OverlapProbes => _jobConfig?.OverlapProbes ?? false;
+
         public override bool Enabled => _jobConfig != null && (_jobConfig.Enabled.HasValue == false || _jobConfig is { Enabled: true });
 
 
