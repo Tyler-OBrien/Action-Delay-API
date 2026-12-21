@@ -33,7 +33,7 @@ pnpm pagespreview     # Preview via Wrangler (simulates CF Pages environment)
 **Site sections:**
 - `/` — landing page with monitoring type overview cards
 - `/delay` — Cloudflare propagation delay jobs grid with filter, stats bar (overall analytics), incident badges
-- `/delay/[internalJobName]` — job detail: run stats, SmartGraph (run + API latency), ErrorGraph, RegionGraphLazy, live location table
+- `/job/[internalJobName]` — job detail: run stats, SmartGraph (run + API latency), ErrorGraph, RegionGraphLazy, live location table
 - `/delay/overview` — aggregated overview SmartGraph
 - `/perf` — performance jobs grid with filter
 - `/perf/[internalJobName]` — performance job detail with SmartGraph (API latency), ErrorGraph, location table, RegionGraphLazy
@@ -46,6 +46,32 @@ pnpm pagespreview     # Preview via Wrangler (simulates CF Pages environment)
 - `/compare` — put any two things on one axis (jobs, providers, models, regions). The only
   page backed by the **GraphQL** endpoint rather than the REST API; see "Comparison" below
 - `/graph/[...type]` — standalone fullscreen graph pages
+
+## For search engines and agents
+
+All answered by this Worker; check with `POST https://isitagentready.com/api/scan {"url": "https://delay.chaika.me"}`.
+
+- `src/components/MainHead.astro` writes the canonical link (one trailing slash, no query), the social card
+  (`public/og.png`), JSON-LD (`structured` prop of `BaseLayout`) and `noindex` (404, `/digest`, `/graph` embeds).
+  It appends the site name to every title. `src/lib/site.ts` holds the site's name and URLs; `isFilePath` lists
+  file endings explicitly because model names end in things like `-v1.5`.
+- `src/middleware.ts`: a page asked for with `Accept: text/markdown`, or at its address plus `.md` (`/about.md`,
+  `/job/worker.md`, `/index.md`), is rendered as usual and converted by `src/lib/markdown.ts` (only `<main>` is
+  kept; `role="status"` and `cursor-help` elements are dropped). Charts are client-only, so the Markdown has the
+  current figures and no series. HTML pages get `Vary: Accept` and `Link` headers. The middleware also answers
+  `/.well-known/*`, `/mcp` and `/mcp/server-card` from `src/lib/agent/` (API catalog, AI catalog, agent skill,
+  search, and a stateless MCP server with five read-only tools).
+- `src/pages/robots.txt.ts` (everything allowed, AI crawlers named, Content-Signal all yes, AI training included),
+  `sitemap.xml.ts` (index), `sitemap-pages.xml.ts` (fixed list; add a new page there), `sitemap-jobs.xml.ts` (every
+  delay, perf and AI job that ran in the last week, from the API), `llms.txt.ts`, `llms-full.txt.ts`.
+- The texts are in `src/lib/agent/docs.ts` and describe the REST API endpoint by endpoint. They were checked
+  against live responses: when the API changes, change them too. `src/lib/agent/data.ts` is the shared job list
+  (`catalog()`: hidden jobs and anything not run in a week are left out).
+- `BaseLayout.astro` registers three WebMCP tools on page load (`get_status`, `get_job`, `search_site`).
+- An unknown job name on `/job/`, `/perf/` or `/ai/` answers the 404 page with status 404.
+- Checks: `pnpm test:markdown` (converter, path helpers, sitemap XML).
+- Not offered on purpose, since the site has no sign-in and no agent of its own: OAuth/OIDC discovery, protected
+  resource metadata, `auth.md`, an A2A agent card, Personal Agent Protocol.
 
 ## Component Patterns
 

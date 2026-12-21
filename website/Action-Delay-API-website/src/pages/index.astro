@@ -2,6 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Hero from "../components/Hero.astro";
 import StatusDashboard from "../components/StatusDashboard.astro";
+import { API_URL, SITE_DESCRIPTION, SITE_NAME, SITE_SUMMARY, SITE_URL } from "../lib/site";
 
 const sections = [
   { label: "Delay Jobs", href: "/delay/" },
@@ -15,6 +16,10 @@ const sections = [
 <BaseLayout
   title="Action-Delay-API — Cloudflare Status"
   description="Live propagation-delay status for Cloudflare configuration changes, measured from distributed probe locations worldwide."
+  structured={[
+    { "@type": "WebSite", name: SITE_NAME, url: `${SITE_URL}/`, description: SITE_DESCRIPTION },
+    { "@type": "Dataset", name: "Cloudflare configuration propagation delay", description: SITE_SUMMARY, url: `${SITE_URL}/`, isAccessibleForFree: true, temporalCoverage: "2023-07/..", distribution: [{ "@type": "DataDownload", encodingFormat: "application/json", contentUrl: `${API_URL}/v2/jobs/type/CloudflareDelay` }] },
+  ]}
 >
   <div class="stack gap-20">
     <main id="main-content" tabindex="-1" class="wrapper stack gap-8">

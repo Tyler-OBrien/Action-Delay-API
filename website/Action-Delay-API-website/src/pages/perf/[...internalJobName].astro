@@ -7,6 +7,7 @@ import SmartGraph from '../../components/graph/SmartGraph.js';
 import ErrorGraph from '../../components/graph/ErrorGraph.js';
 import RegionGraph from '../../components/graph/RegionGraph.js';
 import JobDetailHeader from '../../components/JobDetailHeader.astro';
+import { jobStructured } from '../../lib/site';
 import PercentileBands from '../../components/insights/PercentileBands.jsx';
 import LocationBreakdown from '../../components/insights/LocationBreakdown.jsx';
 import JobTimeOfDay from '../../components/insights/JobTimeOfDay.jsx';
@@ -19,6 +20,8 @@ interface Props {
 const { internalJobName } = Astro.params;
 
 const jobResp = await fetch("https://delay.cloudflare.chaika.me/v2/jobs/" + internalJobName);
+// A name the API doesn't know is a missing page, not an empty one
+if (jobResp.status === 404) return Astro.rewrite("/404");
 const job: Job = (await jobResp.json()).data;
 
 const quickAnalyticsResponse = await fetch('https://delay.cloudflare.chaika.me/v1/quick/QuickAnalytics/' + (job.internalJobName ?? job.jobName));
@@ -30,7 +33,7 @@ if (quickAnalyticsResponse.ok) {
 const enc = job.internalJobName;
 ---
 
-<BaseLayout title={job?.jobName ?? ""} description={job?.jobDescription ?? ""}>
+<BaseLayout title={job?.jobName ?? ""} description={job?.jobDescription ?? ""} structured={jobStructured({ name: "Performance", path: "/perf/" }, job, Astro.url.pathname)}>
 	<main id="main-content" tabindex="-1" class="stack gap-6">
 		<header class="wrapper stack gap-3">
 			<a class="back-link" href="/perf/"><Icon icon="arrow-left" />Performance</a>

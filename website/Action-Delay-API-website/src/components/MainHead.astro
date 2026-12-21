@@ -1,32 +1,69 @@
 ---
 import '../styles/global.css';
+import { absolute, canonicalPath, markdownPath, SEARCH_ENDPOINT, SEARCH_INSTRUCTIONS, SITE_DESCRIPTION, SITE_NAME } from '../lib/site';
 
 interface Props {
 	title?: string | undefined;
 	description?: string | undefined;
+	/** Keep the page out of search results: an error page, an embed, or something unlinked. */
+	noindex?: boolean | undefined;
+	/** schema.org objects describing the page, written as JSON-LD. */
+	structured?: Record<string, unknown>[] | undefined;
 }
 
-const {
-	title = 'Action Delay API',
-	description = 'Action Delay API',
-} = Astro.props;
+const { title: given, description: givenDescription, noindex = false, structured = [] } = Astro.props;
+const description = givenDescription || SITE_DESCRIPTION;
+// Every title names the site once; the social card shows the page's own part
+const shown = (given || SITE_NAME).replace(/\s*[|—·-]\s*Action-Delay-API$/, '').replace(/^Action-Delay-API\s*[|—·-]\s*/, '');
+const title = shown === SITE_NAME ? SITE_NAME : `${shown} | ${SITE_NAME}`;
+// One address per page: no query string, one trailing slash
+const path = canonicalPath(Astro.url.pathname);
+const canonical = absolute(path);
+const image = absolute('/og.png');
+// "<" can't end a script element from inside a string this way
+const jsonLd = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
 ---
 
 <meta charset="UTF-8" />
-<meta name="description" property="og:description" content={description} />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="generator" content={Astro.generator} />
 <title>{title}</title>
+<meta name="description" content={description} />
+<link rel="canonical" href={canonical} />
+<meta name="robots" content={noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large, max-snippet:-1'} />
+<meta name="generator" content={Astro.generator} />
+
+<meta property="og:site_name" content={SITE_NAME} />
+<meta property="og:type" content="website" />
+<meta property="og:title" content={shown} />
+<meta property="og:description" content={description} />
+<meta property="og:url" content={canonical} />
+<meta property="og:image" content={image} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Action-Delay-API: how long Cloudflare changes take to reach the edge" />
+<meta property="og:locale" content="en_US" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content={shown} />
+<meta name="twitter:description" content={description} />
+<meta name="twitter:image" content={image} />
 
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-<!--  
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link
-	href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,700;1,400&family=Rubik:wght@500;600&display=swap"
-	rel="stylesheet"
-/>
--->
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="sitemap" type="application/xml" href="/sitemap.xml" />
+
+<!-- For programs: this page as Markdown, a guide to the site, and where its API and tools are -->
+<link rel="alternate" type="text/markdown" href={markdownPath(path)} />
+<link rel="describedby" type="text/plain" href="/llms.txt" />
+<link rel="ai-catalog" href="/.well-known/ai-catalog.json" />
+<link rel="api-catalog" href="/.well-known/api-catalog" />
+<meta name="agent:instructions" content={SEARCH_INSTRUCTIONS} />
+<meta name="agent:endpoint" content={SEARCH_ENDPOINT} />
+<meta name="agent:method" content="GET" />
+
+{structured.map((item) => <script is:inline type="application/ld+json" set:html={jsonLd({ '@context': 'https://schema.org', ...item })} />)}
+
 <script is:inline>
 	// This code is inlined in the head to make dark mode instant & blocking.
 	const getThemePreference = () => {

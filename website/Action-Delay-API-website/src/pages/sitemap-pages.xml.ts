@@ -1,0 +1,10 @@
+// The pages that are always there. /digest, the chart embeds under /graph and the old addresses that redirect
+// are left out on purpose.
+
+import type { APIRoute } from "astro";
+import { urlset, XML_HEADERS } from "../lib/sitemap";
+import { SITE_URL } from "../lib/site";
+
+const PATHS = ["/", "/delay/", "/delay/overview/", "/perf/", "/ai/", "/ai/overview/", "/routing/", "/locations/", "/about/"];
+
+export const GET: APIRoute = () => new Response(urlset(PATHS.map((path) => ({ loc: `${SITE_URL}${path}` }))), { headers: XML_HEADERS });

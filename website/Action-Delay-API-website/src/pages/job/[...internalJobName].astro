@@ -11,6 +11,7 @@ import PercentileBands from '../../components/insights/PercentileBands.jsx';
 import LocationBreakdown from '../../components/insights/LocationBreakdown.jsx';
 import JobTimeOfDay from '../../components/insights/JobTimeOfDay.jsx';
 import { PROPAGATION_DELAY_JOBS } from '../../data/jobCategories';
+import { jobStructured } from '../../lib/site';
 
 interface Props {
 	internalJobName: string;
@@ -19,6 +20,8 @@ interface Props {
 const { internalJobName } = Astro.params;
 
 const jobResp = await fetch("https://delay.cloudflare.chaika.me/v2/jobs/" + internalJobName);
+// A name the API doesn't know is a missing page, not an empty one
+if (jobResp.status === 404) return Astro.rewrite("/404");
 let job: Job = (await jobResp.json()).data;
 if (!job) {
 	job = { internalJobName: internalJobName ?? '' } as Job;
@@ -36,7 +39,7 @@ const enc = job.internalJobName;
 const hasEdgeLatency = PROPAGATION_DELAY_JOBS.has(job.internalJobName) || job.internalJobName === 'workertesting';
 ---
 
-<BaseLayout title={job?.jobName ?? ""} description={job?.jobDescription ?? ""}>
+<BaseLayout title={job?.jobName ?? ""} description={job?.jobDescription ?? ""} structured={jobStructured({ name: "Cloudflare Delay", path: "/delay/" }, job, Astro.url.pathname)}>
 	<main id="main-content" tabindex="-1" class="stack gap-6">
 		<header class="wrapper stack gap-3">
 			<a class="back-link" href="/delay/"><Icon icon="arrow-left" />Cloudflare Delay</a>

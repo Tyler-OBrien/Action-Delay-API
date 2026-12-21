@@ -10,14 +10,16 @@ import Footer from '../components/Footer.astro';
 interface Props {
 	title?: string | undefined;
 	description?: string | undefined;
+	noindex?: boolean | undefined;
+	structured?: Record<string, unknown>[] | undefined;
 }
 
-const { title, description } = Astro.props;
+const { title, description, noindex, structured } = Astro.props;
 ---
 
 <html lang="en">
 	<head>
-		<MainHead title={title} description={description} />
+		<MainHead title={title} description={description} noindex={noindex} structured={structured} />
 	</head>
 	<body>
 		<a class="skip-link" href="#main-content">Skip to content</a>
@@ -39,6 +41,65 @@ const { title, description } = Astro.props;
                 details?.addEventListener('toggle', load);
                 load();
             });
+			// WebMCP: an agent driving this browser can call these directly. All of them read the site's public data
+			const API = 'https://delay.cloudflare.chaika.me';
+			const jobSummary = (job: any) => ({
+				name: job.internalJobName, title: job.jobName, description: job.jobDescription,
+				currentRunStatus: job.currentRunStatus, currentRunLengthMs: job.currentRunLengthMs,
+				lastRunStatus: job.lastRunStatus, lastRunLengthMs: job.lastRunLengthMs,
+			});
+			const agentTools = [
+				{
+					name: 'get_status',
+					title: 'Current Cloudflare delays',
+					description: 'The latest propagation delay (milliseconds) and state of every Cloudflare delay job monitored by Action-Delay-API: DNS, Workers, WAF rules, cache purge and more.',
+					inputSchema: { type: 'object', properties: {} },
+					execute: async () => {
+						const body = await (await fetch(`${API}/v2/jobs/type/CloudflareDelay`)).json();
+						return { jobs: (body.data ?? []).filter((job: any) => job.internalJobName !== 'workertesting').map((job: any) => ({ ...jobSummary(job), url: `${location.origin}/job/${job.internalJobName}/` })) };
+					},
+				},
+				{
+					name: 'get_job',
+					title: 'Get a job',
+					description: 'One monitored job by its internal name (such as dns, worker, purge): what it measures and its last and current run in milliseconds.',
+					inputSchema: { type: 'object', properties: { name: { type: 'string', description: 'The internal job name, as returned by get_status.' } }, required: ['name'] },
+					execute: async (input: { name?: string }) => {
+						const response = await fetch(`${API}/v2/jobs/${encodeURIComponent(String(input?.name ?? ''))}`);
+						const body = await response.json();
+						if (!response.ok || !body.data) throw new Error(body.error?.message ?? 'No such job.');
+						return jobSummary(body.data);
+					},
+				},
+				{
+					name: 'search_site',
+					title: 'Search Action-Delay-API',
+					description: 'Find delay jobs, performance tests, Workers AI models and probe locations by name. Returns Markdown with links.',
+					inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+					execute: async (input: { query?: string }) => {
+						const response = await fetch(`/.well-known/search?q=${encodeURIComponent(String(input?.query ?? ''))}`);
+						return { markdown: await response.text() };
+					},
+				},
+			];
+			const outputSchema = { type: 'object' };
+			const toolManager = (window as any).toolManager;
+			const modelContext = (document as any).modelContext ?? (navigator as any).modelContext;
+			for (const tool of agentTools) {
+				try {
+					if (toolManager?.registerTool) {
+						toolManager.registerTool({
+							name: tool.name, title: tool.title, execute: tool.execute, annotations: { readOnlyHint: true },
+							naturalLanguageProperties: { description: tool.description, inputSchema: tool.inputSchema, outputSchema },
+						});
+					} else if (modelContext?.registerTool) {
+						modelContext.registerTool({ ...tool, annotations: { readOnlyHint: true } });
+					}
+				} catch {
+					// a browser without the API, or with an older shape of it
+				}
+			}
+
 			// Add “loaded” class once the document has completely loaded.
 			addEventListener('load', () => document.documentElement.classList.add('loaded'));
 		</script>
