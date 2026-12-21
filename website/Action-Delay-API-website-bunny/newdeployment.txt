@@ -13,6 +13,11 @@ npx esbuild ./dist/server/entry.mjs --bundle --outfile=index.mjs --format=esm --
 
 Then, we have to manually pick apart/modify the index.mjs
 
+NOTE (Dec 2026): with the current adapter the bundle has no `jsr` refs and no remoteAddr use left, so steps 3 and
+the Remoteaddr part of step 4 are no-ops. The one hand edit is in start(): replace the `_server = Deno.serve({...},
+handler);` statement with `Bunny.v1.serve(handler);` and comment out the `_startPromise = _server.finished;` line
+after it (leaving it throws at load: _server is undefined).
+
 3. Look for `jsr` refs, specifically reading file and resolving path. Remove them, and comment out the section which uses them
 These are the two lines to remove for now:
 import { serveFile } from "jsr:@std/http@1.0/file-server";
@@ -101,5 +106,12 @@ CURRENT PRODUCTION SETUP (as deployed):
     curl -sS "https://delay.bunny.chaika.me/" | grep -o 'content="Astro v[0-9.]*"'    # confirms fresh build
     ASSET=$(curl -sS "https://delay.bunny.chaika.me/" | grep -o '/_astro/[^"]*\.css' | head -1)
     curl -sS -o /dev/null -w "%{http_code}\n" "https://delay.bunny.chaika.me$ASSET"   # expect 200, not 404
+
+  Edge rules that run the script (both: Run Edge Script 24523 + bypass cache):
+    "make root go to astro"                 any path WITHOUT a dot (match none of /*.*)
+    "agent and crawler files go to astro"   /robots.txt, /sitemap*.xml, /llms*.txt, /.well-known/*, /*.md
+  Any other path with a dot is served from the storage zone. A new script route whose path has a dot needs a
+  pattern in the second rule.
+  "Block POST requests" is OFF on the pull zone: the MCP server at /mcp is called with POST.
 
 SSR Page w/ dynamic content example: https://delay.bunny.chaika.me/delay/

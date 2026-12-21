@@ -8,6 +8,7 @@ import ErrorGraph from '../../components/graph/ErrorGraph';
 import RegionGraph from '../../components/graph/RegionGraph.js';
 import JobDetailHeader from '../../components/JobDetailHeader.astro';
 import JobLocationsTable from '../../components/JobLocationsTable.astro';
+import { jobStructured } from '../../lib/site';
 
 interface Props {
 	internalJobName: string;
@@ -16,6 +17,8 @@ interface Props {
 const { internalJobName } = Astro.params;
 
 const jobResp = await fetch("https://api.bunny.chaika.me/v2/jobs/" + internalJobName);
+// A name the API doesn't know is a missing page, not an empty one
+if (jobResp.status === 404) return Astro.rewrite("/404");
 const job: Job = (await jobResp.json()).data;
 
 const quickAnalyticsResponse = await fetch('https://api.bunny.chaika.me/v1/quick/QuickAnalytics/' + (job.internalJobName ?? job.jobName));
@@ -27,8 +30,8 @@ if (quickAnalyticsResponse.ok) {
 const enc = job.internalJobName;
 ---
 
-<BaseLayout title={job?.jobName ?? ""} description={job?.jobDescription ?? ""}>
-	<div class="stack gap-8">
+<BaseLayout title={job?.jobName ?? ""} description={job?.jobDescription ?? ""} structured={jobStructured({ name: "Bunny Performance", path: "/perf/" }, job, Astro.url.pathname)}>
+	<main class="stack gap-8">
 		<header class="wrapper stack gap-3">
 			<a class="back-link" href="/perf/"><Icon icon="arrow-left" />All Jobs</a>
 			<Hero title={job?.jobName} align="start">
@@ -37,7 +40,7 @@ const enc = job.internalJobName;
 			<JobDetailHeader job={job} stats={quickAnalyticsData} type="perf" showRangeSelector />
 		</header>
 
-		<main class="wrapper stack gap-6">
+		<div class="wrapper stack gap-6">
 			<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
 				<div class="surface p-4">
 					<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={job.jobName} options={["MedianRunLength", "MinRunLength", "MaxRunLength", "AvgRunLength"]} sharedRange client:only="preact"/>
@@ -62,8 +65,8 @@ const enc = job.internalJobName;
 				<summary class="cursor-pointer font-semibold text-lg">Geographic Map</summary>
 				<iframe id="jobmapiframe" src={`https://perfmap.cloudflare.chaika.me/?${job.internalJobName}`} width="100%" style="height: 70vh !important;" class="mt-3 rounded-lg"></iframe>
 			</details>
-		</main>
-	</div>
+		</div>
+	</main>
 </BaseLayout>
 
 <style>

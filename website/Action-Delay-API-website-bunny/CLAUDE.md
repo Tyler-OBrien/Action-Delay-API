@@ -84,3 +84,19 @@ curl -sS https://<name>.bunny.run/delay/ | grep -o "<title>[^<]*</title>"
 ```
 
 Asset requests (`/_astro/*`, favicon) 404 on a script-only deploy — expected unless the storage zone is wired up.
+
+## For search engines and agents
+
+Ported from the main site (see the same section in its CLAUDE.md); check with
+`POST https://isitagentready.com/api/scan {"url": "https://delay.bunny.chaika.me"}`.
+
+- `src/middleware.ts`, `src/lib/markdown.ts`, `src/lib/site.ts`, `src/lib/sitemap.ts`, `src/lib/agent/`, and the
+  `robots.txt`, `sitemap*.xml`, `llms*.txt` routes are copies with Bunny's names, API host (`api.bunny.chaika.me`) and
+  job types (`BunnyDelay`, `Perf`; no AI or routing pages here). Keep the two in step. The converter's tests live in
+  the main site (`pnpm test:markdown` there); this copy differs only by also dropping `#websocket-conn-status`.
+- `src/lib/agent/docs.ts` describes this API: browsers may call it only from this site (its CORS header names this
+  origin), `MaxPoints` is 10 to 250, and history starts November 2024.
+- Routing on Bunny: a path with a dot reaches the script only if the pull zone's second edge rule names it, and the
+  MCP server needs POST allowed on the pull zone. Both are written down in `newdeployment.txt`.
+- The job pages' `<main>` wraps their header so the Markdown version includes the title and figures.
+
