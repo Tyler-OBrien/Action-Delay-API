@@ -37,14 +37,15 @@ pnpm pagespreview     # Preview via Wrangler (simulates CF Pages environment)
 - `/delay/overview` — aggregated overview SmartGraph
 - `/perf` — performance jobs grid with filter
 - `/perf/[internalJobName]` — performance job detail with SmartGraph (API latency), ErrorGraph, location table, RegionGraphLazy
-- `/ai` — Workers AI jobs grid with filter
+- `/ai` — Workers AI models grouped by task (`AiModels.astro`, `lib/aiModels.ts`): tokens per second for text models, time for the rest, and the share of requests that failed. A model's task is read from its job description, so a new kind of test needs a line in `AI_TASKS`. Server-rendered, edge-cached 5 minutes
 - `/ai/[internalJobName]` — AI job detail with SmartGraph, ErrorGraph, location table, RegionGraphLazy
 - `/ai/overview` — AI jobs overview SmartGraph
 - `/status` — Cloudflare status
 - `/locations` — edge agent browser: summary tiles, Core regions + status.delay.chaika.me link, region-grouped table with live status, Enterprise vs Free PoP (from the `cloudflare-worker-uncached-10kb-spectrum` job, labelled "Enterprise", and `-free-plan`; per-location `coloId`), provider + ASN (AS205398 highlighted), path-to-CF, CF latency; per-location PoP history (ColoTimelineChartLazy); text filter + chips. Status/colo logic in `src/lib/locationStatus.ts` (copied in the Bunny site — keep both in sync). Status comes from `/v2/locations` `roster` (the roster health checks: ok → Active, degraded → Degraded, down → Down) and falls back to "a job run in the last 10 minutes" when the API can't reach the roster; never the `LocationData.enabled` flag. The Core region cards mark the one the visitor reaches by reading `X-Location-Header` from a browser fetch (the API lists it in `Access-Control-Expose-Headers`)
-- `/routing` — where each plan's requests are served (`CloudflareRouting.jsx`), answer first, the same shape on Live and every range (`RegionOverview.jsx`): a one-sentence headline, a card each for North America and Europe (share to another continent vs usual, top destinations, bars over time from `/api/routing-timeline` or Live's minutes, every plan's share) and an "Elsewhere" line; range views add one whole-fleet line (`RangeOverview.jsx`). Then the "sent to another continent" list (North America / Europe open; elsewhere and "as usual" folded), the hour-of-day heatmap (continents), a region-tabbed time chart, then the location × plan grid (folded). **Rerouted means served from another continent**; a slower city on the same continent isn't counted (only the added-latency figures and the per-location panel reflect it). "Unusual" = the other-continent share is `RANGE_UNUSUAL_EXCESS` (0.05) above the location's previous 7 days (`baseline` in `/api/routing-summary`; Live: `UNUSUAL_EXCESS` 0.25 against the same hours of the previous 7 days, `sameHoursWindows`), via `isUnusual` / `routingBaseline`. Probes with no known PoP (failed, or an unlisted colo) are left out of every share; Live names locations where they reach `LIVE_REROUTED_SHARE` (`noColo`). Logic checks: `pnpm test:routing`. One two-colour language everywhere (`RoutingLegend.jsx`: home continent / another continent). Live mode (`?live`, last 15 minutes from `/api/routing-live`). Data from adp-proxy's `perfProbes` via `lib/servedFrom.ts`. `/routing-beta` redirects here
+- `/locations/[name]` — one probe location: its network and PoP, yesterday's median per propagation job here against every location (`lib/locationDelays.ts`, one GraphQL request, cached 5 minutes), a week of Worker deploys, and the same served-from panels as `/locations`. In the sitemap; unknown names are a 404
+- `/routing` — where each plan's requests are served (`CloudflareRouting.jsx`), answer first, the same shape on Live and every range (`RegionOverview.jsx`): a one-sentence headline, a card each for North America and Europe (share to another continent vs usual, top destinations, bars over time from the region chart's endpoint (`lib/regionRouting.ts`) or Live's minutes, every plan's share) and an "Elsewhere" line; range views add one whole-fleet line (`RangeOverview.jsx`). Then the "sent to another continent" list (North America / Europe open; elsewhere and "as usual" folded), the hour-of-day heatmap (continents), a region-tabbed time chart, then the location × plan grid (folded). **Rerouted means served from another continent**; a slower city on the same continent isn't counted (only the added-latency figures and the per-location panel reflect it). "Unusual" = the other-continent share is `RANGE_UNUSUAL_EXCESS` (0.05) above the location's previous 7 days (`baseline` in `/api/routing-summary`; Live: `UNUSUAL_EXCESS` 0.25 against the same hours of the previous 7 days, `sameHoursWindows`), via `isUnusual` / `routingBaseline`. Probes with no known PoP (failed, or an unlisted colo) are left out of every share; Live names locations where they reach `LIVE_REROUTED_SHARE` (`noColo`). Logic checks: `pnpm test:routing`. One two-colour language everywhere (`RoutingLegend.jsx`: home continent / another continent). Live mode (`?live`, last 15 minutes from `/api/routing-live`). Data from adp-proxy's `perfProbes` via `lib/servedFrom.ts`, except the bars and the heatmap, which only need totals per continent. The heatmap and the chart (with its 1 MB library) load after the summary, when nearly on screen (`useNearScreen.js`), so they don't hold up the answer. `/routing-beta` redirects here
 - `/digest` — unlinked, noindex: an AI-written summary of the whole site (`/api/digest`, edge-cached 5 minutes). Six areas (Cloudflare delay, routing, then Bunny delay, Google Cloud delay, Workers AI, Cloudflare perf), grouped on the page under Potential issues / Mostly healthy / Healthy. The category of each is computed in `lib/siteDigest.ts` (`STATUSES`; rules in the comment there), never by the model, which only writes one short line per non-healthy area plus an overall line (`digestLines` splits them); overall is the worse of Cloudflare delay and routing only. Routing reaches the model with only its unusual locations (no routine names, no last-24-hours view). The model (`MODEL` in `api/digest.ts`, run with `reasoning_effort: "none"`) sees only the facts from `lib/siteDigest.ts` (which wraps `lib/routingDigest.ts` and the `/api/overview` payloads, plus a `perf` overview kind used only here), with durations pre-formatted so it quotes rather than converts; `unverifiedNumbers` lists any number in the text that isn't in those facts, and the page shows the facts under the summary. A job stands out at ±`STANDOUT_PERCENT` (20) against its previous six days, `NOTABLE_ERRORS` (10) in 24 h, or a failed/slow latest run; delay jobs also need the figure itself to reach `DELAY_FLOOR_MS` (3 s: under a few seconds is quick whatever the percentage), and a slow run means twice the 24 h p99. The page shell renders at once and `components/Digest.jsx` loads the summary into it. `/routing-digest` redirects here. Logic checks: `pnpm test:digest`
-- `/compare` — put any two things on one axis (jobs, providers, models, regions). The only
+- `/perf` (`/compare` redirects here) — put any two things on one axis (jobs, providers, models, regions). The only
   page backed by the **GraphQL** endpoint rather than the REST API; see "Comparison" below
 - `/graph/[...type]` — standalone fullscreen graph pages
 
@@ -58,8 +59,10 @@ All answered by this Worker; check with `POST https://isitagentready.com/api/sca
   file endings explicitly because model names end in things like `-v1.5`.
 - `src/middleware.ts`: a page asked for with `Accept: text/markdown`, or at its address plus `.md` (`/about.md`,
   `/job/worker.md`, `/index.md`), is rendered as usual and converted by `src/lib/markdown.ts` (only `<main>` is
-  kept; `role="status"` and `cursor-help` elements are dropped). Charts are client-only, so the Markdown has the
-  current figures and no series. HTML pages get `Vary: Accept` and `Link` headers. The middleware also answers
+  kept; `role="status"` and `cursor-help` elements are dropped). Charts are client-only, so detail pages
+  also carry `HistoryTable.astro` (the last 7 full days, `lib/history.ts`) and `/perf` a `PerfIndex.astro` list (every comparison and test, with one filter),
+  which are what crawlers and the Markdown get. The analytics API's first bucket is wrong when it starts exactly
+  on the range: ask for a day more and drop it. HTML pages get `Vary: Accept` and `Link` headers. The middleware also answers
   `/.well-known/*`, `/mcp` and `/mcp/server-card` from `src/lib/agent/` (API catalog, AI catalog, agent skill,
   search, and a stateless MCP server with five read-only tools).
 - `src/pages/robots.txt.ts` (everything allowed, AI crawlers named, Content-Signal all yes, AI training included),
@@ -112,7 +115,7 @@ The one part of the site that reads from **adp-proxy's GraphQL endpoint** instea
 `/v2` REST API. REST has no way to ask for "A vs B on one aligned time axis"; GraphQL
 answers it in a single request with one bucket width for every line.
 
-The endpoint is `https://delay.cloudflare.chaika.me/graphql` — the same host and hostname as
+The endpoint is `https://delay.cloudflare.chaika.me/api/internal/graphql` — the same host and hostname as
 the REST API. nginx routes that one path to adp-proxy on `127.0.0.1:8124`; everything else
 on that host is the .NET API as before, and adp-proxy's other route is a ClickHouse SQL
 passthrough that must never be exposed.
@@ -183,9 +186,11 @@ apply to anything added here:
   produced no reading — 10 of 61 buckets for most CI runners. `MetricDef.zeroIsMissing`
   drops those points. Do **not** set it where zero is real: `startdelay` is genuinely 0 for
   cfcontainers, and error counts are 0 in a quiet bucket.
-- **Constant columns.** `run_length` on both AI families is the literal value 1 in every
-  bucket, so it is deliberately absent from `catalog.ts`. Inference time is the latency
-  column.
+- **AI run length is tokens.** `run_length` on both AI families is the output token count (0 for
+  models that write no text, and 1 in older rows), so it is deliberately absent from `catalog.ts`.
+  Inference time is the latency column.
+- **AI error counts leave out timeouts.** `apiErrorsAi` only has requests that got an answer. For how
+  often a model fails, count `aiProbes` by `outcome` (`aiStats`).
 
 **The y-axis goes logarithmic** above a 20x spread between series medians (`scale.ts`),
 because Workers delay spans 119x and SSL 176x and a linear axis renders those as one line
@@ -197,14 +202,14 @@ name lower-first, a metric field is `<op><Metric>`, a dimension is both a filter
 and a point field. Adding a family to adp-proxy's `config.yaml` requires a matching entry
 here.
 
-### Listing overview (`/delay`, `/ai`)
+### Listing overview (`/delay`)
 
-Both listing pages open with `components/overview/ListingOverview.jsx`: status counts,
+The page opens with `components/overview/ListingOverview.jsx`: status counts,
 fleet median/p90 with a 7-day trend, highlight tiles, a time-of-day strip (fleet median per
 hour over 7 days, `hourOfDay` indexed by UTC hour, shifted to the viewer's zone in
 `TimeOfDay`), and a Table/Cards toggle. A per-region bar was removed: regional medians were
 within ~0.5s of each other, while hour of day swings ~60% on /delay. The table is a sortable leaderboard (median, p90, p99,
-7-day sparkline, trend, 24h errors; AI adds a p99÷median "tail" column).
+7-day sparkline, trend, 24h errors). Its `kind="ai"` half is unused since `/ai` got its own table.
 
 - Stats come from `GET /api/overview/{delay|ai}`, which builds **fixed** specs in
   `lib/compare/overview.ts` and runs them through `validateSpec`/`runCompare`. It takes no
@@ -226,15 +231,21 @@ within ~0.5s of each other, while hour of day swings ~60% on /delay. The table i
   If `/api/overview` fails, the page still works as it did before.
 - Logic checks: `pnpm test:overview`.
 
+### Displays (`components/displays/`, styles in `displays.css`)
+Keep these few and plain: absolute times, no percent changes, and "late" only when it's seconds, since far-away locations are always a little slower.
+- `RunReplay.jsx` — job pages: one run on a map, from `/api/run?job=&at=` (`lib/run.ts`). `?run=<time>` on the page links to a past run. Land dots: `data/landMask.ts`.
+- `Providers.astro` — some job pages: the same change at Cloudflare, Bunny and Google (`lib/providers.ts`).
+- Data comes from adp-proxy through `lib/graphql.ts` (fixed, server-written queries only). `workersDelayRuns` and `workersDelayProbes` include failed runs: filter `runStatus:["Deployed"]` for timings.
+
 ### Live Updates via SignalR
 - `src/scripts/signalr-job-code.js` — individual job pages; subscribes to a single job; updates delay display and location table cells (`loc-status-{name}`, `loc-delay-{name}`, `loc-updated-{name}`)
-- `src/scripts/signalr-delay-code.js` — delay listing page; handles multi-job updates including 1d/30d/90d median DOM cells
 - `src/scripts/signalr-status-code.js` — status page
+- `src/scripts/signalr-delay-code.js` — delay listing page; handles multi-job updates including 1d/30d/90d median DOM cells
 - SignalR connects to `https://delay.cloudflare.chaika.me/v2/jobs/signalr` (WebSockets + MessagePack)
 - Job data is stored in `globalThis.jobData` / `globalThis.jobStats`
 
 ### Listing Page Filter
-All three listing pages (`delay.astro`, `perf.astro`, `ai.astro`) have a filter `<input id="job-filter">` with an inline `<script>` that hides/shows `<li>` elements by matching `card.id` (which ends in `"grid"`) against the query.
+All three listing pages (`delay.astro`, `perf.astro`, `ai.astro`) have an `<input id="job-filter">` handled by `src/scripts/job-filter.js`: inside each `[data-category]` section it hides job cards by id (ending in `grid`) and `[data-search]` rows whose text misses any word of the query. The query is kept in the address as `?q=`.
 
 ## Models (`models/cloudflare/` and `models/`)
 

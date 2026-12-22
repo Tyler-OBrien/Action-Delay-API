@@ -98,8 +98,8 @@
 	--theme-transition: 0.2s ease-in-out;
 
 	/* Semantic status colors (health of a value) */
-	--status-good: #15803d;
-	--status-elevated: #b45309;
+	--status-good: #166534;
+	--status-elevated: #92400e;
 	--status-bad: #b91c1c;
 	--status-good-bg: rgba(21, 128, 61, 0.1);
 	--status-elevated-bg: rgba(180, 83, 9, 0.1);
