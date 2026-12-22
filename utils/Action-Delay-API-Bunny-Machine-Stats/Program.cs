@@ -1,4 +1,5 @@
-﻿using System.Net;
+﻿using System.Collections.Concurrent;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.Security;
@@ -46,6 +47,12 @@ namespace Action_Delay_API_Bunny_Machine_Stats
         public string Country { get; set; }
 
         public string Continent { get; set; }
+
+        public int StatusCode { get; set; }
+
+        public bool HadBunnyServerHeader { get; set; }
+
+        public bool HadColoMetalHeaders { get; set; }
     }
 
     public class LocalConfig
@@ -73,7 +80,7 @@ namespace Action_Delay_API_Bunny_Machine_Stats
                 System.Text.Json.JsonSerializer.Deserialize<LocalConfig>(File.ReadAllText("Config.json"));
 
 
-            List<Result> results = new List<Result>();
+            ConcurrentBag<Result> results = new ConcurrentBag<Result>();
 
             Console.WriteLine("Hello, World!");
             var httpClient = new HttpClient();
@@ -182,7 +189,8 @@ namespace Action_Delay_API_Bunny_Machine_Stats
                     string resolvedRegion = string.Empty;
                     string resolvedServer = String.Empty;
 
-                    if ((tryGetColoHeader.Value?.Any() ?? false) && (tryGetMetalHeader.Value?.Any() ?? false))
+                    bool hadColoMetal = (tryGetColoHeader.Value?.Any() ?? false) && (tryGetMetalHeader.Value?.Any() ?? false);
+                    if (hadColoMetal)
                     {
                         resolvedRegion = tryGetColoHeader.Value.FirstOrDefault();
                         resolvedServer = tryGetMetalHeader.Value.FirstOrDefault();
@@ -224,6 +232,13 @@ namespace Action_Delay_API_Bunny_Machine_Stats
                         Console.WriteLine($"Error resolving provider for  {ipAddress}: {ex.Message}");
                     }
 
+                    var issues = new List<string>();
+                    if (!response.IsSuccessStatusCode) issues.Add($"non-success status {(int)response.StatusCode}");
+                    if (!isBunnyServerHeader) issues.Add("missing/non-Bunny Server header");
+                    if (!hadColoMetal) issues.Add("missing colo/metal headers");
+                    if (issues.Count > 0)
+                        Console.WriteLine($"[FLAGGED] {ipString} ({(ipAddress.AddressFamily == AddressFamily.InterNetworkV6 ? "IPv6" : "IPv4")}): {string.Join("; ", issues)}");
+
                     Console.WriteLine($"--- Response for IP {ipAddress} ---\n{output}\n---------------------------\n");
                     results.Add(new Result()
                     {
@@ -235,6 +250,9 @@ namespace Action_Delay_API_Bunny_Machine_Stats
                         Working = response.IsSuccessStatusCode && isBunnyServerHeader,
                         Continent = resolvedContinent,
                         Country = resolvedCountry,
+                        StatusCode = (int)response.StatusCode,
+                        HadBunnyServerHeader = isBunnyServerHeader,
+                        HadColoMetalHeaders = hadColoMetal,
                     });
                 }
                 catch (Exception ex)
@@ -242,8 +260,14 @@ namespace Action_Delay_API_Bunny_Machine_Stats
                     Console.WriteLine($"Failed for IP {ipAddress}: {ex.Message}");
                 }
             });
-            Console.WriteLine($"Bunny Servers By Provider:");
+            Console.WriteLine($"Bunny Servers By Provider (IPv4):");
             foreach (var providerGrp in results.Where(result => result.Working && result.IPv6 == false).GroupBy(result => result.Provider).OrderByDescending(result => result.Count()))
+            {
+                Console.WriteLine($"Provider: {providerGrp.Key} - Servers: {providerGrp.Count()} - Continents: {String.Join(" | ", providerGrp.GroupBy(result => result.Continent).OrderByDescending(result => result.Count()).Select(grp => $"{grp.Key} ({grp.Count()})"))} - Regions: {String.Join(" | ", providerGrp.GroupBy(result => result.Region).OrderByDescending(result => result.Count()).Select(grp => $"{grp.Key} ({grp.Count()})"))}");
+            }
+
+            Console.WriteLine($"Bunny Servers By Provider (IPv6):");
+            foreach (var providerGrp in results.Where(result => result.Working && result.IPv6).GroupBy(result => result.Provider).OrderByDescending(result => result.Count()))
             {
                 Console.WriteLine($"Provider: {providerGrp.Key} - Servers: {providerGrp.Count()} - Continents: {String.Join(" | ", providerGrp.GroupBy(result => result.Continent).OrderByDescending(result => result.Count()).Select(grp => $"{grp.Key} ({grp.Count()})"))} - Regions: {String.Join(" | ", providerGrp.GroupBy(result => result.Region).OrderByDescending(result => result.Count()).Select(grp => $"{grp.Key} ({grp.Count()})"))}");
             }
@@ -268,7 +292,16 @@ namespace Action_Delay_API_Bunny_Machine_Stats
                 Console.WriteLine($"Error Sending results to API, got back HTTP/{tryIngestResult.Version} {(int)tryIngestResult.StatusCode} {tryIngestResult.ReasonPhrase}");
             else
                 Console.WriteLine($"Send Results to API, ran without error, HTTP/{tryIngestResult.Version} {(int)tryIngestResult.StatusCode} {tryIngestResult.ReasonPhrase} ");
-            
+
+            Console.WriteLine();
+            Console.WriteLine("=== Totals (responding servers) ===");
+            Console.WriteLine($"Responded:                 {results.Count}");
+            Console.WriteLine($"Working:                   {results.Count(r => r.Working)}");
+            Console.WriteLine($"Non-success status:        {results.Count(r => r.StatusCode < 200 || r.StatusCode >= 300)}");
+            Console.WriteLine($"Missing/non-Bunny Server:  {results.Count(r => !r.HadBunnyServerHeader)}");
+            Console.WriteLine($"Missing colo/metal:        {results.Count(r => !r.HadColoMetalHeaders)}");
+            Console.WriteLine($"Flagged (any issue):       {results.Count(r => r.StatusCode < 200 || r.StatusCode >= 300 || !r.HadBunnyServerHeader || !r.HadColoMetalHeaders)}");
+
         }
 
     }
