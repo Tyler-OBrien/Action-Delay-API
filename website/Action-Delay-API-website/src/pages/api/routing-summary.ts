@@ -47,7 +47,7 @@ export const GET: APIRoute = async ({ request, url }) => {
   const [raw, baseline] = await Promise.all([
     // 30 days takes ~5 s uncached; adp-proxy's own limit is 30 s.
     queryPlansServedFrom(endpoint, ROUTING_PLANS, { from: window.from, to: window.to, maxPoints: 1, timeoutMs: 25000 }),
-    routingBaseline(endpoint, places, locationContinents, baselineTo - BASELINE_DAYS * 24 * HOUR, baselineTo, request.url, HOUR).catch(() => null),
+    routingBaseline(endpoint, places, locationContinents, [{ from: baselineTo - BASELINE_DAYS * 24 * HOUR, to: baselineTo }], request.url, HOUR).catch(() => null),
   ]);
   if (!raw) return json({ from: window.from, to: window.to, clamped: window.clamped, plans: null });
 

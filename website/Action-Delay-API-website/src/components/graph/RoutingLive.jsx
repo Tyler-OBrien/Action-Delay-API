@@ -43,7 +43,7 @@ function regionStrip(plan, continents, code, minutes) {
   });
 }
 
-function ReroutedRow({ loc, l, home, name, minutes, planKey, range, dim = false }) {
+function ReroutedRow({ loc, l, home, name, minutes, planKey, range, baselineDays, dim = false }) {
   const id = `live-${loc}`;
   const m = l.movedTo;
   const cross = m?.continent && home && m.continent !== home;
@@ -64,7 +64,7 @@ function ReroutedRow({ loc, l, home, name, minutes, planKey, range, dim = false 
         )}
         <span class="text-xs text-gray">{since}</span>
         {l.baselineCross != null && l.baselineCross > 0.05 && (
-          <span class="text-xs text-gray" title="Share of this location's probes served from another continent over the 24 h ending an hour ago">usually {pct(l.baselineCross)}</span>
+          <span class="text-xs text-gray" title={`Share of this location's probes served from another continent at this time of day over the previous ${baselineDays ?? 7} days`}>usually {pct(l.baselineCross)}</span>
         )}
       </summary>
       <div class="pb-3">
@@ -105,7 +105,7 @@ export default function RoutingLive({ planKey, onSelect }) {
   if (data === null) return <p class="surface p-4 text-sm text-gray">Live data is unavailable right now.</p>;
   const row = (e, dim = false) => (
     <ReroutedRow key={e.location} loc={e.location} l={e.l} home={e.continent} name={data.locationNames?.[e.location]}
-      minutes={data.minutes} planKey={planKey} range={range} dim={dim} />
+      minutes={data.minutes} planKey={planKey} range={range} baselineDays={data.baselineDays} dim={dim} />
   );
   const loading = data === undefined;
   const plan = data?.plans?.[planKey];
@@ -121,6 +121,8 @@ export default function RoutingLive({ planKey, onSelect }) {
     excess: l.cross - (l.baselineCross ?? 0),
   })) : [];
   const groups = entries.length ? groupReroutes(entries) : null;
+  // Probes with no known PoP are left out of every share, so say where that's a real part of the picture.
+  const noColo = Object.entries(plan?.noColo ?? {}).sort((a, b) => b[1] - a[1]);
   const range = data?.minutes?.length ? { from: Date.parse(data.minutes[0]), to: Date.parse(data.newest) + 60000 } : null;
 
   const model = loading ? null : {
@@ -195,6 +197,12 @@ export default function RoutingLive({ planKey, onSelect }) {
               )}
             </>
           )}
+        {noColo.length > 0 && (
+          <p class="text-sm text-gray m-0 mt-3" title="Probes that failed or whose PoP isn't known, over the last 5 minutes. They aren't counted in the shares above.">
+            Probes failing or with no known PoP, not counted above:{' '}
+            {noColo.map(([loc, share], i) => <span key={loc}>{i > 0 && ', '}<span class="font-mono">{loc}</span> {pct(share)}</span>)}
+          </p>
+        )}
       </section>
 
       {/* The deepest view, folded away (as on the range views). */}

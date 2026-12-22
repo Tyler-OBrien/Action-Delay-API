@@ -53,18 +53,19 @@ export type RoutingBaseline = Record<string, Record<string, UsualShare>>;
 
 /**
  * Per plan and location, how often probes were rerouted (and sent to another continent) over
- * [from, to): the "usual" that /routing judges reroutes against. Edge-cached for `ttlMs`, keyed by
- * the window, so callers should snap it.
+ * `windows`, pooled: the "usual" that /routing judges reroutes against. Edge-cached for `ttlMs`,
+ * keyed by the windows, so callers should snap them.
  */
 export async function routingBaseline(
   endpoint: string, places: Places, locationContinents: Record<string, string | null>,
-  from: number, to: number, origin: string, ttlMs: number,
+  windows: { from: number; to: number }[], origin: string, ttlMs: number,
 ): Promise<RoutingBaseline | null> {
   const cache = edgeCache();
-  const key = new Request(new URL(`/api/routing-baseline?from=${from}&to=${to}`, origin).toString());
+  const { from } = windows[0], { to } = windows[windows.length - 1];
+  const key = new Request(new URL(`/api/routing-baseline?from=${from}&to=${to}&n=${windows.length}`, origin).toString());
   const hit = await cache?.match(key).catch(() => undefined);
   if (hit) return hit.json();
-  const raw = await queryPlansServedFrom(endpoint, ROUTING_PLANS, { from, to, maxPoints: 1, timeoutMs: 25000 });
+  const raw = await queryPlansServedFrom(endpoint, ROUTING_PLANS, { from, to, windows, maxPoints: 1, timeoutMs: 25000 });
   if (!raw) return null;
   const byPlan = Object.fromEntries(ROUTING_PLANS.map((p) => [p.key, Object.fromEntries(
     [...sharesByLocation(raw[p.key] ?? [], places.coloIdToIATA)].map(([loc, shares]) =>

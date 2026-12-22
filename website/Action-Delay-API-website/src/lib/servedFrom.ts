@@ -277,18 +277,22 @@ export interface PlacedShare extends CityShare {
  * for six plans). With maxPoints 1 the result is small (about 17k rows at 30 days), so it's one root
  * over every plan's job instead (~4-5 s), split back by jobName. Bucketed queries would pass
  * adp-proxy's 50k-row cap that way, so they keep one root per plan (adp-proxy allows up to 10).
+ *
+ * `windows` (maxPoints 1 only) pools several separate windows in one request, one root each.
  */
 export async function queryPlansServedFrom(
   endpoint: string,
   plans: readonly { key: string; job: string }[],
-  opts: { from: number; to: number; maxPoints: number; locationName?: string; timeoutMs?: number },
+  opts: { from: number; to: number; maxPoints: number; locationName?: string; timeoutMs?: number; windows?: { from: number; to: number }[] },
 ): Promise<Record<string, ProbePoint[]> | null> {
-  const from = JSON.stringify(new Date(opts.from).toISOString());
-  const to = JSON.stringify(new Date(opts.to).toISOString());
+  const iso = (ms: number) => JSON.stringify(new Date(ms).toISOString());
+  const from = iso(opts.from);
+  const to = iso(opts.to);
   const location = opts.locationName ? `, locationName:[${JSON.stringify(opts.locationName)}]` : '';
   const combined = opts.maxPoints === 1;
   const roots = combined
-    ? [`p0: perfProbes(from:${from}, to:${to}, maxPoints:1, jobName:${JSON.stringify(plans.map((p) => p.job))}${location}) { points { time jobName locationName locationId count medianResponseLatency } }`]
+    ? (opts.windows ?? [opts]).map((w, i) =>
+      `p${i}: perfProbes(from:${iso(w.from)}, to:${iso(w.to)}, maxPoints:1, jobName:${JSON.stringify(plans.map((p) => p.job))}${location}) { points { time jobName locationName locationId count medianResponseLatency } }`)
     : plans.map((p, i) =>
       `p${i}: perfProbes(from:${from}, to:${to}, maxPoints:${opts.maxPoints}, jobName:[${JSON.stringify(p.job)}]${location}) { points { time locationName locationId count medianResponseLatency } }`);
   try {
@@ -303,7 +307,9 @@ export async function queryPlansServedFrom(
     if (json?.errors?.length) return null;
     if (!combined) return Object.fromEntries(plans.map((p, i) => [p.key, json?.data?.[`p${i}`]?.points ?? []]));
     const byJob = new Map<string, ProbePoint[]>(plans.map((p) => [p.job, []]));
-    for (const { jobName, ...point } of (json?.data?.p0?.points ?? []) as (ProbePoint & { jobName: string })[]) byJob.get(jobName)?.push(point);
+    for (let i = 0; i < roots.length; i++) {
+      for (const { jobName, ...point } of (json?.data?.[`p${i}`]?.points ?? []) as (ProbePoint & { jobName: string })[]) byJob.get(jobName)?.push(point);
+    }
     return Object.fromEntries(plans.map((p) => [p.key, byJob.get(p.job) ?? []]));
   } catch {
     return null;
@@ -611,6 +617,12 @@ export interface LivePlan {
   minute: (LiveMinute | null)[];
   recent: LiveMinute & { rerouted: number; locations: number };
   locations: Record<string, LiveLocation>;
+  /**
+   * Locations where at least LIVE_REROUTED_SHARE of recent probes have no known PoP (failed, or a
+   * colo /v2/colos doesn't list), with that share. Every other figure leaves those probes out, so
+   * a location here is less well measured than it looks, or missing from `locations` altogether.
+   */
+  noColo: Record<string, number>;
 }
 export interface LiveSnapshot {
   newest: string | null;
@@ -676,6 +688,7 @@ export function liveSnapshot(
     const minuteTotals = minuteTimes.map(() => ({ known: 0, off: 0, cross: 0 }));
     const recentTotals = { known: 0, off: 0, cross: 0 };
     const locations: Record<string, LiveLocation> = {};
+    const noColo: Record<string, number> = {};
     shares[plan] = {};
     for (const [loc, pts] of m) {
       const home = ctx.locationContinents[loc];
@@ -701,6 +714,8 @@ export function liveSnapshot(
       // Recent shares, judged by the whole window's medians so they agree with the strip.
       const recent = place(recentPts, loc).map((s) => ({ ...s, medianMs: cities.get(s.iata)?.medianMs ?? s.medianMs }));
       shares[plan][loc] = recent;
+      const unknownShare = recent.find((s) => s.iata === '?')?.share ?? 0;
+      if (unknownShare >= LIVE_REROUTED_SHARE) noColo[loc] = unknownShare;
       if (!recentCell.known) continue;
       const strip = cells.map((c) => (c.known ? { off: c.off / c.known, cross: c.cross / c.known } : null));
       const off = recentCell.off / recentCell.known;
@@ -731,6 +746,7 @@ export function liveSnapshot(
         locations: values.length,
       },
       locations,
+      noColo,
     };
   }
   return { newest: new Date(newest).toISOString(), minutes: minuteTimes.map((t) => new Date(t).toISOString()), plans, shares };
@@ -739,13 +755,30 @@ export function liveSnapshot(
 /**
  * A reroute is unusual when the location's share served from another continent is at least this
  * much above its own baseline on that plan (20% now vs 18% usual is normal; 100% vs 0% is not).
- * Live compares 15 minutes against a day; longer ranges are averages that move less (and every
- * point abroad costs 60-200 ms), so they use RANGE_UNUSUAL_EXCESS against the previous week.
+ * Live compares 15 minutes against the same hours of the previous week (see sameHoursWindows);
+ * longer ranges are averages that move less (and every point abroad costs 60-200 ms), so they use
+ * RANGE_UNUSUAL_EXCESS against the previous week.
  */
 export const UNUSUAL_EXCESS = 0.25;
 export const RANGE_UNUSUAL_EXCESS = 0.05;
 
 export interface UsualShare { off: number; cross: number }
+
+/** Live's baseline: this many previous days, each a window this wide centred on the current time of day. */
+export const LIVE_BASELINE_DAYS = 7;
+const LIVE_BASELINE_SPAN_MS = 3 * HOUR;
+
+/**
+ * The same hours on each of the previous LIVE_BASELINE_DAYS days, oldest first. Rerouting follows
+ * the clock, so a location that reroutes every evening is judged against its evenings, not its
+ * all-day average. Today isn't included, so a current event doesn't count towards its own baseline.
+ */
+export function sameHoursWindows(now: number): { from: number; to: number }[] {
+  return Array.from({ length: LIVE_BASELINE_DAYS }, (_, i) => {
+    const centre = now - (LIVE_BASELINE_DAYS - i) * 24 * HOUR;
+    return { from: centre - LIVE_BASELINE_SPAN_MS / 2, to: centre + LIVE_BASELINE_SPAN_MS / 2 };
+  });
+}
 
 /** True when `now` sends clearly more abroad than the location's normal. Without a baseline every reroute counts. */
 export function isUnusual(now: UsualShare, baseline: UsualShare | null | undefined, excess = UNUSUAL_EXCESS): boolean {
