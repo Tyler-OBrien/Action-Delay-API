@@ -37,21 +37,21 @@ export const GET: APIRoute = async ({ request }) => {
     return json({ error: err instanceof Error ? err.message : "not configured" }, 503);
   }
 
-  let places;
-  try {
-    places = await loadPlaces();
-  } catch (err) {
-    return json({ error: err instanceof Error ? err.message : "lookup failed" }, 502);
-  }
-
   // A couple of spare minutes: the newest complete bucket is usually 1-2 minutes old.
   const to = Math.ceil(now / MINUTE) * MINUTE;
   const from = to - (LIVE_MINUTES + 3) * MINUTE;
-  const locationContinents = Object.fromEntries(places.locations.map((l) => [l.locationName, l.friendlyRegionName ?? null]));
-  const [raw, usual] = await Promise.all([
-    queryPlansServedFrom(endpoint, ROUTING_PLANS, { from, to, maxPoints: LIVE_MINUTES + 3 }),
-    routingBaseline(endpoint, places, locationContinents, sameHoursWindows(Math.floor(now / BASELINE_SNAP) * BASELINE_SNAP), request.url, BASELINE_SNAP).catch(() => null),
-  ]);
+  const lookup = loadPlaces();
+  let places, raw, usual;
+  try {
+    [places, raw, usual] = await Promise.all([
+      lookup,
+      queryPlansServedFrom(endpoint, ROUTING_PLANS, { from, to, maxPoints: LIVE_MINUTES + 3 }),
+      routingBaseline(endpoint, lookup, sameHoursWindows(Math.floor(now / BASELINE_SNAP) * BASELINE_SNAP), request.url, BASELINE_SNAP).catch(() => null),
+    ]);
+  } catch (err) {
+    return json({ error: err instanceof Error ? err.message : "lookup failed" }, 502);
+  }
+  const { locationContinents } = places;
   if (!raw) return json({ error: "no data" }, 502);
 
   const snapshot = liveSnapshot(raw, {
@@ -65,7 +65,7 @@ export const GET: APIRoute = async ({ request }) => {
     for (const [loc, l] of Object.entries(data.locations)) {
       const base = usual?.[plan]?.[loc];
       // "usual" = at about this location's normal level on this plan (see isUnusual).
-      Object.assign(l, { baselineOff: base?.off ?? null, baselineCross: base?.cross ?? null, usual: !isUnusual(l, base) });
+      Object.assign(l, { baselineCross: base?.cross ?? null, usual: !isUnusual(l, base) });
     }
   }
 

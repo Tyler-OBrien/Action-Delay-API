@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   LIVE_BASELINE_DAYS, LIVE_MINUTES, ROUTING_PLANS,
   cellKind, cellSegments, citySharesOf, clampWindow, coloIdOf, continentOf, continentStats,
-  groupReroutes, isUnusual, judgeRerouteRows, liveSnapshot, placeShares, queryPlansServedFrom, regionStatus,
+  abroadShares, groupReroutes, isUnusual, judgeRerouteRows, liveSnapshot, placeShares, queryPlansServedFrom, queryRoutingCounts, regionStatus,
   rerouteRows, sameHoursWindows, sharesByLocation, usualShares, verdictFor, RANGE_UNUSUAL_EXCESS,
 } from '../src/lib/servedFrom.ts';
 import { abroadByBucket, abroadByHour, regionPoints } from '../src/lib/regionRouting.ts';
@@ -139,34 +139,59 @@ const placed = (points) => Object.fromEntries([...sharesByLocation(points, coloI
   }
 }
 
-// Several windows go out as one request, one root each, and come back pooled per plan.
+// The usual level: counts from the rollup, one root per window, pooled per plan and location.
+{
+  const realFetch = globalThis.fetch;
+  let sent;
+  const job = Object.fromEntries(ROUTING_PLANS.map((p) => [p.key, p.job]));
+  const row = (plan, locationName, locationId, countRequests) => ({ jobName: job[plan] ?? plan, locationName, locationId, countRequests });
+  globalThis.fetch = async (_url, init) => {
+    sent = JSON.parse(init.body).query;
+    const roots = [...sent.matchAll(/(w\d+): routingCounts/g)].map((m) => m[1]);
+    return new Response(JSON.stringify({ data: Object.fromEntries(roots.map((r) => [r, { points: [
+      row('free', 'DEN', '1', 6), row('free', 'DEN', '2', 2), row('free', 'DEN', '3', 2), // 2 of 10 abroad
+      row('free', 'DEN', '', 50), row('free', 'DEN', '999', 50), // failed, and an unlisted PoP
+      row('pro', 'FRA', '3', 5), row('some-other-job', 'DEN', '3', 5), row('free', 'XXX', '1', 5),
+    ] }])) }));
+  };
+  try {
+    const windows = sameHoursWindows(Date.parse('2026-12-17T20:00:00Z'));
+    const points = await queryRoutingCounts('http://x/graphql', ROUTING_PLANS, windows);
+    assert.equal((sent.match(/routingCounts\(/g) ?? []).length, 7, 'one root per window');
+    assert(sent.includes('from:"2026-12-10T18:30:00.000Z", to:"2026-12-10T21:29:00.000Z", maxPoints:1'), 'stops before the next bucket');
+    const usual = abroadShares(points, ROUTING_PLANS, coloIdToIATA, coloByIATA, continents);
+    assert.deepEqual(Object.keys(usual), ROUTING_PLANS.map((p) => p.key));
+    near(usual.free.DEN.cross, 0.2, 'another continent only, over known PoPs');
+    near(usual.pro.FRA.cross, 0, 'at home');
+    assert.deepEqual(Object.keys(usual.free), ['DEN'], 'locations with no known continent are left out');
+
+    globalThis.fetch = async () => new Response(JSON.stringify({ errors: [{ message: 'no such field' }] }));
+    assert.equal(await queryRoutingCounts('http://x/graphql', ROUTING_PLANS, windows), null, 'errors give null');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+// perfProbes for every plan: one root over all of them, split back by job, or one root each when bucketed.
 {
   const realFetch = globalThis.fetch;
   let sent;
   globalThis.fetch = async (_url, init) => {
     sent = JSON.parse(init.body).query;
     const roots = [...sent.matchAll(/(p\d+): perfProbes/g)].map((m) => m[1]);
-    return new Response(JSON.stringify({ data: Object.fromEntries(roots.map((r, i) => [r, { points: [
-      { ...pt('DEN', '1', 10 + i, 10), jobName: ROUTING_PLANS[0].job },
+    return new Response(JSON.stringify({ data: Object.fromEntries(roots.map((r) => [r, { points: [
+      { ...pt('DEN', '1', 10, 10), jobName: ROUTING_PLANS[0].job },
       { ...pt('DEN', '3', 1, 150), jobName: ROUTING_PLANS[5].job },
       { ...pt('DEN', '3', 1, 150), jobName: 'some-other-job' },
     ] }])) }));
   };
   try {
-    const windows = sameHoursWindows(Date.parse('2026-12-17T20:00:00Z'));
-    const raw = await queryPlansServedFrom('http://x/graphql', ROUTING_PLANS, { from: windows[0].from, to: windows.at(-1).to, windows, maxPoints: 1 });
-    assert.equal((sent.match(/perfProbes\(/g) ?? []).length, 7, 'one root per window');
-    assert(sent.includes('from:"2026-12-10T18:30:00.000Z", to:"2026-12-10T21:30:00.000Z"'), 'each root has its own window');
-    assert(sent.includes('to:"2026-12-16T21:30:00.000Z", maxPoints:1'), 'last window is queried');
-    assert.equal(raw.free.length, 7);
-    assert.equal(raw.free.reduce((a, p) => a + p.count, 0), 10 + 11 + 12 + 13 + 14 + 15 + 16);
-    assert.equal(raw.spectrum.length, 7);
+    const raw = await queryPlansServedFrom('http://x/graphql', ROUTING_PLANS, { from: 0, to: H, maxPoints: 1 });
+    assert.equal((sent.match(/perfProbes\(/g) ?? []).length, 1);
+    assert.equal(raw.free.length, 1);
+    assert.equal(raw.spectrum.length, 1);
     assert.equal(raw.pro.length, 0);
     assert.equal(raw.free[0].jobName, undefined, 'jobName is split off');
-
-    // Without windows: one root over [from, to); with buckets: one root per plan.
-    await queryPlansServedFrom('http://x/graphql', ROUTING_PLANS, { from: 0, to: H, maxPoints: 1 });
-    assert.equal((sent.match(/perfProbes\(/g) ?? []).length, 1);
     await queryPlansServedFrom('http://x/graphql', ROUTING_PLANS, { from: 0, to: H, maxPoints: 18 });
     assert.equal((sent.match(/perfProbes\(/g) ?? []).length, ROUTING_PLANS.length);
 

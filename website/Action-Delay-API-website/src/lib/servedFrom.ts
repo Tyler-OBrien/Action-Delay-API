@@ -277,13 +277,11 @@ export interface PlacedShare extends CityShare {
  * for six plans). With maxPoints 1 the result is small (about 17k rows at 30 days), so it's one root
  * over every plan's job instead (~4-5 s), split back by jobName. Bucketed queries would pass
  * adp-proxy's 50k-row cap that way, so they keep one root per plan (adp-proxy allows up to 10).
- *
- * `windows` (maxPoints 1 only) pools several separate windows in one request, one root each.
  */
 export async function queryPlansServedFrom(
   endpoint: string,
   plans: readonly { key: string; job: string }[],
-  opts: { from: number; to: number; maxPoints: number; locationName?: string; timeoutMs?: number; windows?: { from: number; to: number }[] },
+  opts: { from: number; to: number; maxPoints: number; locationName?: string; timeoutMs?: number },
 ): Promise<Record<string, ProbePoint[]> | null> {
   const iso = (ms: number) => JSON.stringify(new Date(ms).toISOString());
   const from = iso(opts.from);
@@ -291,8 +289,7 @@ export async function queryPlansServedFrom(
   const location = opts.locationName ? `, locationName:[${JSON.stringify(opts.locationName)}]` : '';
   const combined = opts.maxPoints === 1;
   const roots = combined
-    ? (opts.windows ?? [opts]).map((w, i) =>
-      `p${i}: perfProbes(from:${iso(w.from)}, to:${iso(w.to)}, maxPoints:1, jobName:${JSON.stringify(plans.map((p) => p.job))}${location}) { points { time jobName locationName locationId count medianResponseLatency } }`)
+    ? [`p0: perfProbes(from:${from}, to:${to}, maxPoints:1, jobName:${JSON.stringify(plans.map((p) => p.job))}${location}) { points { time jobName locationName locationId count medianResponseLatency } }`]
     : plans.map((p, i) =>
       `p${i}: perfProbes(from:${from}, to:${to}, maxPoints:${opts.maxPoints}, jobName:[${JSON.stringify(p.job)}]${location}) { points { time locationName locationId count medianResponseLatency } }`);
   try {
@@ -307,10 +304,44 @@ export async function queryPlansServedFrom(
     if (json?.errors?.length) return null;
     if (!combined) return Object.fromEntries(plans.map((p, i) => [p.key, json?.data?.[`p${i}`]?.points ?? []]));
     const byJob = new Map<string, ProbePoint[]>(plans.map((p) => [p.job, []]));
-    for (let i = 0; i < roots.length; i++) {
-      for (const { jobName, ...point } of (json?.data?.[`p${i}`]?.points ?? []) as (ProbePoint & { jobName: string })[]) byJob.get(jobName)?.push(point);
-    }
+    for (const { jobName, ...point } of (json?.data?.p0?.points ?? []) as (ProbePoint & { jobName: string })[]) byJob.get(jobName)?.push(point);
     return Object.fromEntries(plans.map((p) => [p.key, byJob.get(p.job) ?? []]));
+  } catch {
+    return null;
+  }
+}
+
+/** One serving PoP's requests, as `routingCounts` returns them. */
+export interface CountPoint { jobName: string; locationName: string; locationId: string; countRequests: number }
+
+/**
+ * Requests per plan, location and PoP over several windows, from adp-proxy's `routingCounts`: rollups
+ * with counts but no latency, about 15x faster than perfProbes over a week. One request, one root per
+ * window; a location and PoP can come back more than once. Rollup rows are stamped with the start of
+ * their bucket and `to` is inclusive, so each window has to start and end on a bucket (30 minutes, or
+ * 12 hours for windows past 12 hours) and is asked for up to a minute before its end. null on any error.
+ */
+export async function queryRoutingCounts(
+  endpoint: string,
+  plans: readonly { job: string }[],
+  windows: { from: number; to: number }[],
+  timeoutMs = 8000,
+): Promise<CountPoint[] | null> {
+  const iso = (ms: number) => JSON.stringify(new Date(ms).toISOString());
+  const jobs = JSON.stringify(plans.map((p) => p.job));
+  const roots = windows.map((w, i) =>
+    `w${i}: routingCounts(from:${iso(w.from)}, to:${iso(w.to - 60_000)}, maxPoints:1, jobName:${jobs}) { points { jobName locationName locationId countRequests } }`);
+  try {
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: `{ ${roots.join(' ')} }` }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    if (json?.errors?.length) return null;
+    return windows.flatMap((_, i) => json?.data?.[`w${i}`]?.points ?? []);
   } catch {
     return null;
   }
@@ -696,7 +727,8 @@ export function liveSnapshot(
 export const UNUSUAL_EXCESS = 0.25;
 export const RANGE_UNUSUAL_EXCESS = 0.05;
 
-export interface UsualShare { off: number; cross: number }
+export interface AbroadShare { cross: number }
+export interface UsualShare extends AbroadShare { off: number }
 
 /** Live's baseline: this many previous days, each a window this wide centred on the current time of day. */
 export const LIVE_BASELINE_DAYS = 7;
@@ -715,15 +747,14 @@ export function sameHoursWindows(now: number): { from: number; to: number }[] {
 }
 
 /** True when `now` sends clearly more abroad than the location's normal. Without a baseline every reroute counts. */
-export function isUnusual(now: UsualShare, baseline: UsualShare | null | undefined, excess = UNUSUAL_EXCESS): boolean {
+export function isUnusual(now: AbroadShare, baseline: AbroadShare | null | undefined, excess = UNUSUAL_EXCESS): boolean {
   return baseline == null || now.cross - baseline.cross >= excess;
 }
 
 /**
  * Per plan and location, the share of probes that were "off" (served on another continent or
  * SLOW_MOVE_MS+ slower than the location's best city, the same rule Live and the matrix use) and
- * the part of that on another continent. Fed a baseline window, it tells routine reroutes
- * (CGK -> LAX all day) from new ones.
+ * the part of that on another continent.
  */
 export function usualShares(
   byPlan: Record<string, Record<string, PlacedShare[]>>,
@@ -741,6 +772,33 @@ export function usualShares(
     }
   }
   return out;
+}
+
+/**
+ * The `cross` half of usualShares, from counts alone. Over a baseline window it tells routine
+ * reroutes (CGK -> LAX all day) from new ones. PoPs with no known continent are left out.
+ */
+export function abroadShares(
+  points: CountPoint[],
+  plans: readonly { key: string; job: string }[],
+  coloIdToIATA: Map<number, string>,
+  coloByIATA: Map<string, ColoPlace>,
+  locationContinents: Record<string, string | null | undefined>,
+): Record<string, Record<string, AbroadShare>> {
+  const planOf = new Map(plans.map((p) => [p.job, p.key]));
+  const totals: Record<string, Record<string, { known: number; abroad: number }>> = Object.fromEntries(plans.map((p) => [p.key, {}]));
+  for (const p of points) {
+    const plan = planOf.get(p.jobName);
+    const home = locationContinents[p.locationName];
+    const iata = coloIdToIATA.get(Number(p.locationId));
+    const continent = iata ? continentOf(coloByIATA.get(iata)?.cfRegionLB) : null;
+    if (!plan || !home || !continent) continue;
+    const t = totals[plan][p.locationName] ??= { known: 0, abroad: 0 };
+    t.known += p.countRequests;
+    if (continent !== home) t.abroad += p.countRequests;
+  }
+  return Object.fromEntries(Object.entries(totals).map(([plan, byLoc]) =>
+    [plan, Object.fromEntries(Object.entries(byLoc).filter(([, t]) => t.known > 0).map(([loc, t]) => [loc, { cross: t.abroad / t.known }]))]));
 }
 
 export interface RerouteEntry {
@@ -799,7 +857,7 @@ export function groupReroutes<T extends RerouteEntry>(entries: T[]): {
 export interface JudgedRerouteRow extends RerouteRow {
   now: UsualShare;
   /** The location's baseline on this plan; null without one. */
-  baseline: UsualShare | null;
+  baseline: AbroadShare | null;
   excess: number;
 }
 
@@ -811,12 +869,12 @@ export interface JudgedRerouteRow extends RerouteRow {
 export function judgeRerouteRows(
   rows: RerouteRow[],
   now: Record<string, UsualShare>,
-  baseline: Record<string, UsualShare> | null | undefined,
+  baseline: Record<string, AbroadShare> | null | undefined,
   locationContinents: Record<string, string | null | undefined>,
 ): { sections: { key: string; label: string; rows: JudgedRerouteRow[] }[]; usual: JudgedRerouteRow[] } {
   const judged = rows.map((r): JudgedRerouteRow => {
     const n = now[r.location] ?? { off: 0, cross: 0 };
-    const b = baseline ? baseline[r.location] ?? { off: 0, cross: 0 } : null;
+    const b = baseline ? baseline[r.location] ?? { cross: 0 } : null;
     return { ...r, now: n, baseline: b, excess: b ? n.cross - b.cross : 0 };
   });
   const unusual = (r: JudgedRerouteRow) => isUnusual(r.now, r.baseline, RANGE_UNUSUAL_EXCESS);

@@ -1,7 +1,7 @@
 // Server-side pieces shared by /api/served-from, /api/routing-summary and /api/routing-live.
 
 import { json } from "./compare/runtime";
-import { ROUTING_PLANS, placeShares, queryPlansServedFrom, sharesByLocation, usualShares, type UsualShare } from "./servedFrom";
+import { ROUTING_PLANS, abroadShares, queryRoutingCounts, type AbroadShare } from "./servedFrom";
 import type { ColoInfo } from "../../models/cloudflare/colo";
 import type { LocationInfo } from "../../models/cloudflare/locationinfo";
 
@@ -19,6 +19,8 @@ async function restList<T>(path: string): Promise<T[]> {
 export interface Places {
   locations: LocationInfo[];
   locationByName: Map<string, LocationInfo>;
+  /** The same grouping as the region charts: the location's friendlyRegionName. */
+  locationContinents: Record<string, string | null>;
   coloIdToIATA: Map<number, string>;
   coloByIATA: Map<string, ColoInfo>;
 }
@@ -30,6 +32,7 @@ export async function loadPlaces(): Promise<Places> {
   return {
     locations,
     locationByName: new Map(locations.map((l) => [l.locationName.toUpperCase(), l])),
+    locationContinents: Object.fromEntries(locations.map((l) => [l.locationName, l.friendlyRegionName ?? null])),
     coloIdToIATA: new Map(colos.map((c) => [c.ID, c.IATA])),
     coloByIATA,
   };
@@ -49,29 +52,25 @@ export function msParam(value: string | null): number | null {
   return Number(value);
 }
 
-export type RoutingBaseline = Record<string, Record<string, UsualShare>>;
+export type RoutingBaseline = Record<string, Record<string, AbroadShare>>;
 
 /**
- * Per plan and location, how often probes were rerouted (and sent to another continent) over
- * `windows`, pooled: the "usual" that /routing judges reroutes against. Edge-cached for `ttlMs`,
- * keyed by the windows, so callers should snap them.
+ * Per plan and location, the share of requests sent to another continent over `windows`, pooled:
+ * the "usual" that /routing judges reroutes against. Edge-cached for `ttlMs`, keyed by the windows.
+ * They have to line up with the rollup's buckets (see queryRoutingCounts). `places` is a promise so
+ * the lookup and the query run side by side.
  */
 export async function routingBaseline(
-  endpoint: string, places: Places, locationContinents: Record<string, string | null>,
-  windows: { from: number; to: number }[], origin: string, ttlMs: number,
+  endpoint: string, places: Promise<Places>, windows: { from: number; to: number }[], origin: string, ttlMs: number,
 ): Promise<RoutingBaseline | null> {
   const cache = edgeCache();
   const { from } = windows[0], { to } = windows[windows.length - 1];
   const key = new Request(new URL(`/api/routing-baseline?from=${from}&to=${to}&n=${windows.length}`, origin).toString());
   const hit = await cache?.match(key).catch(() => undefined);
   if (hit) return hit.json();
-  const raw = await queryPlansServedFrom(endpoint, ROUTING_PLANS, { from, to, windows, maxPoints: 1, timeoutMs: 25000 });
-  if (!raw) return null;
-  const byPlan = Object.fromEntries(ROUTING_PLANS.map((p) => [p.key, Object.fromEntries(
-    [...sharesByLocation(raw[p.key] ?? [], places.coloIdToIATA)].map(([loc, shares]) =>
-      [loc, placeShares(shares, places.locationByName.get(loc.toUpperCase()), places.coloByIATA)]),
-  )]));
-  const result = usualShares(byPlan, locationContinents);
+  const [points, p] = await Promise.all([queryRoutingCounts(endpoint, ROUTING_PLANS, windows), places]);
+  if (!points) return null;
+  const result = abroadShares(points, ROUTING_PLANS, p.coloIdToIATA, p.coloByIATA, p.locationContinents);
   if (cache) {
     const resp = json(result);
     resp.headers.set("cache-control", `public, s-maxage=${Math.round(ttlMs / 1000)}`);

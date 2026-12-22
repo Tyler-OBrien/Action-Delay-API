@@ -3,8 +3,9 @@
 // stats judged against each location's best PoP. Windows are clamped to 30 days and
 // snapped so the edge cache (5 minutes; an hour past 3 days) is shared between viewers.
 //
-// It also carries each location's baseline, how often it was rerouted over the 7 days before
-// the window (edge-cached for an hour), so the page can tell routine reroutes from new ones.
+// It also carries each location's baseline, how often it was rerouted over 7 days ending within
+// the 12 hours before the window (12-hour rollup; edge-cached for an hour), so the page can tell
+// routine reroutes from new ones.
 // null when that query fails; the page then lists every reroute as before.
 
 import type { APIRoute } from "astro";
@@ -18,6 +19,7 @@ export const prerender = false;
 
 const HOUR = 60 * 60 * 1000;
 const BASELINE_DAYS = 7;
+const BASELINE_SNAP = 12 * HOUR;
 
 export const GET: APIRoute = async ({ request, url }) => {
   const window = clampWindow(msParam(url.searchParams.get("from")), msParam(url.searchParams.get("to")));
@@ -34,21 +36,20 @@ export const GET: APIRoute = async ({ request, url }) => {
     return json({ error: err instanceof Error ? err.message : "not configured" }, 503);
   }
 
-  let places;
+  const baselineTo = Math.floor(window.from / BASELINE_SNAP) * BASELINE_SNAP;
+  const lookup = loadPlaces();
+  let places, raw, baseline;
   try {
-    places = await loadPlaces();
+    [places, raw, baseline] = await Promise.all([
+      lookup,
+      // 30 days takes ~5 s uncached; adp-proxy's own limit is 30 s.
+      queryPlansServedFrom(endpoint, ROUTING_PLANS, { from: window.from, to: window.to, maxPoints: 1, timeoutMs: 25000 }),
+      routingBaseline(endpoint, lookup, [{ from: baselineTo - BASELINE_DAYS * 24 * HOUR, to: baselineTo }], request.url, HOUR).catch(() => null),
+    ]);
   } catch (err) {
     return json({ error: err instanceof Error ? err.message : "lookup failed" }, 502);
   }
-
-  // Continents use the same grouping as the region charts: the location's friendlyRegionName.
-  const locationContinents = Object.fromEntries(places.locations.map((l) => [l.locationName, l.friendlyRegionName ?? null]));
-  const baselineTo = Math.floor(window.from / HOUR) * HOUR;
-  const [raw, baseline] = await Promise.all([
-    // 30 days takes ~5 s uncached; adp-proxy's own limit is 30 s.
-    queryPlansServedFrom(endpoint, ROUTING_PLANS, { from: window.from, to: window.to, maxPoints: 1, timeoutMs: 25000 }),
-    routingBaseline(endpoint, places, locationContinents, [{ from: baselineTo - BASELINE_DAYS * 24 * HOUR, to: baselineTo }], request.url, HOUR).catch(() => null),
-  ]);
+  const { locationContinents } = places;
   if (!raw) return json({ from: window.from, to: window.to, clamped: window.clamped, plans: null });
 
   const plans: Record<string, Record<string, ReturnType<typeof placeShares>>> = {};

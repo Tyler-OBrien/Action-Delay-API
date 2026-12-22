@@ -4,7 +4,7 @@
 
 import {
   LIVE_BASELINE_DAYS, LIVE_RECENT_MINUTES, ROUTING_PLANS, groupReroutes, judgeRerouteRows, regionStatus, rerouteRows, usualShares,
-  type LivePlan, type LiveSnapshot, type PlacedShare, type PlanContinentStats, type UsualShare,
+  type LivePlan, type LiveSnapshot, type PlacedShare, type PlanContinentStats, type AbroadShare,
 } from './servedFrom';
 
 const CONTINENT_NAMES: Record<string, string> = { NA: 'North America', EU: 'Europe', AS: 'Asia', OC: 'Oceania', SA: 'South America', AF: 'Africa', ME: 'Middle East' };
@@ -25,7 +25,7 @@ export interface LivePayload extends LiveSnapshot {
 export interface SummaryPayload {
   plans: Record<string, Record<string, PlacedShare[]>> | null;
   stats?: PlanContinentStats[];
-  baseline?: Record<string, Record<string, UsualShare>> | null;
+  baseline?: Record<string, Record<string, AbroadShare>> | null;
   baselineDays?: number;
   locationContinents?: Continents;
   locationNames?: Names;
