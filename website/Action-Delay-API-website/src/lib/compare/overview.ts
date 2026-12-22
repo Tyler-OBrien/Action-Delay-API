@@ -15,7 +15,7 @@ import { quantile } from "./facts";
 import { runCompare, type CompareSeries } from "./gql";
 import { validateSpec, type CompareSpec, type CompareSeriesSpec } from "./spec";
 
-export type OverviewKind = "delay" | "ai";
+export type OverviewKind = "delay" | "ai" | "perf";
 
 interface KindConfig {
   family: string;
@@ -27,9 +27,13 @@ const KINDS: Record<OverviewKind, KindConfig> = {
   delay: { family: "workersDelay", metric: "runLength", errFamily: "apiErrors" },
   // AI run_length is the constant 1 (see catalog.ts), so latency is the signal.
   ai: { family: "ai", metric: "averageResponseLatency", errFamily: "apiErrorsAi" },
+  // Only /api/digest reads this one, per job: perf jobs measure unlike things (an 8 ms cached
+  // read, a 356 ms upload), so its pooled fleet numbers mean nothing.
+  perf: { family: "perf", metric: "averageResponseLatency", errFamily: "apiErrorsPerf" },
 };
 
-export function isOverviewKind(v: unknown): v is OverviewKind {
+/** The kinds /api/overview serves. */
+export function isOverviewKind(v: unknown): v is "delay" | "ai" {
   return v === "delay" || v === "ai";
 }
 
@@ -66,6 +70,8 @@ export interface OverviewContext {
    * (e.g. only true propagation jobs on /delay). Defaults to `jobs`.
    */
   aggregateJobs?: string[] | null;
+  /** Leave out the 7-day hourly query (only the listing pages' time-of-day strip reads it). */
+  skipHourly?: boolean;
 }
 
 const HOUR = 3_600_000;
@@ -161,7 +167,7 @@ export async function buildOverview(
     return result.series;
   };
 
-  const settled = await Promise.allSettled([run(specs.day), run(specs.week), run(specs.hourly)]);
+  const settled = await Promise.allSettled([run(specs.day), run(specs.week), ctx.skipHourly ? Promise.resolve([]) : run(specs.hourly)]);
   const partial = settled.some((r) => r.status === "rejected");
   const [day, week, hourly] = settled.map((r, i) => {
     if (r.status === "fulfilled") return r.value;

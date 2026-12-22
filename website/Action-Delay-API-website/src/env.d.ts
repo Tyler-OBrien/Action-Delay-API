@@ -9,7 +9,7 @@
  * v13, where `locals.runtime` carries only `cfContext`.
  */
 interface Env {
-  /** Workers AI. Used only by the /api/compare/* routes. */
+  /** Workers AI. Used by the /api/compare/* routes and /api/routing-digest. */
   AI: {
     run(model: string, input: Record<string, unknown>): Promise<any>;
   };

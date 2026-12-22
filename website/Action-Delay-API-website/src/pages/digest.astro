@@ -1,0 +1,25 @@
+---
+// Unlinked: an AI-written summary of the whole site, grouped into Potential issues / Mostly
+// healthy / Healthy. The category of each area is computed (lib/siteDigest.ts); the model only
+// words the one-line reasons, and the figures it was given are folded away underneath so the
+// text can be checked against them. The shell renders at once and Digest.jsx loads the summary
+// from /api/digest. Not in the nav, not indexed.
+import Digest from "../components/Digest";
+import Hero from "../components/Hero.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+export const prerender = false;
+
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+---
+
+<BaseLayout noindex title="Digest" description="An AI-written summary of what this site is measuring right now.">
+  <div class="stack gap-20">
+    <main id="main-content" tabindex="-1" class="wrapper stack gap-8">
+      <Hero title="Digest" tagline="An experimental AI-written summary of what this site is measuring right now." align="start" />
+      <Digest client:only="preact">
+        <div slot="fallback" class="surface p-4" style="min-height: 12rem" aria-busy="true"></div>
+      </Digest>
+    </main>
+  </div>
+</BaseLayout>

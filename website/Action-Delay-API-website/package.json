@@ -11,6 +11,8 @@
     "pagespreview": "wrangler pages dev ./dist",
     "test:compare": "node --loader ./scripts/compare-loader.mjs scripts/compare-logic.mjs",
     "test:overview": "node --loader ./scripts/compare-loader.mjs scripts/overview-logic.mjs",
+    "test:routing": "node --loader ./scripts/compare-loader.mjs scripts/routing-logic.mjs",
+    "test:digest": "node --loader ./scripts/compare-loader.mjs scripts/digest-logic.mjs",
     "test:markdown": "node --loader ./scripts/compare-loader.mjs scripts/markdown-logic.mjs",
     "probe:compare": "node --loader ./scripts/compare-loader.mjs scripts/compare-live.mjs",
     "test:compare:mutations": "node scripts/compare-mutations.mjs",

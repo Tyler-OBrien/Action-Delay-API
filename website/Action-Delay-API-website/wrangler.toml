@@ -16,6 +16,10 @@ compatibility_flags = [ "nodejs_compat" ]
 # (see .env.example).
 ADP_GRAPHQL_URL = "https://delay.cloudflare.chaika.me/api/internal/graphql"
 
+# Workers AI: /api/compare/interpret, /api/compare/narrate and /api/routing-digest.
+[ai]
+binding = "AI"
+
 [assets]
 binding = "ASSETS"
 directory = "./dist/client"
