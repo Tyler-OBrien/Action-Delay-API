@@ -1,0 +1,77 @@
+/* The replay map and provider bars. */
+:root { --mark: var(--accent-regular); --mark-late: #b45309; --ink-quiet: var(--gray-600); }
+:root.theme-dark { --mark: var(--accent-dark); --mark-late: #d98a04; --ink-quiet: var(--gray-500); }
+
+.replay h2, .providers h2 { font-size: 1.375rem; line-height: 1.25; text-wrap: balance; }
+.replay, .providers { padding: 1.25rem; }
+.providers > p { margin: 0.35rem 0 1rem; font-size: var(--fs-sm); max-width: 90ch; text-wrap: pretty; }
+
+/* ---- replay ---- */
+.replay > header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem 1.5rem; margin-bottom: 0.75rem; }
+.replay > header p { margin-top: 0.35rem; min-height: 1.3rem; font-size: var(--fs-sm); }
+.runs { display: flex; gap: 0.25rem; padding: 0.2rem; border: 1px solid var(--surface-border); border-radius: 999rem; }
+.runs button { padding: 0.3rem 0.9rem; border-radius: 999rem; font-size: 0.875rem; color: var(--gray-200); }
+.runs button[aria-pressed="true"] { background: var(--accent-regular); color: #fff; }
+.map { position: relative; margin-inline: -0.5rem; }
+.map svg { display: block; width: 100%; height: auto; }
+.land { fill: none; stroke: color-mix(in srgb, var(--gray-500) 38%, transparent); stroke-width: 3.1; stroke-linecap: round; }
+.hit { fill: transparent; }
+.probe { r: 5px; stroke: var(--surface-bg); stroke-width: 1.5; transition: fill 0.15s; }
+.probe-waits { fill: var(--surface-bg); stroke: var(--gray-400); }
+.probe-has { fill: var(--mark); }
+.probe-late { r: 6px; fill: var(--mark-late); }
+.probe-never { fill: var(--surface-bg); stroke: var(--status-bad); stroke-width: 3; }
+.ring { fill: none; stroke: var(--mark); stroke-width: 2; opacity: 0; animation: ring 0.9s ease-out; }
+@keyframes ring { from { r: 5px; opacity: 0.8; } to { r: 24px; opacity: 0; } }
+.map-label { font-size: 13px; font-weight: 600; fill: var(--gray-0); paint-order: stroke; stroke: var(--surface-bg); stroke-width: 4px; stroke-linejoin: round; }
+.map-clock { position: absolute; left: 0.75rem; bottom: 0.5rem; display: flex; flex-direction: column; pointer-events: none; }
+.map-clock strong { font-family: var(--font-brand); font-size: clamp(1.5rem, 4vw, 2.75rem); font-weight: 600; line-height: 1.05; color: var(--gray-0); white-space: nowrap; }
+.map-clock span { font-size: var(--fs-sm); color: var(--gray-300); font-variant-numeric: tabular-nums; }
+.map-tip { position: absolute; z-index: 5; padding: 0.35rem 0.6rem; border: 1px solid var(--surface-border); border-radius: 0.4rem; background: var(--gray-999); color: var(--gray-200); box-shadow: var(--elevation-md); font-size: 0.8125rem; white-space: nowrap; pointer-events: none; }
+.map-tip { transform: translate(-50%, calc(-100% - 0.75rem)); }
+.map-tip strong { color: var(--gray-0); }
+.replay-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0.5rem 0 1rem; font-size: 0.8125rem; }
+.replay-controls button { min-width: 5.5rem; padding: 0.45rem 1rem; border-radius: 999rem; background: var(--accent-regular); color: #fff; font-size: 0.875rem; font-weight: 600; }
+.replay-controls small { margin-left: auto; font-size: 0.75rem; }
+.keys { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; color: var(--gray-300); }
+.keys li { display: flex; align-items: center; gap: 0.4rem; }
+.key-dot { width: 0.65rem; height: 0.65rem; border-radius: 50%; background: var(--mark); }
+.key-waits { background: transparent; box-shadow: inset 0 0 0 1.5px var(--gray-400); }
+.key-late { background: var(--mark-late); }
+.key-never { background: transparent; box-shadow: inset 0 0 0 2.5px var(--status-bad); }
+.curve { padding-right: 3.75rem; }
+.curve-plot { position: relative; height: 6.5rem; cursor: crosshair; touch-action: pan-y; }
+.curve-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.curve-plot path { fill: none; vector-effect: non-scaling-stroke; }
+.curve-grid { stroke: var(--surface-border); stroke-width: 1; }
+.curve-plot .curve-area { fill: color-mix(in srgb, var(--mark) 10%, transparent); }
+.curve-line { stroke: var(--mark); stroke-width: 2; stroke-linejoin: round; }
+.curve-label { position: absolute; left: 100%; padding-left: 0.5rem; transform: translateY(-50%); white-space: nowrap; font-size: 0.75rem; color: var(--gray-300); }
+.curve-head { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--gray-200); pointer-events: none; }
+.curve input[type="range"] { display: block; width: 100%; height: 1.5rem; margin: 0; accent-color: var(--accent-regular); }
+.late-list { display: none; margin: 0.5rem 0.5rem 0; font-size: 0.8125rem; }
+.curve-axis { position: relative; height: 1.4rem; font-size: 0.75rem; color: var(--gray-300); font-variant-numeric: tabular-nums; }
+
+.curve-axis span { position: absolute; transform: translateX(-50%); }
+@media (max-width: 40em) {
+	.probe, .probe-has { r: 9px; } .probe-late { r: 11px; }
+	/* Too small to read on the map, so a line of text says it instead. */
+	.map-label { display: none; } .late-list { display: block; }
+	.map-clock { position: static; flex-direction: row; align-items: baseline; gap: 0.75rem; margin: 0.5rem 0.5rem 0; }
+	.replay-controls small { margin-left: 0; }
+}
+
+/* ---- providers ---- */
+.providers-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1.5rem 3rem; }
+.providers h3 { margin-bottom: 0.5rem; font-size: 1rem; }
+.providers ul { margin: 0; padding: 0; list-style: none; }
+.providers li { display: grid; grid-template-columns: minmax(9rem, 13rem) 1fr 5rem; align-items: center; gap: 0.75rem; padding: 0.3rem 0; font-size: 0.9375rem; }
+.providers li a { color: var(--gray-100); text-decoration: none; }
+.providers li a:hover { text-decoration: underline; }
+.providers li strong { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.providers-bar span { display: block; height: 0.75rem; border-radius: 0 0.25rem 0.25rem 0; background: var(--ink-quiet); }
+.is-cloudflare a, .is-cloudflare strong { font-weight: 600 !important; }
+.is-cloudflare .providers-bar span { background: var(--mark); }
+@media (max-width: 34em) { .providers li { grid-template-columns: 1fr auto; gap: 0.15rem 0.75rem; } .providers-bar { grid-column: 1 / -1; order: 3; } }
+
+@media (prefers-reduced-motion: reduce) { .ring { animation: none; } .probe { transition: none; } }

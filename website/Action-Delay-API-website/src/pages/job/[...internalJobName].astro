@@ -9,9 +9,14 @@ import RegionGraph from '../../components/graph/RegionGraph.js';
 import JobDetailHeader from '../../components/JobDetailHeader.astro';
 import PercentileBands from '../../components/insights/PercentileBands.jsx';
 import LocationBreakdown from '../../components/insights/LocationBreakdown.jsx';
-import JobTimeOfDay from '../../components/insights/JobTimeOfDay.jsx';
-import { PROPAGATION_DELAY_JOBS } from '../../data/jobCategories';
 import { jobStructured } from '../../lib/site';
+import MoreCharts from '../../components/MoreCharts.astro';
+import HistoryTable from '../../components/HistoryTable.astro';
+import { dailyHistory, withLatestMedian } from '../../lib/history';
+import RunReplay from '../../components/displays/RunReplay.jsx';
+import Providers from '../../components/displays/Providers.astro';
+import { PROPAGATION_DELAY_JOBS } from '../../data/jobCategories';
+import { providerChanges } from '../../lib/providers';
 
 interface Props {
 	internalJobName: string;
@@ -28,18 +33,21 @@ if (!job) {
 	console.log(`job was null`);
 }
 
-const quickAnalyticsResponse = await fetch('https://delay.cloudflare.chaika.me/v1/quick/QuickAnalytics/' + (job?.internalJobName ?? job?.jobName));
+const propagates = PROPAGATION_DELAY_JOBS.has(job.internalJobName);
+const [quickAnalyticsResponse, history, elsewhere] = await Promise.all([
+	fetch('https://delay.cloudflare.chaika.me/v1/quick/QuickAnalytics/' + (job?.internalJobName ?? job?.jobName)),
+	dailyHistory(job.internalJobName, 'job'),
+	propagates ? providerChanges(job.internalJobName) : [],
+]);
 let quickAnalyticsData = [];
 if (quickAnalyticsResponse.ok) {
 	quickAnalyticsData = await quickAnalyticsResponse.json();
 }
 
 const enc = job.internalJobName;
-// Edge latency is recorded per probe location, which only propagation jobs have.
-const hasEdgeLatency = PROPAGATION_DELAY_JOBS.has(job.internalJobName) || job.internalJobName === 'workertesting';
 ---
 
-<BaseLayout title={job?.jobName ?? ""} description={job?.jobDescription ?? ""} structured={jobStructured({ name: "Cloudflare Delay", path: "/delay/" }, job, Astro.url.pathname)}>
+<BaseLayout title={job?.jobName ?? ""} description={withLatestMedian(job?.jobDescription, history)} structured={jobStructured({ name: "Cloudflare Delay", path: "/delay/" }, job, Astro.url.pathname)}>
 	<main id="main-content" tabindex="-1" class="stack gap-6">
 		<header class="wrapper stack gap-3">
 			<a class="back-link" href="/delay/"><Icon icon="arrow-left" />Cloudflare Delay</a>
@@ -51,38 +59,28 @@ const hasEdgeLatency = PROPAGATION_DELAY_JOBS.has(job.internalJobName) || job.in
 		</header>
 
 		<div class="wrapper stack gap-6">
-			<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-				<div class="surface p-4">
-					<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={job.jobName} options={["MedianRunLength", "MinRunLength", "MaxRunLength", "AvgRunLength"]} sharedRange client:only="preact"/>
-				</div>
-				<div class="surface p-4">
-					<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={job.jobName} options={["AvgApiResponseLatency", "MedianApiResponseLatency", "MinApiResponseLatency", "MaxApiResponseLatency"]} sharedRange client:only="preact"/>
-				</div>
-				{hasEdgeLatency && (
-					<div class="surface p-4 lg:col-span-2">
-						<SmartGraph endpoint={`v2/jobs/${enc}/locations/analytics`} label={job.jobName} options={["MedianEdgeResponseLatency", "AvgEdgeResponseLatency", "MinEdgeResponseLatency", "MaxEdgeResponseLatency"]} sharedRange hideWhenEmpty client:only="preact"/>
-					</div>
-				)}
+			{propagates && <RunReplay jobName={job.internalJobName} client:only="preact"><div slot="fallback" class="surface replay-space"></div></RunReplay>}
+			<Providers changes={elsewhere} heading="The same change elsewhere" />
+
+			<div class="surface p-4">
+				<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={job.jobName} options={["MedianRunLength", "MinRunLength", "MaxRunLength", "AvgRunLength", "MedianApiResponseLatency", "AvgApiResponseLatency", "MinApiResponseLatency", "MaxApiResponseLatency"]} defaultOption="MedianRunLength" sharedRange fromZero client:only="preact"/>
 			</div>
 
-			<PercentileBands jobName={job.internalJobName} kind="job" client:only="preact"/>
-			<JobTimeOfDay jobName={job.internalJobName} kind="job" client:only="preact"/>
-			<LocationBreakdown jobName={job.internalJobName} kind="job" client:only="preact"/>
+			<MoreCharts>
+				<HistoryTable rows={history} noun="Delay" />
+				<PercentileBands jobName={job.internalJobName} kind="job" client:only="preact"/>
+				<LocationBreakdown jobName={job.internalJobName} kind="job" client:only="preact"/>
 
-			<section class="surface p-4 stack gap-2">
-				<h2 class="font-semibold text-lg">Error history</h2>
-				<ErrorGraph endpoint={`v2/jobs/${enc}/erroranalytics`} label={job.jobName} sharedRange client:only="preact"/>
-			</section>
+				<section class="surface p-4 stack gap-2">
+					<h2 class="font-semibold text-lg">Error history</h2>
+					<ErrorGraph endpoint={`v2/jobs/${enc}/erroranalytics`} label={job.jobName} sharedRange client:only="preact"/>
+				</section>
 
-			<section class="surface p-4 stack gap-2">
-				<h2 class="font-semibold text-lg">Regional Breakdown</h2>
-				<RegionGraph jobName={job.internalJobName} label={job.jobName} sharedRange client:only="preact"/>
-			</section>
-
-			<details class="surface p-4">
-				<summary class="cursor-pointer font-semibold text-lg">Geographic Map</summary>
-				<iframe id="jobmapiframe" title="Probe location map" data-src="https://jobmap.cloudflare.chaika.me/" width="100%" style="height: 70vh !important;" class="mt-3 rounded-lg"></iframe>
-			</details>
+				<section class="surface p-4 stack gap-2">
+					<h2 class="font-semibold text-lg">Regional Breakdown</h2>
+					<RegionGraph jobName={job.internalJobName} label={job.jobName} sharedRange client:only="preact"/>
+				</section>
+			</MoreCharts>
 		</div>
 	</main>
 
@@ -91,12 +89,16 @@ const hasEdgeLatency = PROPAGATION_DELAY_JOBS.has(job.internalJobName) || job.in
 		globalThis.jobData = job;
 		globalThis.jobName = job.internalJobName;
 	</script>
-	<script src="../assets/js/8.0.7/signalr.min.js" is:inline> </script>
-	<script src="../assets/js/8.0.7/signalr-protocol-msgpack.min.js" is:inline> </script>
+	<script src="/assets/js/8.0.7/signalr.min.js" is:inline> </script>
+	<script src="/assets/js/8.0.7/signalr-protocol-msgpack.min.js" is:inline> </script>
 	<script src="../../scripts/signalr-job-code.js"> </script>
 </BaseLayout>
 
 <style>
+	/* Holds the replay's height while it loads, so the page doesn't jump. */
+	.replay-space { aspect-ratio: 1.55; }
+	@media (max-width: 40em) { .replay-space { aspect-ratio: 0.8; } }
+
 	.back-link {
 		display: inline-flex;
         align-items: center;

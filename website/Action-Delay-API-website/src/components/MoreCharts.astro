@@ -1,0 +1,17 @@
+---
+// Everything past a page's main chart, folded away.
+---
+
+<details id="more-charts" class="stack gap-6">
+	<summary class="cursor-pointer font-semibold text-lg">More charts and numbers</summary>
+	<slot />
+</details>
+
+<script>
+	// Charts drawn while hidden have no width yet.
+	document.getElementById('more-charts')?.addEventListener('toggle', () => window.dispatchEvent(new Event('resize')));
+</script>
+
+<style>
+	#more-charts > :global(* + *) { margin-top: 1.5rem; }
+</style>

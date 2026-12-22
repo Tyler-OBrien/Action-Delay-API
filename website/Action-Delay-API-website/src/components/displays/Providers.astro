@@ -1,0 +1,36 @@
+---
+import { formatDuration } from '../../lib/duration';
+import type { ProviderChange } from '../../lib/providers';
+import './displays.css';
+
+interface Props { changes: ProviderChange[]; heading: string }
+const { changes, heading } = Astro.props;
+/** A provider we've measured for only part of the week. */
+const FULL_WEEK = 7;
+---
+
+{changes.length > 0 && (
+	<section class="surface providers" aria-label={heading}>
+		<h2>{heading}</h2>
+		<p class="text-gray">Time until 80% of our locations see the change. Median, last 7 days, measured the same way for each.</p>
+		<div class="providers-grid">
+			{changes.map((c) => {
+				const slowest = c.results[c.results.length - 1].ms;
+				return (
+					<div>
+						<h3>{c.title}</h3>
+						<ul>
+							{c.results.map((r) => (
+								<li class:list={[r.provider === 'Cloudflare' && 'is-cloudflare']}>
+									<a href={r.href}>{r.provider} <span class="text-gray">{r.what}{r.days < FULL_WEEK && `, ${r.days} days so far`}</span></a>
+									<span class="providers-bar"><span style={`width:${Math.max(0.6, (r.ms / slowest) * 100)}%`}></span></span>
+									<strong>{formatDuration(r.ms)}</strong>
+								</li>
+							))}
+						</ul>
+					</div>
+				);
+			})}
+		</div>
+	</section>
+)}

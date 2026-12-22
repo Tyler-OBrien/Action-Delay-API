@@ -10,11 +10,12 @@ interface Props {
 	stats: any[];
 	type: string;
 	successRate?: number | null;
+	tokensPerSecond?: number | null;
 	/** Shows the page-wide graph range picker; graphs on the page must be given `sharedRange`. */
 	showRangeSelector?: boolean;
 }
 
-const { job, stats, type, successRate = null, showRangeSelector = false } = Astro.props;
+const { job, stats, type, successRate = null, tokensPerSecond = null, showRangeSelector = false } = Astro.props;
 
 
 
@@ -117,6 +118,12 @@ const predicted = job.predictedDelayLengthMs && job.predictedDelayLengthMs > 0
 			<div class="flex flex-col">
 				<span class="text-gray text-xs">Last Update</span>
 				<span class="font-semibold" id={`lastUpdate${job.internalJobName}`}>{lastUpdatedTxt}</span>
+			</div>
+		)}
+		{tokensPerSecond != null && (
+			<div class="flex flex-col">
+				<span class="text-gray text-xs">Speed (24h)</span>
+				<span class="font-semibold">{Math.round(tokensPerSecond)} tokens/s</span>
 			</div>
 		)}
 		{successRate != null && (

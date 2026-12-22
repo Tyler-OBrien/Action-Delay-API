@@ -39,9 +39,10 @@ const SELECT_DISPLAY_OPTIONS = [
 
 
 const SmartGraph = (props) => {
+  // fromZero: start the scale at zero, so a job that barely moves looks like it.
   // sharedRange: follow the page-wide range selector instead of this graph's own dropdown.
   // hideWhenEmpty: hide the surrounding card while there's nothing to show (error or no points).
-  const { endpoint, label, options: propOptions, fullscreen, defaultOption, sharedRange, hideWhenEmpty } = props;
+  const { endpoint, label, options: propOptions, fullscreen, defaultOption, sharedRange, hideWhenEmpty, fromZero } = props;
   const plotRef = useRef(null);
   const rootRef = useRef(null);
 
@@ -162,8 +163,9 @@ const SmartGraph = (props) => {
 
     // Custom y-axis tick formatting with appropriate units
     if (y.length > 0) {
-      const minY = Math.min(...y);
       const maxY = Math.max(...y);
+      const minY = fromZero && maxY > 0 ? 0 : Math.min(...y);
+      if (minY === 0) layout.yaxis.range = [0, maxY * 1.1];
       const range = maxY - minY;
       const numTicks = 8;
 
@@ -262,7 +264,7 @@ const SmartGraph = (props) => {
 
   return (
     <div className="w-full" ref={rootRef}>
-      <h3 className="text-base font-semibold mb-3">{displayOptionLabel}</h3>
+      <h2 className="text-base font-semibold mb-3">{displayOptionLabel}</h2>
       <div className="flex gap-2 mb-4">
         {!sharedRange && <select aria-label="Time range"
           value={timeRange}
