@@ -63,6 +63,9 @@ for (const row of rows) {
 const orderedGroups = [...grouped.entries()].sort(([a], [b]) => regionIndex(a) - regionIndex(b));
 
 const activeCount = rows.filter(r => r.live.status === 'active').length;
+// getJson turns a failed fetch into [] and a real fleet is never empty, so no locations means the API
+// couldn't be reached - say so rather than showing an empty, green fleet.
+const dataUnavailable = locations.length === 0;
 const oursCount = rows.filter(r => r.ours).length;
 const regionCount = grouped.size;
 
@@ -98,9 +101,14 @@ const FILTERS = [
 			</a>
 		</header>
 
+		{dataUnavailable && (
+			<p role="alert" class="surface px-4 py-3 text-sm value-bad">
+				Location data is unavailable right now: the API couldn't be reached. Try again in a minute.
+			</p>
+		)}
 		<section aria-label="Summary" class="grid grid-cols-3 gap-3">
 			<div class="surface stat">
-				<span class="stat-value value-good">{activeCount}<span class="stat-of">/{rows.length}</span></span>
+				<span class:list={['stat-value', !dataUnavailable && 'value-good']}>{activeCount}<span class="stat-of">/{rows.length}</span></span>
 				<span class="stat-label">Active agents</span>
 			</div>
 			<div class="surface stat">

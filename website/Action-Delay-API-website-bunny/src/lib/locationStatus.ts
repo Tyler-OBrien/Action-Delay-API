@@ -54,6 +54,8 @@ export function liveStatus(loc: LocationInfo, jobRows: (JobLocation | undefined)
 		if (!newest || run.time > newest.time) newest = run;
 	}
 
+	// A location taken out of the roster config is disabled, whatever its probes say.
+	if (loc.roster?.disabled) return { status: 'disabled' };
 	const rosterStatus = loc.roster ? ROSTER_STATUS[loc.roster.health] : undefined;
 	if (rosterStatus) return { status: rosterStatus };
 

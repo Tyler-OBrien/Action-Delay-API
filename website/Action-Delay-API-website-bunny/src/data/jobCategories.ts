@@ -52,6 +52,11 @@ export const DELAY_CATEGORIES: DelayCategory[] = [
     items: [{ jobName: "bunnystoragereplication", name: "Storage Replication Delay" }],
   },
   {
+    key: "security",
+    name: "Security",
+    items: [{ jobName: "bunnyshieldrule", name: "Shield WAF Rule Update Delay" }],
+  },
+  {
     key: "logging",
     name: "Logging",
     items: [{ jobName: "bunnylogforwarder", name: "Log Forwarder Delay" }],
@@ -398,4 +403,5 @@ function sortJobs<T extends JobLike>(jobs: T[]): T[] {
  */
 export const PROPAGATION_DELAY_JOBS = new Set<string>([
   "bunnypurge", "bunnydns", "bunnyedgerule", "bunnyedgescript", "bunnystoragereplication",
+  "bunnyshieldrule",
 ]);
