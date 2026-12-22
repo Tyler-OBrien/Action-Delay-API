@@ -69,6 +69,7 @@ namespace Action_Delay_API_Core.Jobs.AI
         // timestamped paragraph, a 480x502 photo and a 2-second 16 kHz speech clip, both lightly noised
         // each run, so no response can come from a cache.
         private const string ChatDescription = "Streams a reply to a ~20-word prompt, capped at 100 tokens; latency is the full reply.";
+        private const string ReasoningChatDescription = "Streams the first 100 tokens for a ~20-word prompt; this model spends them reasoning.";
         private const string EmbedDescription = "Embeds one ~20-word paragraph.";
         private const string TranscribeDescription = "Transcribes a 2-second speech clip.";
         private const string ClefDescription = "Answers one yes/no question about a ~20-word paragraph.";
@@ -220,9 +221,6 @@ namespace Action_Delay_API_Core.Jobs.AI
                      {
                          "@cf/aisingapore/gemma-sea-lion-v4-27b-it",
                          "@cf/daily-co/phonellm-mini-alpha-2",
-                         "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
-                         "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-                         "@cf/google/gemma-4-26b-a4b-it",
                          "@cf/ibm-granite/granite-4.0-h-micro",
                          "@cf/meta/llama-3.1-70b-instruct",
                          "@cf/meta/llama-3.1-8b-instruct-fast",
@@ -231,12 +229,22 @@ namespace Action_Delay_API_Core.Jobs.AI
                          "@cf/mistral/mistral-7b-instruct-v0.2-lora",
                          "@cf/mistralai/mistral-small-3.1-24b-instruct",
                          "@cf/qwen/qwen2.5-coder-32b-instruct",
+                     })
+                map.Add(name, ChatDescription, ChatStream);
+
+            // Same request, but by default these reason before they answer, so the 100 tokens are all
+            // reasoning (checked 2026-12-21). Left at the default: we time the serving, and any 100 tokens do.
+            foreach (var name in new[]
+                     {
+                         "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+                         "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+                         "@cf/google/gemma-4-26b-a4b-it",
                          "@cf/qwen/qwen3.8-27b",
                          "@cf/thinkingmachines/inkling-2-small",
                          "@cf/zai-org/glm-4.7-flash",
                          "@cf/zai-org/glm-5.3",
                      })
-                map.Add(name, ChatDescription, ChatStream);
+                map.Add(name, ReasoningChatDescription, ChatStream);
 
             return map.Builders;
         }
