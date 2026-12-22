@@ -18,6 +18,12 @@ crons = [ "*/30 * * * *" ]
 [observability]
 enabled = true
 head_sampling_rate = 0.1 
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
 
 
 
@@ -26,13 +32,13 @@ head_sampling_rate = 0.1
 
 
 [[ d1_databases ]]
-binding = "DB" # i.e. available in your Worker on env.DB
+binding = "DB2" # i.e. available in your Worker on env.DB
 database_name = "cloudflare-machines"
 database_id = "972558fd-cadf-4bec-8b0b-5a140d7d51fb"
 
 
 [[ d1_databases ]]
-binding = "DB2" # i.e. available in your Worker on env.DB
+binding = "DB" # i.e. available in your Worker on env.DB
 database_name = "cloudflare-machines-v2"
 database_id = "9cc3c208-b7fd-41e9-be43-97253311760b"
 

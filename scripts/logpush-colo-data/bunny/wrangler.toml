@@ -3,6 +3,13 @@ main = "src/index.ts"
 compatibility_date = "2024-05-17"
 account_id = "b9e510810e1e12fcd40826d266a1fb12"
 
+services = [
+  { binding = "ADPAE", service = "action-delay-api-queue-ingest" }
+]
+
+[triggers]
+crons = [ "12 6,20 * * *" ]
+
 
 [observability.logs]
 enabled = true
@@ -12,6 +19,9 @@ enabled = true
 [[ analytics_engine_datasets ]]
 binding = "IngestRateBunnyLogs"
 
+
+[[ analytics_engine_datasets ]]
+binding = "D1Exceptions"
 
 
 

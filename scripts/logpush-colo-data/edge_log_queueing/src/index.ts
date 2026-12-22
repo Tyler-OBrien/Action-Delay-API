@@ -8,7 +8,6 @@ export interface Env {
   DB: D1Database;
   DB2: D1Database;
 
-  BASELIME_API_KEY: string;
   SERVICE_NAME: string;
 }
 

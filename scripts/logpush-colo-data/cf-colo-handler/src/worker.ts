@@ -193,7 +193,7 @@ export default {
         }
         if (foundRegion == null) {
           // custom override if not set, the lb stuff wrongly doesn't include it, not much we can do :/
-          if ((coloName = 'GND')) {
+          if (coloName === 'GND') {
             foundRegion = getLBRegions.result.regions.find((region) => region.region_code == 'NSAM');
           }
         }
@@ -248,13 +248,13 @@ export default {
               case 'europe':
                 result.Region = 'EEU';
                 break;
-              case 'Middle East':
+              case 'middle east':
                 result.Region = 'ME';
                 break;
-              case 'North America':
+              case 'north america':
                 result.Region = 'ENAM';
                 break;
-              case 'South America':
+              case 'south america':
                 result.Region = 'SSAM';
                 break;
             }
@@ -341,10 +341,6 @@ export default {
         getColos = await env.DB2.prepare('SELECT coloId as ID, coloName as IATA from colos order by coloId asc;').all();
       }
       var coloInfo = getColos.results;
-
-      if (!v2) {
-        results.warning = "Please switch to https://delay.cloudflare.chaika.me/v2/colos/iata for better reliability."
-      }
 
       var newResponse = new Response(JSON.stringify(coloInfo), { status: 200, headers: { "Content-Type": "application/json" } });
       newResponse.headers.append('Cache-Control', 'public, max-age=600, immutable');

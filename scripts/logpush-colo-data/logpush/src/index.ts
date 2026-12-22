@@ -1,14 +1,33 @@
 // Decompression logpush Credit to https://gist.github.com/stefandanaita/88c4d8b187400d5b07524cd0a12843b2
 // SPDX-License-Identifier: MIT-0
 
+import { WorkerEntrypoint, env } from "cloudflare:workers";
+
 export interface Env {
   AuthSecret: string;
   LogPushSecret: string;
+  CronRunSecret: string;
   Dataset: string;
   IngestRate: AnalyticsEngineDataset;
   DB: D1Database;
   DB2: D1Database;
+  ADPAE: ADPE;
 }
+
+export interface ADPEInput {
+	InputType: string;
+	Data: any;
+}
+
+
+export interface ADPE extends WorkerEntrypoint {
+	queueDataPoint(data: Object, type: string): void
+	queueDataPoints(dataPoints: ADPEInput[]): void
+  queueDataPointsAsync(dataPoints: ADPEInput[]): Promise<boolean> 
+  ingestDataPointsDirect(dataPoints: ADPEInput[]): Promise<boolean> 
+}
+
+
 export default {
   async fetch(
     request: Request,
@@ -17,6 +36,19 @@ export default {
   ): Promise<Response> {
     var timeStart = new Date();
     var url = new URL(request.url);
+    if (url.pathname == "/cron-run" && request.headers.get("apiKey") && env.CronRunSecret &&  request.headers.get("apiKey") === env.CronRunSecret ) {
+      await this.scheduled(null, env, ctx);
+      console.log(`running cron`)
+      return new Response(`Ran cron`);
+    }
+    if (url.pathname == "/lasthttppush") {
+      var getLastPush = await env.DB.prepare(
+        "SELECT Value as val FROM meta WHERE Key = 'LastHttpEvent'"
+      ).all();
+      var lastPush = getLastPush.results;
+      var newResponse = new Response(lastPush[0].val, { status: 200 });
+      return newResponse;
+    }
     if (url.pathname == "/data") {
       var newUrlMatch = `https://${url.hostname}/data`;
       var tryMatch = await caches.default.match(newUrlMatch);
@@ -213,6 +245,16 @@ export default {
     }
     return new Response("Nom nom!", { status: 202 });
   },
+    async scheduled(event: ScheduledEvent | null, env: Env, Ctx: ExecutionContext) {
+         var getColos = await env.DB.prepare(
+        "SELECT   coloId,   MAX(lastUpdated) as latestUpdate,   MIN(dateFound) as dateFound,   COUNT(*) as activeMachinesCount FROM machines WHERE lastUpdated >= date('now', '-14 day') GROUP BY coloId"
+      ).all();
+
+      var timeStampToUse = new Date();
+      var results = getColos.results.map((result) => { return { InputType: "cloudflare_colos", Data: { timestamp: timeStampToUse, coloid: (result.coloId), activeMachineCount: (result.activeMachinesCount) } }   });
+      await env.ADPAE.ingestDataPointsDirect(results)
+      console.log(`CRON: Pushed ${getColos.results.length} to ADPAE`)
+  },
 };
 
 async function /* `handleHTTPEvents` is a function that takes in an `Env` object and an array of
@@ -221,7 +263,7 @@ async function /* `handleHTTPEvents` is a function that takes in an `Env` object
 string using the filtered events and inserts them into a  database using the
 `machines` table. If there are any errors during the process, they are logged to the
 console. */
-  handleHTTPEvents(env: Env, httpEvents: any, ctx: ExecutionContext, zone: string): Promise<void> {
+  handleHTTPEvents(env: Env, httpEvents: any, ctx: ExecutionContext, zone: string): Promise<bool> {
 
   const uniqueEvents: any = {};
   const uniqueUpperTierColos: any = {};
@@ -264,9 +306,12 @@ console. */
     `We have ${sqlCount} unique events to insert into the database, and ${httpEvents.length} total events.`
   );
 
+  let firstDatabaseFailed = false;
+  let secondDatabaseFailed = false;
+
   try {
 
-    const sqlite = `INSERT INTO machines (coloId, machineId, dateFound, lastUpdated) VALUES (?1, ?2, datetime('now'), datetime('now'))  ON CONFLICT (coloId, machineId) DO UPDATE SET lastUpdated = datetime('now');`;
+    const sqlite = `INSERT INTO machines (coloId, machineId, dateFound, lastUpdated) VALUES (?1, ?2,  strftime('%Y-%m-%d %H:%M:00', ROUND(strftime('%s', 'now') / 900.0) * 900, 'unixepoch'),  strftime('%Y-%m-%d %H:%M:00', ROUND(strftime('%s', 'now') / 900.0) * 900, 'unixepoch'))  ON CONFLICT (coloId, machineId) DO UPDATE SET lastUpdated =  strftime('%Y-%m-%d %H:%M:00', ROUND(strftime('%s', 'now') / 900.0) * 900, 'unixepoch');`;
 
 
     const sqlite2 = `INSERT INTO colos (coloId, coloName)
@@ -278,6 +323,8 @@ console. */
       coloName = ?2,
       smartRoutingColo = CASE WHEN colos.smartRoutingColo = 1 THEN 1 ELSE ?3 END,
       upperTierColo = CASE WHEN colos.upperTierColo = 1 THEN 1 ELSE ?4 END;`
+
+
     try {
       var requestStartTime = Date.now();
 
@@ -289,7 +336,24 @@ console. */
       var db2resultcolos = await env.DB2.batch(uniqueEventsArray.filter((event: any) => event.EdgeColoCode && event.EdgeColoCode.length != 0).map((event: any) => preparedStmt2colos.bind(event.EdgeColoID, event.EdgeColoCode, uniqueSmartRoutingColos[event.EdgeColoID] ? 1 : 0, uniqueUpperTierColos[event.EdgeColoID] ? 1 : 0)));
       console.log(`DB2 SQLITE Colos  Execute:  count: ${db2resultcolos.reduce((accumulator, item) => accumulator + item.meta.changes, 0)}, dbtime: ${db2resultcolos.reduce((accumulator, item) => accumulator + item.meta.duration, 0)}ms, actual time: ${Math.round(Date.now() - requestStartTime)}ms`)
     } catch (error: any) {
-      console.log(`Error inserting into SQLITE: ${error}, ${error?.cause}`);
+      firstDatabaseFailed = true;
+      console.log(`Error inserting into DB2 SQLITE: ${error}, ${error?.cause}`);
+
+      try {
+        if (env.D1Exceptions) {
+          env.D1Exceptions.writeDataPoint({
+            blobs: [error.toString(), error?.cause],
+            doubles: [uniqueEventsArray.length],
+            indexes: [`cloudflare-machines-db2`],
+          });      
+        }
+      }
+      catch (exception) {
+        console.error(
+          `Error ingesting Analytics Engine events into ${exception}`
+        );
+      }
+
     }
     try {
       var requestStartTime = Date.now();
@@ -302,16 +366,31 @@ console. */
       console.log(`DB SQLITE Colos  Execute:  count: ${dbresultcolos.reduce((accumulator, item) => accumulator + item.meta.changes, 0)}, dbtime: ${dbresultcolos.reduce((accumulator, item) => accumulator + item.meta.duration, 0)}ms, actual time: ${Math.round(Date.now() - requestStartTime)}ms`)
 
     } catch (error: any) {
+      secondDatabaseFailed = true;
       console.log(`Error inserting into SQLITE: ${error}, ${error?.cause}`);
+      try {
+        if (env.D1Exceptions) {
+          env.D1Exceptions.writeDataPoint({
+            blobs: [error.toString(), error?.cause],
+            doubles: [uniqueEventsArray.length],
+            indexes: [`bunny-machines-db`],
+          });      
+        }
+      }
+      catch (exception) {
+        console.error(
+          `Error ingesting Analytics Engine events into ${exception}`
+        );
+      }
     }
+    await pushMetadata(env.DB, zone, lastEventDate, oldestEventDate, "db");
+    await pushMetadata(env.DB2, zone, lastEventDate, oldestEventDate, "db2");
   } catch (error: any) {
     console.log(`Error inserting into SQLITE: ${error}, ${error?.cause}`);
   }
-  await pushMetadata(env.DB, zone, lastEventDate, oldestEventDate);
-  await pushMetadata(env.DB2, zone, lastEventDate, oldestEventDate);
-  return;
+  return firstDatabaseFailed == false || secondDatabaseFailed == false;
 }
-async function pushMetadata(DB: D1Database, zone: string, latestEdgeEnd: Date, oldestEventDate: Date ) {
+async function pushMetadata(DB: D1Database, zone: string, latestEdgeEnd: Date, oldestEventDate: Date, logMsg: string ) {
   try {
     var lastUpdate = await DB.prepare("Select Value from meta where Key = 'LastHttpEvent' and Type = 'logpushmeta' limit 1;").first();
 
@@ -352,7 +431,22 @@ async function pushMetadata(DB: D1Database, zone: string, latestEdgeEnd: Date, o
     );
 
   } catch (error: any) {
-    console.log(`Error inserting into SQLITE: ${error}, ${error?.cause}`);
+    console.log(`Error inserting into SQLITE ${logMsg}: ${error}, ${error?.cause}`);
+
+    try {
+      if (env.D1Exceptions) {
+        env.D1Exceptions.writeDataPoint({
+          blobs: [error.toString(), error?.cause, "on-metadata"],
+          doubles: [],
+          indexes: [`cloudflare-machines-${logMsg}-on-metadata`],
+        });      
+      }
+    }
+    catch (exception) {
+      console.error(
+        `${logMsg} Error ingesting Analytics Engine events into ${exception}`
+      );
+    }
   }
 }
 
