@@ -2,7 +2,7 @@
 <html>
 
 <head>
-	<title>Cloudflare Colos Map</title>
+	<title>Cloudflare Colos Map with LB Regions</title>
 	<link rel="stylesheet" href="/leaflet.min.css" />
 	<style>
 		#map {
@@ -106,12 +106,50 @@
 		.stats-item {
 			margin: 5px 0;
 		}
+
+		.region-tooltip {
+			background: rgba(0, 0, 0, 0.8);
+			color: white;
+			padding: 8px 12px;
+			border-radius: 4px;
+			font-size: 14px;
+			border: none;
+			box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+		}
+
+		.region-controls {
+			margin-bottom: 10px;
+		}
+
+		.region-toggle {
+			background: #3a3a3a;
+			color: white;
+			border: none;
+			padding: 8px 12px;
+			border-radius: 4px;
+			cursor: pointer;
+			margin: 2px;
+			font-size: 12px;
+		}
+
+		.region-toggle.active {
+			background: #4477ff;
+		}
+
+		.region-toggle:hover {
+			background: #5577ff;
+		}
 	</style>
 </head>
 
 <body style="margin: 0">
 	<div id="map"></div>
 	<div id="info-panel">
+		<div class="info-card">
+			<div class="info-title">LB Region Controls</div>
+			<div class="region-controls" id="regionControls"></div>
+			<button id="toggleAllRegions" class="region-toggle">Toggle All Regions</button>
+		</div>
 		<div class="info-card">
 			<input type="text" id="searchBox" class="search-box" placeholder="Search by IATA, ColoID or name..." />
 			<div id="searchResults" class="search-results"></div>
@@ -122,13 +160,17 @@
 		<div class="info-card">
 			<div id="colo-info">Select a server location</div>
 		</div>
+		<div class="info-card">
+			<div id="region-info">Hover over a region to see details</div>
+		</div>
 		<div class="stats-panel">
 			<div class="stats-item">Total Locations: <span id="totalPoPs">0</span></div>
 			<div class="stats-item">Total Colos: <span id="totalColos">0</span></div>
+			<div class="stats-item">LB Regions: <span id="totalRegions">0</span></div>
 			<div class="stats-item">Last Updated: <span id="lastUpdated">-</span></div>
 			<div class="stats-item">PoPs marked in pink support Durable Objects.</div>
-			<div class="stats-item">Data is based off unique colos/PoPs we've seen in the last 14 days from requests.
-			</div>
+			<div class="stats-item">Colored circles show Load Balancer regions.</div>
+			<div class="stats-item">Data is based off unique colos/PoPs we've seen in the last 14 days from requests.</div>
 		</div>
 	</div>
 
@@ -151,7 +193,32 @@
 			const map = L.map('map').setView([39.8283, -98.5795], 4);
 			let markers = new Map();
 			let labels = new Map();
+			let regionCircles = new Map(); // This will store arrays of circles
+			let regionLabels = new Map(); // This will store single labels
 
+			// Region name mapping
+			const regionNames = {
+				'EEU': 'Eastern Europe',
+				'ENAM': 'Eastern North America',
+				'ME': 'Middle East',
+				'NAF': 'Northern Africa',
+				'NEAS': 'Northeast Asia',
+				'NSAM': 'Northern South America',
+				'OC': 'Oceania',
+				'SAF': 'Southern Africa',
+				'SAS': 'Southern Asia',
+				'SEAS': 'Southeast Asia',
+				'SSAM': 'Southern South America',
+				'WEU': 'Western Europe',
+				'WNAM': 'Western North America'
+			};
+
+			// Region colors
+			const regionColors = [
+				'#ff6b6b', '#4ecdc4', '#45b7d1', '#96ceb4', '#feca57',
+				'#ff9ff3', '#54a0ff', '#5f27cd', '#00d2d3', '#ff9f43',
+				'#10ac84', '#ee5a24', '#0984e3', '#6c5ce7', '#a29bfe'
+			];
 
 			var layer = protomapsL.leafletLayer({
 				url: '/map.pmtiles',
@@ -173,13 +240,7 @@
 			}
 
 			layer.paintRules = layer.paintRules.filter(item => item.dataLayer != "landcover" && item.dataLayer != "landuse");
-			globalThis.layer = layer;
-
 			layer.addTo(map);
-
-
-			let alreadyHit = false;
-
 
 			var tryFetchColos = fetch("https://delay.cloudflare.chaika.me/v2/colos");
 			var getColos = await (await tryFetchColos).json();
@@ -206,21 +267,375 @@
 			}
 			lastUpdate = getColos.meta.LastDataUpdate;
 
+			// Function to calculate distance between two points
+			function haversineDistance(lat1, lon1, lat2, lon2) {
+				const R = 6371000; // Earth's radius in meters
+				const dLat = (lat2 - lat1) * Math.PI / 180;
+				const dLon = (lon2 - lon1) * Math.PI / 180;
+				const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+					Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+					Math.sin(dLon/2) * Math.sin(dLon/2);
+				const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+				return R * c;
+			}
+
+			// Function to calculate optimal region circles
+			function calculateRegionCircles(regionServers) {
+				if (regionServers.length === 0) return [];
+
+				let lats = regionServers.map(s => s.lat);
+				let lons = regionServers.map(s => s.long);
+				
+				// Sort longitudes to better detect dateline crossing
+				let sortedLons = [...lons].sort((a, b) => a - b);
+				let minLon = sortedLons[0];
+				let maxLon = sortedLons[sortedLons.length - 1];
+				
+				// Better dateline detection: check for large gaps in longitude sequence
+				let crossesDateline = false;
+				let largestGap = 0;
+				let gapIndex = -1;
+				
+				for (let i = 0; i < sortedLons.length - 1; i++) {
+					let gap = sortedLons[i + 1] - sortedLons[i];
+					if (gap > largestGap) {
+						largestGap = gap;
+						gapIndex = i;
+					}
+				}
+				
+				// If the largest gap is > 180 degrees, likely crosses dateline
+				// OR if the total span > 180 degrees
+				crossesDateline = (largestGap > 180) || (maxLon - minLon > 180);
+
+				if (crossesDateline && regionServers.length > 1) {
+					// Split based on the largest gap
+					if (largestGap > 180) {
+						// Split at the gap
+						let splitPoint = (sortedLons[gapIndex] + sortedLons[gapIndex + 1]) / 2;
+						let easternServers = regionServers.filter(s => s.long >= splitPoint);
+						let westernServers = regionServers.filter(s => s.long < splitPoint);
+						
+						let circles = [];
+						if (easternServers.length > 0) {
+							circles.push(createSingleCircle(easternServers));
+						}
+						if (westernServers.length > 0) {
+							circles.push(createSingleCircle(westernServers));
+						}
+						return circles;
+					} else {
+						// Traditional east/west split at 0 longitude
+						let easternServers = regionServers.filter(s => s.long >= 0);
+						let westernServers = regionServers.filter(s => s.long < 0);
+						
+						let circles = [];
+						if (easternServers.length > 0) {
+							circles.push(createSingleCircle(easternServers));
+						}
+						if (westernServers.length > 0) {
+							circles.push(createSingleCircle(westernServers));
+						}
+						return circles;
+					}
+				} else {
+					// Single circle for non-crossing regions
+					return [createSingleCircle(regionServers)];
+				}
+			}
+
+			function createSingleCircle(servers) {
+				let lats = servers.map(s => s.lat);
+				let lons = servers.map(s => s.long);
+				
+				// Calculate center
+				let centerLat = lats.reduce((a, b) => a + b, 0) / lats.length;
+				let centerLon = lons.reduce((a, b) => a + b, 0) / lons.length;
+				
+				// Calculate distances from center to all points
+				let distances = servers.map(s => haversineDistance(centerLat, centerLon, s.lat, s.long));
+				distances.sort((a, b) => a - b);
+				
+				let radius;
+				
+				// For single points, use a reasonable default
+				if (servers.length === 1) {
+					radius = 350000; // 350km
+				} 
+				// For small clusters (2-3 points), use max distance + buffer
+				else if (servers.length <= 3) {
+					radius = Math.max(distances[distances.length - 1] * 1.4, 400000);
+				}
+				// For larger regions, use a smarter approach to handle outliers
+				else {
+					// Use different percentiles based on region size
+					let percentile75 = distances[Math.floor(distances.length * 0.75)];
+					let percentile90 = distances[Math.floor(distances.length * 0.90)];
+					let maxDistance = distances[distances.length - 1];
+					
+					// Detect outliers: if max distance is way larger than 90th percentile
+					let hasOutliers = maxDistance > percentile90 * 2.5;
+					
+					if (hasOutliers) {
+						// Use 75th percentile for outlier-heavy regions + modest buffer
+						radius = percentile75 * 1.5;
+						console.log(`  Outlier detected: using 75th percentile (${Math.round(percentile75/1000)}km) instead of max (${Math.round(maxDistance/1000)}km)`);
+					} else if (maxDistance > percentile90 * 1.8) {
+						// Use 90th percentile for moderate outliers
+						radius = percentile90 * 1.3;
+						console.log(`  Moderate outlier: using 90th percentile (${Math.round(percentile90/1000)}km)`);
+					} else {
+						// Use max distance for compact regions
+						radius = maxDistance * 1.2;
+					}
+					
+					// Reasonable bounds - tightened the max
+					radius = Math.max(radius, 300000); // Min 300km
+					radius = Math.min(radius, 2800000); // Max 2800km
+				}
+
+				return {
+					centerLat,
+					centerLon,
+					radius,
+					servers,
+					minLat: Math.min(...lats),
+					maxLat: Math.max(...lats),
+					minLon: Math.min(...lons),
+					maxLon: Math.max(...lons)
+				};
+			}
+
+			// Group servers by LB region
+			let regionGroups = {};
+			servers.forEach(server => {
+				if (!server.cfRegionLB) return;
+				if (!regionGroups[server.cfRegionLB]) {
+					regionGroups[server.cfRegionLB] = [];
+				}
+				regionGroups[server.cfRegionLB].push(server);
+			});
+
+			// Create region overlays
+			function createRegionOverlays() {
+				let colorIndex = 0;
+				Object.keys(regionGroups).forEach(regionCode => {
+					const regionServers = regionGroups[regionCode];
+					const circles = calculateRegionCircles(regionServers);
+					if (circles.length === 0) return;
+
+					const color = regionColors[colorIndex % regionColors.length];
+					const regionName = regionNames[regionCode] || regionCode;
+
+					// Debug output
+					console.log(`${regionCode} (${regionName}):`, {
+						servers: regionServers.length,
+						circles: circles.length,
+						radiuses: circles.map(c => Math.round(c.radius/1000) + 'km'),
+						serverList: regionServers.map(s => `${s.IATA}(${s.long})`),
+						serverLongitudes: regionServers.map(s => s.long).sort((a,b) => a-b)
+					});
+
+					// Initialize array for this region
+					regionCircles.set(regionCode, []);
+
+					circles.forEach((circleData, index) => {
+						console.log(`  Creating circle ${index + 1} for ${regionCode}:`, {
+							center: [circleData.centerLat.toFixed(2), circleData.centerLon.toFixed(2)],
+							radius: Math.round(circleData.radius/1000) + 'km',
+							servers: circleData.servers.map(s => s.IATA)
+						});
+						
+						// Create circle overlay
+						const circle = L.circle([circleData.centerLat, circleData.centerLon], {
+							color: color,
+							fillColor: color,
+							fillOpacity: 0.15,
+							weight: 2,
+							radius: circleData.radius
+						});
+
+						// Create region label (only for the main/first circle)
+						if (index === 0) {
+							const regionLabel = L.marker([circleData.centerLat, circleData.centerLon], {
+								icon: L.divIcon({
+									className: 'marker-label',
+									html: `<div style="background: ${color}; color: white; padding: 2px 6px; border-radius: 3px; font-size: 12px; font-weight: bold;">${regionCode}</div>`,
+									iconSize: [60, 20],
+									iconAnchor: [30, 10]
+								})
+							});
+							regionLabels.set(regionCode, regionLabel);
+							
+							if (map.getZoom() >= 3) {
+								regionLabel.addTo(map);
+							}
+						}
+
+						// Add hover tooltip
+						const serversInCircle = circleData.servers;
+						const tooltipSuffix = circles.length > 1 ? ` (Part ${index + 1})` : '';
+						circle.bindTooltip(`
+							<div class="region-tooltip">
+								<strong>${regionName} (${regionCode})${tooltipSuffix}</strong><br>
+								PoPs in this area: ${serversInCircle.length}<br>
+								Countries: ${[...new Set(serversInCircle.map(s => s.country))].length}<br>
+								Radius: ${Math.round(circleData.radius/1000)}km
+							</div>
+						`, {
+							permanent: false,
+							direction: 'top',
+							className: 'region-tooltip'
+						});
+
+						circle.on('mouseover', function() {
+							this.setStyle({fillOpacity: 0.3});
+							updateRegionInfo(regionCode, regionServers, regionName);
+						});
+
+						circle.on('mouseout', function() {
+							this.setStyle({fillOpacity: 0.15});
+						});
+
+						circle.on('click', function() {
+							// Zoom to this specific circle
+							const padding = 0.2;
+							const latPadding = (circleData.maxLat - circleData.minLat) * padding;
+							const lonPadding = (circleData.maxLon - circleData.minLon) * padding;
+							
+							map.fitBounds([
+								[circleData.minLat - latPadding, circleData.minLon - lonPadding],
+								[circleData.maxLat + latPadding, circleData.maxLon + lonPadding]
+							]);
+						});
+
+						// Store circle in the array
+						regionCircles.get(regionCode).push(circle);
+						
+						// Add circle to map
+						circle.addTo(map);
+						console.log(`  Added circle ${index + 1} to map for ${regionCode}`);
+					});
+
+					console.log(`Total circles stored for ${regionCode}:`, regionCircles.get(regionCode).length);
+					colorIndex++;
+				});
+			}
+
+			function updateRegionInfo(regionCode, regionServers, regionName) {
+				const countries = [...new Set(regionServers.map(s => s.country))].sort();
+				const coloCount = regionServers.reduce((acc, server) => {
+					return acc + getColos.results.filter(colo => colo.IATA === server.IATA).length;
+				}, 0);
+
+				document.getElementById('region-info').innerHTML = `
+					<div class="info-title">${regionName} (${regionCode})</div>
+					<div class="info-item">
+						<span class="info-label">PoPs:</span> ${regionServers.length}
+					</div>
+					<div class="info-item">
+						<span class="info-label">Total Colos:</span> ${coloCount}
+					</div>
+					<div class="info-item">
+						<span class="info-label">Countries:</span> ${countries.length}
+					</div>
+					<div class="info-item" style="font-size: 12px;">
+						<span class="info-label">Countries:</span><br>
+						${countries.join(', ')}
+					</div>
+				`;
+			}
+
+			// Create region control buttons
+			function createRegionControls() {
+				const controlsDiv = document.getElementById('regionControls');
+				let allVisible = true;
+
+				Object.keys(regionGroups).forEach(regionCode => {
+					const regionName = regionNames[regionCode] || regionCode;
+					const button = document.createElement('button');
+					button.className = 'region-toggle active';
+					button.textContent = `${regionCode}`;
+					button.title = regionName;
+					
+					button.addEventListener('click', () => {
+						const circles = regionCircles.get(regionCode);
+						const label = regionLabels.get(regionCode);
+						
+						if (button.classList.contains('active')) {
+							button.classList.remove('active');
+							// Remove all circles for this region
+							circles.forEach(circle => map.removeLayer(circle));
+							// Remove label if it exists
+							if (label && map.hasLayer(label)) {
+								map.removeLayer(label);
+							}
+						} else {
+							button.classList.add('active');
+							// Add all circles for this region
+							circles.forEach(circle => circle.addTo(map));
+							// Add label if it exists and zoom is appropriate
+							if (label && map.getZoom() >= 3) {
+								label.addTo(map);
+							}
+						}
+					});
+
+					controlsDiv.appendChild(button);
+				});
+
+				// Toggle all button
+				document.getElementById('toggleAllRegions').addEventListener('click', () => {
+					const buttons = controlsDiv.querySelectorAll('.region-toggle');
+					
+					if (allVisible) {
+						// Hide all
+						buttons.forEach(button => {
+							button.classList.remove('active');
+							const regionCode = button.textContent;
+							const circles = regionCircles.get(regionCode);
+							const label = regionLabels.get(regionCode);
+							
+							circles.forEach(circle => map.removeLayer(circle));
+							if (label && map.hasLayer(label)) {
+								map.removeLayer(label);
+							}
+						});
+						allVisible = false;
+					} else {
+						// Show all
+						buttons.forEach(button => {
+							button.classList.add('active');
+							const regionCode = button.textContent;
+							const circles = regionCircles.get(regionCode);
+							const label = regionLabels.get(regionCode);
+							
+							circles.forEach(circle => circle.addTo(map));
+							if (label && map.getZoom() >= 3) {
+								label.addTo(map);
+							}
+						});
+						allVisible = true;
+					}
+				});
+			}
+
 			function updateInfoPanel(server) {
 				var tryGetColos = getColos.results.filter(colo => colo.IATA == server.IATA);
+				const regionName = regionNames[server.cfRegionLB] || server.cfRegionLB;
+				
 				document.getElementById('server-info').innerHTML = `
 						<div class="info-title">${server.niceName}</div>
 						<div class="info-item">
 							<span class="info-label">IATA:</span> ${server.IATA}
 						</div>
-
 						<div class="info-item">
-							<span class="info-label">Load Balancer Region:</span> ${server.cfRegionLB}
+							<span class="info-label">Load Balancer Region:</span> ${regionName} (${server.cfRegionLB})
 						</div>
 						<div class="info-item">
 							<span class="info-label">Durable Object Region:</span> ${server.cfRegionR2}
 						</div>
-								<div class="info-item">
+						<div class="info-item">
 							<span class="info-label">Colocation Count:</span> ${tryGetColos.length}
 						</div>
 						${server.isDurableObjectHost ? `
@@ -277,14 +692,6 @@
 					markers.set(server.IATA, marker);
 					labels.set(server.IATA, label);
 
-					map.on('zoomend', function () {
-						if (map.getZoom() < 4 && !isDOPoP) {
-							label.remove();
-						} else if (map.getZoom() >= 4) {
-							label.addTo(map);
-						}
-					});
-
 					marker.on('click', () => {
 						updateInfoPanel(server);
 						map.setView([server.lat, server.long], 6);
@@ -328,7 +735,7 @@
 
 					resultsDiv.innerHTML = matches.slice(0, 5).map(server => `
 							<div class="search-result-item" onclick="window.focusServer('${server.IATA}')">
-								${server.IATA} - ${server.niceName} ${server.isDurableObjectHost ? '(DO PoP)' : ''}
+								${server.IATA} - ${server.niceName} ${server.isDurableObjectHost ? '(DO PoP)' : ''} - ${regionNames[server.cfRegionLB] || server.cfRegionLB}
 							</div>
 						`).join('');
 				});
@@ -346,34 +753,57 @@
 				}
 			};
 
-			let userCoordLat = {{ PLSINJECTUSRLAT }
-		}, userCoordLong = {{ PLSINJECTUSRLONG }};
+			// Add all servers to map
+			servers.forEach(addServerToMap);
 
-		servers.forEach(addServerToMap);
+			// Create region overlays
+			createRegionOverlays();
+			createRegionControls();
 
-		map.on('zoomend', () => {
-			servers.forEach(server => {
-				const label = labels.get(server.IATA);
-				if (map.getZoom() < 4 && !server.isDurableObjectHost) {
-					label.remove();
-				} else if (map.getZoom() >= 4) {
-					label.addTo(map);
-				}
+			// Handle zoom changes for labels
+			map.on('zoomend', () => {
+				servers.forEach(server => {
+					const label = labels.get(server.IATA);
+					if (map.getZoom() < 4 && !server.isDurableObjectHost) {
+						label.remove();
+					} else if (map.getZoom() >= 4) {
+						label.addTo(map);
+					}
+				});
+
+				// Handle region labels
+				regionLabels.forEach((label, regionCode) => {
+					const circles = regionCircles.get(regionCode);
+					// Check if any circle for this region is visible
+					const hasVisibleCircle = circles.some(circle => map.hasLayer(circle));
+					
+					if (hasVisibleCircle) {
+						if (map.getZoom() >= 3) {
+							if (!map.hasLayer(label)) {
+								label.addTo(map);
+							}
+						} else {
+							if (map.hasLayer(label)) {
+								map.removeLayer(label);
+							}
+						}
+					}
+				});
 			});
-		});
 
-		setupSearch();
+			setupSearch();
 
-		var tryGetUserColo = servers.find(colo => colo.IATA == "{{PLSINJECTUSRCOLOCLOUDFLAREOK}}");
-		if (tryGetUserColo) {
-			updateInfoPanel(tryGetUserColo);
-		}
-
-		// Update stats
-		document.getElementById('totalColos').textContent = getColos.results.length;
-		document.getElementById('totalPoPs').textContent = servers.length;
-		document.getElementById('lastUpdated').textContent = lastUpdate ? new Date(lastUpdate).toLocaleString() + "" : '-';
+			var tryGetUserColo = servers.find(colo => colo.IATA == "{{PLSINJECTUSRCOLOCLOUDFLAREOK}}");
+			if (tryGetUserColo) {
+				updateInfoPanel(tryGetUserColo);
 			}
+
+			// Update stats
+			document.getElementById('totalColos').textContent = getColos.results.length;
+			document.getElementById('totalPoPs').textContent = servers.length;
+			document.getElementById('totalRegions').textContent = Object.keys(regionGroups).length;
+			document.getElementById('lastUpdated').textContent = lastUpdate ? new Date(lastUpdate).toLocaleString() + "" : '-';
+		}
 		main()
 	</script>
 </body>
