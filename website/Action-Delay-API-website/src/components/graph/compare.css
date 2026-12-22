@@ -5,9 +5,10 @@
 .performance-explorer summary { padding-block: .35rem; }
 .performance-explorer #compare-detail > :is(section,details) { margin-top: 1rem; padding-top: .75rem; }
 .performance-explorer :is(td,th) { overflow-wrap: anywhere; }
-.performance-explorer .compare-summary-card { height: 100%; }
-.performance-explorer .compare-summary-card h3 { line-height: 1.4; }
-.performance-explorer .compare-summary-status { min-height: 1rem; }
+.compare-swatch { width: 0.75rem; height: 0.75rem; border-radius: 2px; }
+.compare-results caption { caption-side: bottom; padding-top: 0.75rem; text-align: left; font-size: 0.8125rem; color: var(--gray-300); }
+.compare-method { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1.25rem 2rem; margin-top: 0.75rem; }
+.compare-method h3 { font-size: 0.875rem; font-weight: 600; }
 .performance-explorer .compare-chart { height: 480px; width: 100%; min-width: 0; }
 .performance-explorer .compare-chart-fullscreen { height: 700px; }
 .compare-tooltip-trigger { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
@@ -18,8 +19,4 @@
   .performance-explorer .compare-chart { height: 320px; }
   .performance-explorer :is(button,select) { min-height: 40px; }
   .performance-explorer summary { min-height: 40px; padding-block: .55rem; }
-  .performance-explorer .compare-summary-card summary { min-height: 36px; }
-}
-@supports (grid-template-rows: subgrid) {
-  .performance-explorer .compare-summary-card { display: grid; grid-template-rows: subgrid; grid-row: span 4; row-gap: 0; }
 }

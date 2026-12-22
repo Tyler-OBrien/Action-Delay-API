@@ -43,7 +43,7 @@ for (const [prefix, provider, service, region, backend] of [
   ['xenyth-os-iad','Xenyth','Object Storage','enam','IAD endpoint'],
   ['fly-tigris','Tigris','Object Storage','tigris','Global service endpoint; object placement unknown'],
 ]) for (const op of ['upload','download']) add(`${prefix}-${op}-10kb`, provider,service,'storage',op === 'upload' ? 'Upload' : 'Download', {
-  variant:region.toUpperCase(), payloadBytes:10000, access:'S3 API', probes: prefix === 'xenyth-os-iad' ? [...PROBES.enam,'yyz'] : PROBES[region], backend,
+  variant: region === 'tigris' ? undefined : region.toUpperCase(), payloadBytes:10000, access:'S3 API', probes: prefix === 'xenyth-os-iad' ? [...PROBES.enam,'yyz'] : PROBES[region], backend,
   warmup:'S3 probe preparation', network: prefix === 'xenyth-os-iad' ? 'IPv4' : 'Automatic IP family', match:`s3:${region}:${op}:10000`,
 });
 for (const [suffix, operation, access] of [['upload','Upload','HTTP storage API'],['s3upload','Upload','S3 API'],['s3download','Download','S3 API']])
@@ -114,7 +114,8 @@ export function experimentLabel(e: Experiment) {
   return [e.provider,e.service,e.operation,e.payloadBytes ? (e.payloadBytes === 1000000 ? '1 MB' : e.payloadBytes === 10000 ? '10 kB' : `${e.payloadBytes.toLocaleString('en-US')} B`) : e.payloadNote,
     e.plan ? `${e.plan} zone` : '', e.cache !== 'Not established' ? e.cache : '',
     e.variant, e.connection === 'Fresh connection' ? 'Fresh connection' : '', e.note === 'New IP rollout' || e.note === 'Argo enabled' || e.note === 'Spectrum HTTPS' ? e.note : '',
-    e.access].filter(Boolean).join(' · ');
+    // What we couldn't confirm belongs in the details, not the name.
+    e.access].filter(part => part && !/unverified|requires verification|not established/i.test(part)).join(' · ');
 }
 export function experimentDetails(e: Experiment): string {
   return [e.operation, e.payloadBytes ? `${e.payloadBytes.toLocaleString('en-US')} bytes` : e.payloadNote, e.access,

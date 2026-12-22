@@ -309,7 +309,7 @@ for(const buckets of [0,5,100]) assert(!limitedBenchmarkHistory({comparisonKey:'
 assert(!limitedBenchmarkHistory({comparisonKey:'perf:test',buckets:3}));
 console.log('Featured delivery/applications, legacy links and Blacksmith checks passed.');
 
-const {resolveDiscovery,relatedDiscovery,searchDiscovery,discoveryHref,discoveryKey}=await import('../src/lib/compare/discovery.ts');
+const {resolveDiscovery,discoveryHref,discoveryKey}=await import('../src/lib/compare/discovery.ts');
 const navigationPresets=[...urlPresets,...buildPresets({delayJobs:['worker','dns','dnsfree'].map(internalJobName=>({internalJobName,jobName:internalJobName})),perfJobs:[],aiJobs:[],locationsByRegion:new Map([['NA',['IAD']],['EU',['FRA']]])})];
 const discovery=resolveDiscovery(navigationPresets,urlMetrics);
 assert.equal(new Set(discovery.map(e=>e.key)).size,discovery.length);
@@ -322,17 +322,11 @@ const singleCore=discovery.find(e=>e.preset.id==='yabs-ci-runners'&&e.metric==='
 const shortcut=parseView(new URL(discoveryHref(singleCore,navigationPresets,urlMetrics),'https://test').searchParams,navigationPresets,urlMetrics,now);
 assert.equal(shortcut.spec.series[0].metric,'geekbenchsingle');
 assert.equal(shortcut.hours,4320);
-const related=relatedDiscovery(discovery,singleCore.preset,singleCore.metric);
-assert.equal(related.length,3);
-assert(!related.some(e=>e.key===singleCore.key));
-assert(related.slice(0,2).every(e=>e.group==='Build environments'));
-assert.deepEqual(relatedDiscovery(discovery,singleCore.preset,singleCore.metric).map(e=>e.key),related.map(e=>e.key));
-assert(searchDiscovery(discovery,'Blacksmith').some(e=>e.key===singleCore.key));
-assert(searchDiscovery(discovery,'disk throughput').some(e=>e.metric==='speedrw'));
-assert.equal(searchDiscovery(discovery,'not-an-existing-provider-123').length,0);
+assert(singleCore.searchText.includes('blacksmith'));
+assert(discovery.some(e=>e.metric==='speedrw'&&e.searchText.includes('disk throughput')));
 assert.equal(discoveryHref(discovery.find(e=>e.preset.id==='featured-static-delivery'),navigationPresets,urlMetrics),'/perf/');
 assert.equal(discoveryKey('yabs-ci-runners','geekbenchmulti'),'yabs-ci-runners:geekbenchmulti');
-console.log('Discovery coverage, related links, search, metric shortcuts and canonical URLs passed.');
+console.log('Discovery coverage, search text, metric shortcuts and canonical URLs passed.');
 
 const {BENCHMARK_SOURCES,benchmarkCadence,benchmarkMetricNote,BENCHMARK_METHOD}=await import('../src/lib/compare/benchmarks.ts');
 assert.equal(BENCHMARK_SOURCES.pages.configuration,'Default paid Pages build environment');
@@ -467,7 +461,6 @@ assert(!propagationPresets(['googledns','dns','waf']).some(p=>p.id==='propagatio
 const propagationEntries=resolveDiscovery(crossProvider,[]);
 const propagationOverview=crossProvider.find(p=>p.id==='propagation-google-cloudflare');
 assert(propagationEntries.find(e=>e.preset.id===propagationOverview.id).curated);
-assert.deepEqual(new Set(relatedDiscovery([...discovery,...propagationEntries],propagationOverview).map(e=>e.preset.id)),new Set(PROPAGATION_COMPARISONS.slice(1).map(c=>c.id)));
 for(const entry of propagationEntries) assert.equal(new URL(discoveryHref(entry,[...navigationPresets,...crossProvider],[]),'https://test').searchParams.get('view'),entry.preset.id);
 assert.equal(sourceLabel('workersDelay','googlelb'),'Google Load Balancer · Redirect');
 assert(measurement('workersDelay','runLength','median','googlearmor').measurementContext.includes('10 seconds'));

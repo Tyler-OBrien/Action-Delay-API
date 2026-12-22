@@ -167,22 +167,15 @@ the active view and sort by group, source overlap, then editorial order. Search
 includes friendly source names and metric shortcut text. No new workloads or
 queries are defined here.
 
-`PerformanceDiscovery` replaces Topic/Service/Breakdown/Workload navigation with
-related links, grouped starting points, search, and Show all comparisons. Related
-curated entries are not repeated in the collapsed collection. The expanded list
-includes every preset; the related row remains available above it. Time range and
-supported metric selection remain by the chart. Links use the existing URL
-serializer, have Astro prefetch disabled, and preserve native modified clicks.
-Ordinary clicks apply the preset/metric defaults and focus the result heading.
-Search/expansion are transient and neither fetch data nor enter the URL.
+`PerfIndex.astro` lists every ready-made comparison and every test under one filter
+(`job-filter.js`, kept in the address as `?q=`). It is server-rendered, so the links are
+in the HTML. They use the existing URL serializer, have Astro prefetch disabled, and
+preserve native modified clicks. An ordinary click changes the address and fires
+`popstate`, which the explorer already follows, then focuses the result heading.
 
 Logic checks cover all-preset discovery, twelve curated references, deduplication,
-missing references, related ordering, search, and URL metric shortcuts. DOM checks
-cover default navigation, expanded browsing, search/empty states, modified clicks,
-heading focus, CI metric shortcuts, and existing Back/Forward/lifetime/color checks.
-Focused TypeScript and logic/interaction harnesses pass. Real mobile/light/dark
-visual review remains unverified in the restricted environment. No proxy changes,
-commits or deployment.
+missing references, search text, and URL metric shortcuts. DOM checks cover the
+explorer following the address.
 
 ## Benchmark methodology and source configurations
 

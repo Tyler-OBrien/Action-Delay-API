@@ -173,17 +173,16 @@ export function regionColor(region, index = 0) {
 // semantic palette above keys off the *metric*, which is the wrong axis here: a
 // comparison chart shows one metric across several subjects, so every line would
 // come out the same color.
+// In this order, neighbours stay apart for colour-blind readers in both themes.
 export const COMPARE_COLORS = [
-  "#3b82f6",
-  "#f59e0b",
-  "#10b981",
-  "#ec4899",
-  "#8b5cf6",
-  "#14b8a6",
-  "#ef4444",
-  "#6366f1",
-  "#84cc16",
-  "#f97316",
+  "#338ced",
+  "#e76624",
+  "#00a888",
+  "#d28e05",
+  "#e24d8b",
+  "#0aac23",
+  "#9887ef",
+  "#eb6263",
 ];
 
 // Region series arrive labeled with their display name, so map back to the code

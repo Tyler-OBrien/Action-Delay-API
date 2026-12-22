@@ -39,8 +39,7 @@ try {
     await page.locator('.js-plotly-plot .main-svg').first().waitFor();
     const height=await page.locator('.compare-chart').first().evaluate(n=>n.clientHeight);
     assert.equal(height,width===375?320:480);
-    const cards=await page.locator('.compare-summary-card').evaluateAll(nodes=>nodes.map(n=>({top:n.offsetTop,height:n.offsetHeight})));
-    for(const row of cards)assert(cards.filter(c=>c.top===row.top).every(c=>c.height===row.height),'Unequal cards');
+    assert(await page.locator('.compare-results tbody tr').count()>1);
    }
    await page.screenshot({path:path.join(output,`${width}-${theme}-${scenario}.png`),fullPage:true});
    if(scenario==='default') {

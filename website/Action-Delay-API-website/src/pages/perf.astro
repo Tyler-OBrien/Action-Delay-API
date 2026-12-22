@@ -1,11 +1,15 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Hero from "../components/Hero.astro";
+import PerfIndex from "../components/PerfIndex.astro";
 import CompareExplorer from "../components/graph/CompareExplorer";
 import { FAMILIES, LIMITS, REGION_NAMES, REGION_ORDER } from "../lib/compare/catalog";
 import { buildCuratedPresets, buildPresets, curatedMetrics, groupLocationsByRegion } from "../lib/compare/presets";
 import { CURATED, discoveryQuery, discoveryResult } from "../lib/compare/curated";
 import { graphqlEndpoint } from "../lib/compare/runtime";
+import { resolveDiscovery } from "../lib/compare/discovery";
+import { typicalTimes } from "../lib/history";
+import { isStopped } from "../lib/stopped";
 import type { Job } from "../../models/cloudflare/job";
 import type { LocationInfo } from "../../models/cloudflare/locationinfo";
 
@@ -25,13 +29,17 @@ async function jobs(type: string): Promise<Job[]> {
 	}
 }
 
-const [cloudflareJobs, googleJobs, perfJobs, aiJobs, locResp] = await Promise.all([
+const [cloudflareJobs, googleJobs, allPerfJobs, aiJobs, locResp, medians] = await Promise.all([
 	jobs("CloudflareDelay"),
 	jobs("GoogleDelay"),
 	jobs("Perf"),
 	jobs("ai"),
 	fetch(`${API_BASE}/v2/locations`).catch(() => null),
+	typicalTimes("perf"),
 ]);
+
+const perfJobs = allPerfJobs.filter((job) => !isStopped(job));
+const typical = new Map(medians.filter((m) => m.period === "Last 1 Day").map((m) => [m.job_name, Number(m.median_run_length)]));
 
 const delayJobs = [...new Map([...cloudflareJobs, ...googleJobs].map(job => [job.internalJobName, job])).values()];
 
@@ -126,6 +134,8 @@ const families = FAMILIES.map((f) => ({
 				limits={{ maxRootFields: LIMITS.maxRootFields }}
 				client:only="preact"
 			/>
+
+			<PerfIndex jobs={perfJobs} typical={typical} comparisons={resolveDiscovery(presets, curated)} presets={presets} curated={curated} />
 		</main>
 	</div>
 </BaseLayout>

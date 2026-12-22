@@ -1,0 +1,92 @@
+---
+// Every ready-made comparison and every test, in one list that can be searched. It's in the HTML, so search engines
+// and the Markdown version get it too; the comparison above it is drawn in the browser.
+import type { Job } from '../../models/cloudflare/job';
+import { groupJobs } from '../data/jobCategories';
+import { discoveryHref, type DiscoveryEntry, type MetricChoices } from '../lib/compare/discovery';
+import { performanceLabel } from '../lib/compare/labels';
+import type { Preset } from '../lib/compare/presets';
+import { formatDuration } from '../lib/duration';
+
+interface Props {
+	jobs: Job[];
+	/** A typical time over the last day, by job name. */
+	typical: Map<string, number>;
+	comparisons: DiscoveryEntry[];
+	presets: Preset[];
+	curated: MetricChoices;
+}
+const { jobs, typical, comparisons, presets, curated } = Astro.props;
+
+const groups = groupJobs(jobs, 'perf').map((group) => ({
+	name: group.name,
+	tests: group.jobs.map((job) => {
+		const [provider, service, ...rest] = performanceLabel(job.internalJobName).split(' · ');
+		return { job, name: provider === service ? provider : `${provider} ${service}`, detail: rest.join(' · ') };
+	}).sort((a, b) => a.name.localeCompare(b.name) || a.detail.localeCompare(b.detail)),
+}));
+---
+
+<section class="stack gap-3" aria-labelledby="all-tests">
+	<h2 id="all-tests" class="text-lg font-semibold">All comparisons and tests</h2>
+	<div class="max-w-sm">
+		<input
+			id="job-filter" aria-label="Filter comparisons and tests" type="search" placeholder="Filter, e.g. R2 upload..."
+			class="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+		/>
+	</div>
+	<details class="surface p-4" data-category>
+		<summary class="cursor-pointer font-semibold">Comparisons <span class="text-gray text-sm font-normal">({comparisons.length})</span></summary>
+		<ul class="comparisons mt-3">
+			{comparisons.map((entry) => (
+				<li data-search={entry.searchText}>
+					<a href={discoveryHref(entry, presets, curated)} data-comparison data-astro-prefetch="false">{entry.title}</a>
+					<small>{entry.description}</small>
+				</li>
+			))}
+		</ul>
+	</details>
+	{groups.map((group) => (
+		<details class="surface p-4" data-category>
+			<summary class="cursor-pointer font-semibold">{group.name} <span class="text-gray text-sm font-normal">({group.tests.length})</span></summary>
+			<table class="w-full text-sm mt-3">
+				<thead>
+					<tr class="text-left text-xs text-gray">
+						<th scope="col" class="py-1.5 pr-3 font-normal">Test</th>
+						<th scope="col" class="py-1.5 font-normal text-right">Typical, last 24 h</th>
+					</tr>
+				</thead>
+				<tbody>
+					{group.tests.map(({ job, name, detail }) => (
+						<tr class="border-t border-gray-100 dark:border-gray-800" data-search={`${name} ${detail} ${group.name} ${job.internalJobName}`}>
+							<td class="py-1.5 pr-3 break-words"><a href={`/perf/${job.internalJobName}/`} title={job.jobDescription}><strong class="font-semibold">{name}</strong> {detail}</a></td>
+							<td class="py-1.5 text-right tabular-nums whitespace-nowrap">{formatDuration(typical.get(job.internalJobName))}</td>
+						</tr>
+					))}
+				</tbody>
+			</table>
+		</details>
+	))}
+	<p id="job-filter-empty" role="status" hidden>Nothing matches.</p>
+</section>
+<script src="../scripts/job-filter.js"></script>
+<script>
+	// Opens a comparison in place: the explorer above follows the address.
+	document.addEventListener('click', (event) => {
+		const link = (event.target as Element).closest?.<HTMLAnchorElement>('a[data-comparison]');
+		if (!link || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		event.preventDefault();
+		history.pushState(null, '', link.href);
+		dispatchEvent(new PopStateEvent('popstate'));
+		requestAnimationFrame(() => {
+			const heading = document.getElementById('performance-view-title');
+			heading?.focus({ preventScroll: true });
+			heading?.scrollIntoView({ block: 'start' });
+		});
+	});
+</script>
+
+<style>
+	.comparisons { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 0.75rem 2rem; padding: 0; list-style: none; font-size: 0.875rem; }
+	.comparisons small { display: block; font-size: 0.75rem; color: var(--gray-300); }
+</style>

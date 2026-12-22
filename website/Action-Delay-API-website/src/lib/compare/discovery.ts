@@ -1,4 +1,3 @@
-import { PROPAGATION_COMPARISONS } from './propagation';
 import type { Preset } from './presets';
 import type { Op } from './catalog';
 import { sourceLabel } from './labels';
@@ -41,20 +40,6 @@ export function resolveDiscovery(presets:Preset[],choices:MetricChoices):Discove
   }
   for(const p of presets) add(p,p.spec.series[0].metric,p.id==='perf-static-delivery'?'Additional static delivery paths':p.label,p.description,false);
   return [...entries.values()];
-}
-export function relatedDiscovery(entries:DiscoveryEntry[],preset?:Preset,metric?:string):DiscoveryEntry[] {
-  const key=preset ? discoveryKey(preset.id,metric??preset.spec.series[0].metric) : null;
-  const sources=new Set(preset?.spec.series.flatMap(s=>s.filters?.jobName??s.filters?.source??[])??[]);
-  const group=preset ? groupFor(preset.topic) : null;
-  const propagationIds = new Set(PROPAGATION_COMPARISONS.map(c=>c.id));
-  const relatedPropagation = (e:DiscoveryEntry) => !!preset && propagationIds.has(preset.id) && propagationIds.has(e.preset.id);
-  return entries.map((e,index)=>({e,index,overlap:e.sources.filter(s=>sources.has(s)).length})).filter(({e})=>e.key!==key)
-    .sort((a,b)=>Number(relatedPropagation(b.e))-Number(relatedPropagation(a.e))||Number(b.e.group===group)-Number(a.e.group===group)||b.overlap-a.overlap||Number(b.e.curated)-Number(a.e.curated)||a.index-b.index)
-    .slice(0,3).map(({e})=>e);
-}
-export function searchDiscovery(entries:DiscoveryEntry[],query:string) {
-  const words=query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  return entries.filter(e=>words.every(word=>e.searchText.includes(word)));
 }
 export function discoveryHref(entry:DiscoveryEntry,presets:Preset[],choices:MetricChoices) {
   const spec=entry.preset.spec;

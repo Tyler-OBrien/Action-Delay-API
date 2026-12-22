@@ -1,8 +1,8 @@
 import './compare.css';
+import '../displays/bars.css';
 import CompareTooltip from './CompareTooltip';
 import { AI_COMPARE_ENABLED } from '../../lib/compare/featureFlags';
 import { BENCHMARK_METHOD } from '../../lib/compare/benchmarks';
-import PerformanceDiscovery from './PerformanceDiscovery';
 import { parseView, serializeView } from '../../lib/compare/urlState';
 import { comparisonPresentation, limitedBenchmarkHistory } from '../../lib/compare/presentation';
 import { isLifetime } from '../../lib/compare/lifetime';
@@ -253,6 +253,12 @@ const CompareExplorer = (props) => {
   const topic = topics.find(t => t.id === activePreset?.topic);
   const lifetime = isLifetime(spec);
   const benchmarkView=spec?.series?.every(s=>s.family==='yabs');
+  const display = useMemo(() => comparisonPresentation(result?.facts?.series ?? []), [result]);
+  // The chart's legend gets the table's short names; the full ones are under "How each was tested".
+  const chartSeries = useMemo(() => {
+    const short = new Map((result?.facts?.series ?? []).map((s, i) => [`${s.sourceId}|${s.label}`, display.sources[i].label]));
+    return (result?.series ?? []).map((s) => ({ ...s, label: short.get(`${s.sourceId}|${s.label}`) ?? s.label }));
+  }, [result, display]);
   const context = lifetime ? LIFETIME_CONTEXT : benchmarkView ? [...new Set(result?.facts?.series.map(s=>s.metricContext).filter(Boolean)??[])].join(' ') : result?.series?.some(s => s.experiment) ? 'Response-time summaries use successful probe measurements. Typical values summarize plotted time points; see experiment details for configured coverage and backend placement.' : [...new Set(result?.facts?.series.map(s => s.measurementContext).filter(Boolean) ?? [])].join(' ');
 
 
@@ -267,7 +273,7 @@ const CompareExplorer = (props) => {
           <span className="block text-sm">{story.question}</span>
         </button>)}
       </div>
-      <section id="compare-detail" className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-slate-900 p-3 sm:p-5" aria-busy={isLoading}>
+      <section id="compare-detail" className="surface p-3 sm:p-5" aria-busy={isLoading}>
       <div className="mb-4">
         <p className="text-xs uppercase tracking-wide text-blue-600 dark:text-blue-400 mb-2">{topic?.label ?? 'Your comparison'}</p>
         <h2 id="performance-view-title" tabIndex={-1} className="text-2xl font-semibold">{title}</h2>
@@ -325,9 +331,8 @@ const CompareExplorer = (props) => {
       ))}
 
       {isLoading && <p role="status" className="py-6 text-gray-500">Loading comparison…</p>}
-      {!isLoading && result && (lifetime ? <LifetimeResults result={result} /> : <SourceSummaries result={result} />)}
+      {!isLoading && result && (lifetime ? <LifetimeResults result={result} /> : <Results result={result} display={display} />)}
       {lifetime && spec && <ConnectionEndings key={JSON.stringify(spec)} spec={spec} chartSeries={result?.series ?? []} />}
-      {!isLoading && !lifetime && result?.facts && <Highlights facts={result.facts} />}
       {spec && (lifetime ? <details open={historyOpen} className="mt-5 border-t border-gray-200 dark:border-gray-700 pt-4" onToggle={e => setHistoryOpen(e.currentTarget.open)}>
         <summary className="cursor-pointer text-sm font-medium">Changes over time</summary>
         <h3 className="text-sm font-medium mt-4">{result?.intervalMinutes === 1440 ? 'Daily median reported lifetime' : 'Median lifetime by reporting period'}</h3>
@@ -335,9 +340,10 @@ const CompareExplorer = (props) => {
         {historyOpen && <CompareGraph series={result?.series ?? []} lifetime isLoading={isLoading} onZoom={onZoom} />}
       </details> : <>
         <h3 className="text-sm font-medium mt-6 mb-2">How it changed over time</h3>
-        <CompareGraph series={result?.series ?? []} isLoading={isLoading} onZoom={onZoom} />
+        <CompareGraph series={chartSeries} isLoading={isLoading} onZoom={onZoom} />
       </>)}
 
+      {!isLoading && !lifetime && result?.facts?.series?.length > 0 && <Method rows={result.facts.series} display={display} />}
       {spec && <RecordedErrors spec={spec} chartSeries={result?.series ?? []} />}
 
       {result?.facts?.series?.length > 0 && <details className="mt-5 border-t border-gray-200 dark:border-gray-700 pt-4">
@@ -352,7 +358,6 @@ const CompareExplorer = (props) => {
         {narration && <p className="mt-3 text-sm">{narration}</p>}
       </details>}
       </section>
-      <PerformanceDiscovery presets={presets} curated={curated} activePreset={activePreset} activeMetric={activeMetric} onSelect={applyPreset} />
       <details className="mt-8">
         <summary className="text-lg font-semibold cursor-pointer mb-4">Create your own comparison</summary>
       {/* Natural language */}
@@ -622,24 +627,6 @@ const FactsTable = ({ facts }) => (
 function Value({ value, unit }) {
   return <CompareTooltip label={rawValue(value,unit)}>{formatValue(value,unit)}</CompareTooltip>;
 }
-function Highlights({ facts }) {
-  const h = highlights(facts);
-  if (!h) {
-    const series = facts.series;
-    const reason = series.some(s => !s.buckets) ? 'Some sources have no plotted reports in this window.'
-      : series.some(s => s.direction === 'neutral') ? 'Capacity and observation counts are descriptive measurements.'
-      : new Set(series.map(s => s.comparisonKey)).size > 1 ? 'These measurements cover different workloads or purposes; compare their context alongside the values.'
-      : series.some(s => !s.rankingEligible) ? ''
-      : 'There are too few readings from matching time periods to compare these sources reliably.';
-    return reason ? <p className="my-4 text-sm text-gray-500 dark:text-gray-400">{reason}</p> : null;
-  }
-  if (h.weakSeparation) return <p className="my-4 text-sm text-gray-500 dark:text-gray-400">{h.spread === 0 ? "Typical value values are equal in this window." : "Typical value values differ by less than 2% in this window."}</p>;
-  return <div className="my-4 grid gap-3 sm:grid-cols-3 text-sm">
-    <p><strong>{h.best.length > 1 ? 'Best typical value (tie)' : 'Best typical value'}</strong><br />{h.best.map(s => s.label).join(', ')} · <Value value={h.best[0].typical} unit={h.best[0].unit} /></p>
-    <p><strong>Typical-value spread</strong><br /><Value value={h.spread} unit={h.best[0].unit} />{h.spread === 0 && ' · No separation'}</p>
-    <p><strong>Most consistent{h.consistent.length > 1 ? ' (tie)' : ''}</strong><br />{h.consistent.map(s => s.label).join(', ')}<br />Smallest range for the middle 80% of chart values</p>
-  </div>;
-}
 function ExperimentFields({ fields }) {
   const workloadKeys=new Set(['operation','payload','access','backend','cache','probes']);
   const preparationKeys=new Set(['warmup','connection','network','requests']);
@@ -654,42 +641,58 @@ function ExperimentFields({ fields }) {
     </dd></div>)}</dl>
   </div>)}</>;
 }
-function SourceSummaries({ result }) {
-  const rows = result.facts?.series ?? [];
-  if (!rows.length) return <p className="my-5 text-sm">No reports in this window.</p>;
-  const display = comparisonPresentation(rows);
-  return <div className="my-4">
-    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 items-stretch">
-    {rows.map((s, index) => {
-      const view=display.sources[index];
-      const limitedHistory=limitedBenchmarkHistory(s);
-      const colorIndex = result.series.findIndex(line => line.sourceId === s.sourceId && line.label === s.label);
-      const movement=s.buckets === 0 ? 'No readings in this window' : s.min === s.max ? 'No movement' : s.typical !== null && s.typical !== 0 && (s.max - s.min) / Math.abs(s.typical) < 0.02 ? 'Less than 2% movement' : '';
-      return <article data-source-id={s.sourceId} key={`${s.sourceId}:${index}`} className="compare-summary-card min-w-0 flex flex-col rounded-lg border border-gray-200 dark:border-gray-700 p-2.5">
-        <h3 className="text-sm font-medium break-words"><span className="inline-block w-3 h-3 rounded-xs mr-2" style={{ backgroundColor: compareColor(s.label, colorIndex < 0 ? index : colorIndex) }} /><CompareTooltip label={`${s.label} — ${s.sourceId}`}>{view.label}</CompareTooltip></h3>
-        <p className="text-lg font-semibold mt-1"><Value value={s.typical} unit={s.unit} /><span className="text-xs font-normal text-gray-500 dark:text-gray-400 ml-2">Typical value</span></p>
-        <p className="compare-summary-status text-xs leading-4 min-h-4 text-gray-500 dark:text-gray-400">{[limitedHistory && 'Limited history', movement].filter(Boolean).join(' · ')}</p>
-        <details className="text-xs mt-auto pt-1 text-gray-600 dark:text-gray-300">
-          <summary className="cursor-pointer">Details</summary>
-          {limitedHistory && <p className="mt-2">Fewer than five chart points. These summarize reports, not individual runs.</p>}
+/** Best first, or largest first where neither direction is better. Sources without readings go last. */
+const ranked = (rows) => rows.map((s, index) => ({ ...s, index })).sort((a, b) =>
+  (a.typical === null) - (b.typical === null) || (a.typical - b.typical) * (a.direction === 'lower' ? 1 : -1));
+
+function Results({ result, display }) {
+  const facts = result.facts?.series ?? [];
+  if (!facts.length) return <p className="my-5 text-sm">No reports in this window.</p>;
+  const rows = ranked(facts), longest = Math.max(...rows.map((s) => s.typical ?? 0)) || 1;
+  const better = { lower: 'lower is better', higher: 'higher is better' }[rows[0].direction];
+  const alike = new Set(rows.map((s) => s.comparisonKey)).size === 1;
+  return <table className="bar-table compare-results my-4">
+    <thead><tr>
+      <th scope="col">Source</th>
+      <th scope="col" className="bar-cell">Typical value{better && `, ${better}`}</th>
+    </tr></thead>
+    <tbody>{rows.map((s) => {
+      const line = result.series.findIndex((l) => l.sourceId === s.sourceId && l.label === s.label);
+      const color = compareColor(s.label, line < 0 ? s.index : line), name = display.sources[s.index].label;
+      return <tr key={`${s.sourceId}:${s.index}`} data-source-id={s.sourceId}>
+        <th scope="row"><div className="bar-name">
+          <span className="compare-swatch" style={{ backgroundColor: color }} />
+          {s.experiment ? <a href={`/perf/${s.sourceId}/`} title={s.label}>{name}</a> : <CompareTooltip label={`${s.label} — ${s.sourceId}`}>{name}</CompareTooltip>}
+          {limitedBenchmarkHistory(s) && <small>Limited history</small>}
+        </div></th>
+        <td className="bar-cell"><div>
+          <span className="bar">{s.typical > 0 && <span style={{ width: `${(s.typical / longest) * 100}%`, '--bar': color }} />}</span>
+          <strong><Value value={s.typical} unit={s.unit} /></strong>
+        </div></td>
+      </tr>;
+    })}</tbody>
+    {!alike && <caption>These aren't measured alike, so read the order as a guide rather than a ranking.</caption>}
+  </table>;
+}
+
+/** What each source does and how it was measured, for anyone who wants to check the comparison. */
+function Method({ rows, display }) {
+  return <details className="mt-5 border-t border-gray-200 dark:border-gray-700 pt-4">
+    <summary className="cursor-pointer text-sm font-medium">How each was tested</summary>
+    <div className="compare-method text-sm">
+      {rows.some((s) => s.comparisonKey?.startsWith('yabs:')) && BENCHMARK_METHOD.map((text) => <p key={text}>{text}</p>)}
+      {display.shared.length > 0 && <section><h3>The same for all</h3><ExperimentFields fields={display.shared} /></section>}
+      {rows.map((s, index) => {
+        const view = display.sources[index];
+        return <section key={`${s.sourceId}:${index}`}>
+          <h3>{view.label}</h3>
           <ExperimentFields fields={view.details} />
-          {view.narrowed && <p className="mt-2">Job coverage: {view.configured?.join(', ') ?? 'All enabled locations'}</p>}
-          {view.note && <p className="mt-2"><strong>{s.benchmark ? "Observed example" : "Interpretation"}: </strong>{view.note}</p>}
-          <p className="mt-1 break-all">Source: {s.sourceId}</p>
-        </details>
-      </article>;
-    })}
+          {view.narrowed && <p>Also measured from other locations: {view.configured?.join(', ') ?? 'all enabled locations'}. Only the shared ones are compared here.</p>}
+          {view.note && <p>{view.note}</p>}
+          <p className="text-gray-500 dark:text-gray-400 break-all">{s.sourceId}</p>
+        </section>;
+      })}
     </div>
-    {rows.some(s=>s.comparisonKey?.startsWith('yabs:')) && <details className="mt-3 text-xs text-gray-600 dark:text-gray-300">
-      <summary className="cursor-pointer">How these benchmarks run</summary>
-      {BENCHMARK_METHOD.map(text=><p key={text} className="mt-2">{text}</p>)}
-    </details>}
-    {display.shared.length > 0 && <details className="mt-3 text-xs text-gray-600 dark:text-gray-300">
-      <summary className="cursor-pointer">Shared settings</summary>
-      <ExperimentFields fields={display.shared} />
-    </details>}
-    {display.sources.some(s=>s.narrowed) && <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">This comparison uses shared probe locations. Job coverage is listed in Details.</p>}
-    {rows.some(s=>s.experiment) && <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">Probe locations describe comparison coverage; not every location necessarily reported data.</p>}
-  </div>;
+  </details>;
 }
 export default CompareExplorer;

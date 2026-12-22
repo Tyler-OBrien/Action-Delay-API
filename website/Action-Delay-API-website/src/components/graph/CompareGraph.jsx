@@ -197,7 +197,7 @@ const CompareGraph = (props) => {
 
   return <div className="min-w-0">
     <div className="relative">
-      <div ref={plotRef} className={`compare-chart ${fullscreen?'compare-chart-fullscreen':''} ${isLoading?'animate-pulse bg-gray-100 dark:bg-gray-800 rounded-sm':''}`} aria-label={title??(errorCounts?'Error occurrences chart':'Comparison chart')} aria-busy={isLoading}/>
+      <div ref={plotRef} role="group" className={`compare-chart ${fullscreen?'compare-chart-fullscreen':''} ${isLoading?'animate-pulse bg-gray-100 dark:bg-gray-800 rounded-sm':''}`} aria-label={title??(errorCounts?'Error occurrences chart':'Comparison chart')} aria-busy={isLoading}/>
       {!isLoading && !series.some(s=>s.points.length) && <p role="status" className="absolute top-1/2 left-0 right-0 text-center text-sm text-gray-500">No readings in this window.</p>}
     </div>
     {compact && !isLoading && series.length>0 && <ul aria-label="Chart legend" className="max-h-28 overflow-y-auto text-xs space-y-1 px-1 pb-2">{series.map((s,i)=><li key={s.key??i} className="break-words"><button type="button" className={`text-left ${hidden.has(s.key??i)?'line-through opacity-60':''}`} aria-pressed={!hidden.has(s.key??i)} onClick={()=>setHidden(current=>{const next=new Set(current);const key=s.key??i;next.has(key)?next.delete(key):next.add(key);return next;})}><span className="inline-block w-2 h-2 rounded-xs mr-2" style={{backgroundColor:s.color??compareColor(s.label,i)}}/>{s.label}</button></li>)}</ul>}
