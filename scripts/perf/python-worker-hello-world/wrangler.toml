@@ -1,4 +1,4 @@
-name = "hello-python"
+name = "hello-python-nokeepalive"
 main = "entry.py"
 compatibility_flags = ["python_workers"]
 compatibility_date = "2025-01-12"
