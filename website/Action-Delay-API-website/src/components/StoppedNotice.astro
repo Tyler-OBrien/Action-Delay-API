@@ -1,0 +1,12 @@
+---
+// In place of the live figures and charts, which would all be empty.
+import type { Job } from '../../models/cloudflare/job';
+import { formatDuration } from '../lib/duration';
+
+interface Props { job: Job; noun: string }
+const { job, noun } = Astro.props;
+const day = new Date(job.currentRunTime ?? job.lastRunTime).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const last = job.currentRunLengthMs || job.lastRunLengthMs;
+---
+
+<p class="surface p-4"><strong>This {noun} stopped on {day}.</strong>{last ? ` Its last result was ${formatDuration(last)}.` : ''}</p>

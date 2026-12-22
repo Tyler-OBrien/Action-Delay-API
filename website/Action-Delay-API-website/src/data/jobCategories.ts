@@ -168,6 +168,7 @@ const AI_AUTHOR_NAMES: Record<string, string> = {
   "swiss-ai": "Swiss AI",
   "utter-project": "UTTER",
   "daily-co": "Daily",
+  thinkingmachines: "Thinking Machines",
   "llava-hf": "LLaVA",
 };
 
@@ -207,6 +208,8 @@ export const PERF_WORKLOAD_ORDER = [
  */
 const PERF_WORKLOAD_RULES: [RegExp, string, string][] = [
   [/durableobjects/, "Durable Objects", "Key-Value"],
+  [/secretsstore/, "Secrets Store", "Key-Value"],
+  [/bunny-database/, "Database", "SQL & Databases"],
   [/(^|-)kv(-|$)/, "KV", "Key-Value"],
   [/(^|-)r2(-|$)/, "R2", "Object Storage"],
   [/(^|-)d1(-|$)/, "D1", "SQL & Databases"],

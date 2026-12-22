@@ -1,89 +1,30 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-
-import JobDisplay from '../components/JobDisplay.astro';
 import Hero from '../components/Hero.astro';
-import Grid from '../components/Grid.astro';
-import CategorySection from '../components/CategorySection.astro';
-import type { QuickStats } from '../../models/cloudflare/quickstat';
+import AiModels from '../components/AiModels.astro';
+import { isStopped } from '../lib/stopped';
 import type { Job } from '../../models/cloudflare/job';
-import { groupJobs } from '../data/jobCategories';
-import ListingOverview from '../components/overview/ListingOverview';
-import { toRow } from '../lib/overviewRows';
+import { aiStats } from '../lib/aiModels';
 
-const getJobs = async () => {
-	return (await (await fetch("https://delay.cloudflare.chaika.me/v2/jobs/type/ai")).json()).data
-}
-var getJobsTask = getJobs()
-
-const getAnalytics = async () => {
-	return (await (await fetch("https://delay.cloudflare.chaika.me/v1/quick/QuickAnalytics/type/ai")).json());
-}
-var getAnalyticsTask = getAnalytics()
-
-const jobs: Job[] = await getJobsTask;
-const stats: QuickStats[] = await getAnalyticsTask;
-
-const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-
-const activeJobs = jobs.filter(job => new Date(job.predictedRunTime) >= oneWeekAgo);
-const groups = groupJobs(activeJobs, 'ai');
-const rows = groups.flatMap((g) => g.jobs.map((j) => toRow(j, g.name, '/ai')));
+const [jobs, stats] = await Promise.all([
+	fetch('https://delay.cloudflare.chaika.me/v2/jobs/type/ai').then(async (r) => (await r.json()).data as Job[]),
+	aiStats(),
+]);
+const active = jobs.filter((job) => !isStopped(job));
 ---
 
 <BaseLayout
 	title="Cloudflare AI Monitoring"
-	description="Latency, tail latency and errors of Cloudflare Workers AI models, measured continuously from probe locations worldwide."
+	description="How fast Cloudflare Workers AI models answer and how often they fail, measured continuously from probe locations worldwide."
 >
-	<div class="stack gap-20">
-		<main id="main-content" tabindex="-1" class="wrapper stack gap-8">
-			<Hero
-				title="AI Models"
-				tagline="Latency, tail latency and errors for Workers AI models, measured from probe locations worldwide. Inputs are randomised to avoid caching but kept roughly the same size, and text LLMs are limited to 100 output tokens."
-				align="start"
-			>
-				<a href="/ai/overview">Overview</a>
-			</Hero>
-			<script is:inline>
-				// Apply the stored Table/Cards choice before the cards paint.
-				(function () {
-					var v = "table";
-					try { var s = localStorage.getItem("adp:listing-view:ai"); if (s === "table" || s === "cards") v = s; } catch (e) {}
-					document.documentElement.dataset.listingView = v;
-				})();
-			</script>
-			<ListingOverview kind="ai" rows={rows} groups={groups.map((g) => g.name)} defaultView="table" metricNote="100 output tokens for text models" client:load>
-				<input
-					id="job-filter" aria-label="Filter models"
-					type="text"
-					placeholder="Filter models..."
-					class="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-				/>
-			</ListingOverview>
-			<div class="stack gap-4" id="cards-view">
-				{
-					groups.map((group, index) => (
-						<CategorySection
-							name={group.name}
-							count={group.jobs.length}
-							open={index === 0}
-						>
-							<Grid>
-								{group.jobs.map((job: Job) => (
-									<li>
-										<JobDisplay type="ai" job={job} stats={stats.filter(stat => stat.job_name.toLowerCase() == job.internalJobName)} />
-									</li>
-								))}
-							</Grid>
-						</CategorySection>
-					))
-				}
-			</div>
-			<script src="../scripts/job-filter.js"></script>
-		</main>
-	</div>
+	<main id="main-content" tabindex="-1" class="wrapper stack gap-6">
+		<Hero
+			title="AI Models"
+			tagline="How fast Workers AI models answer and how often they fail, measured around the clock from probe locations worldwide. Inputs are randomised, so answers aren't cached."
+			align="start"
+		>
+			<a href="/ai/overview/">Charts across all models</a>
+		</Hero>
+		<AiModels jobs={active} stats={stats} />
+	</main>
 </BaseLayout>
-
-<style is:global>
-	html[data-listing-view="table"] #cards-view { display: none; }
-</style>

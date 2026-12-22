@@ -5,9 +5,14 @@ import Icon from '../../components/Icon.astro';
 import type { Job } from '../../../models/cloudflare/job';
 import JobDetailHeader from '../../components/JobDetailHeader.astro';
 import { jobStructured } from '../../lib/site';
+import HistoryTable from '../../components/HistoryTable.astro';
+import { dailyHistory, typicalTimes, withLatestMedian } from '../../lib/history';
 import PercentileBands from '../../components/insights/PercentileBands.jsx';
 import LocationBreakdown from '../../components/insights/LocationBreakdown.jsx';
 import JobTimeOfDay from '../../components/insights/JobTimeOfDay.jsx';
+import StoppedNotice from '../../components/StoppedNotice.astro';
+import { aiStats } from '../../lib/aiModels';
+import { isStopped } from '../../lib/stopped';
 import ErrorBreakdown from '../../components/insights/ErrorBreakdown.jsx';
 
 interface Props {
@@ -21,13 +26,15 @@ const jobResp = await fetch("https://delay.cloudflare.chaika.me/v2/jobs/" + inte
 if (jobResp.status === 404) return Astro.rewrite("/404");
 const job: Job = (await jobResp.json()).data;
 
-const quickAnalyticsResponse = await fetch('https://delay.cloudflare.chaika.me/v1/quick/QuickAnalytics/' + (job.internalJobName ?? job.jobName));
-let quickAnalyticsData = [];
-if (quickAnalyticsResponse.ok) {
-	quickAnalyticsData = await quickAnalyticsResponse.json();
-}
+const [typical, history, stats] = await Promise.all([
+	typicalTimes('ai'),
+	dailyHistory(job.internalJobName, 'ai'),
+	aiStats(),
+]);
+const medians = typical.filter((row) => row.job_name.toLowerCase() === job.internalJobName.toLowerCase());
 
 const enc = job.internalJobName.replaceAll("/", "%2F");
+const stopped = isStopped(job);
 
 // 24h success rate for the header chip. Gracefully omitted if the endpoint
 // isn't available yet (pre-deploy) or returns no data.
@@ -48,17 +55,19 @@ try {
 }
 ---
 
-<BaseLayout title={job?.jobName ?? ""} description={job?.jobDescription ?? ""} structured={jobStructured({ name: "AI Models", path: "/ai/" }, job, Astro.url.pathname)}>
+<BaseLayout title={job?.jobName ?? ""} description={withLatestMedian(job?.jobDescription, history)} structured={jobStructured({ name: "AI Models", path: "/ai/" }, job, Astro.url.pathname)}>
 	<main id="main-content" tabindex="-1" class="stack gap-6">
 		<header class="wrapper stack gap-3">
 			<a class="back-link" href="/ai/"><Icon icon="arrow-left" />AI Models</a>
 			<Hero title={job?.jobName} align="start">
 				<p>{job?.jobDescription}</p>
 			</Hero>
-			<JobDetailHeader job={job} stats={quickAnalyticsData} type="ai" successRate={successRate} showRangeSelector />
+			{stopped
+				? <StoppedNotice job={job} noun="model's test" />
+				: <JobDetailHeader job={job} stats={medians} type="ai" successRate={successRate} tokensPerSecond={stats[job.internalJobName.toLowerCase()]?.tokensPerSecond} showRangeSelector />}
 		</header>
 
-		<div class="wrapper stack gap-6">
+		{!stopped && <div class="wrapper stack gap-6">
 			<!-- Each section holds its loaded height until its island mounts, so the page doesn't jump. -->
 			<PercentileBands jobName={job.internalJobName} kind="ai" title="Latency" client:only="preact">
 				<div slot="fallback" class="surface" style="min-height: 550px" aria-busy="true"></div>
@@ -72,7 +81,8 @@ try {
 			<ErrorBreakdown jobName={job.internalJobName} kind="ai" label={job.jobName} client:only="preact">
 				<div slot="fallback" class="surface" style="min-height: 323px" aria-busy="true"></div>
 			</ErrorBreakdown>
-		</div>
+			<HistoryTable rows={history} noun="Latency" />
+		</div>}
 	</main>
 </BaseLayout>
 

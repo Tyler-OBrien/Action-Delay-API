@@ -1,0 +1,23 @@
+/* A table with a bar in one column: the models on /ai and the comparison on /perf. */
+.bar-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.9375rem; }
+.bar-table :is(th, td) { width: 7rem; padding: 0.45rem 0 0.45rem 1rem; font-weight: 400; text-align: right; vertical-align: middle; font-variant-numeric: tabular-nums; }
+.bar-table :is(th, td):first-child { width: 38%; padding-left: 0; text-align: left; overflow-wrap: anywhere; }
+.bar-table :is(th, td).bar-cell { width: auto; }
+.bar-table .wide-only { width: 8.25rem; }
+.bar-table thead th { padding-block: 0 0.4rem; font-size: 0.75rem; color: var(--gray-300); }
+.bar-table tbody tr { border-top: 1px solid var(--surface-border); }
+.bar-table a { color: var(--gray-100); font-weight: 500; text-decoration: none; }
+.bar-table a:hover { text-decoration: underline; }
+.bar-name { display: grid; grid-template-columns: 1.25rem 1fr; align-items: center; }
+.bar-table small { grid-column: 2; font-size: 0.75rem; color: var(--gray-300); }
+.bar-cell > div { display: grid; grid-template-columns: 1fr 5.5rem; align-items: center; }
+.bar > span { display: block; min-width: 2px; height: 0.75rem; border-radius: 0 0.25rem 0.25rem 0; background: var(--bar, var(--accent-regular)); }
+.bar-cell strong { font-weight: 600; white-space: nowrap; }
+@media (max-width: 45em) {
+	.bar-table { font-size: 0.875rem; }
+	.bar-table :is(th, td) { width: 4.25rem; padding-left: 0.5rem; }
+	.bar-table :is(th, td).bar-cell { width: 5.5rem; }
+	.bar-table :is(th, td):first-child { width: auto; }
+	.bar-table .wide-only, .bar-cell .bar { display: none; }
+	.bar-cell > div { display: block; }
+}

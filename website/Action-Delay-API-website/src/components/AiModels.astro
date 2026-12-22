@@ -1,0 +1,93 @@
+---
+// Every measured model, grouped by what it's asked to do, so a chat reply isn't ranked against an embedding.
+import type { Job } from '../../models/cloudflare/job';
+import { aiAuthor } from '../data/jobCategories';
+import { dotClass, jobHealth } from '../data/jobHealth';
+import { AI_TASK_ORDER, aiTask, failedShare, failureLevel, type AiStats } from '../lib/aiModels';
+import { formatDuration } from '../lib/duration';
+import './displays/bars.css';
+
+interface Props { jobs: Job[]; stats: Record<string, AiStats> }
+const { jobs, stats } = Astro.props;
+
+const NO_STATS: AiStats = { median: null, p90: null, tokensPerSecond: null, requests: 0, failed: 0 };
+const WORST = { good: 0, elevated: 1, bad: 2 };
+const FAILED_CLASS = { good: 'text-gray', elevated: 'value-elevated font-semibold', bad: 'value-bad font-semibold' };
+
+const models = jobs.map((job) => {
+	const s = stats[job.internalJobName.toLowerCase()] ?? NO_STATS;
+	const failing = failureLevel(s), now = jobHealth(job);
+	return {
+		job, s, failing,
+		health: WORST[failing] > WORST[now] ? failing : now,
+		name: job.internalJobName.split('/').pop()!,
+		maker: aiAuthor(job).name,
+		task: aiTask(job.jobDescription),
+	};
+});
+const failingOften = models.filter((m) => m.health === 'bad').sort((a, b) => b.s.failed - a.s.failed);
+
+const groups = AI_TASK_ORDER.flatMap((name) => {
+	const list = models.filter((m) => m.task.name === name);
+	if (!list.length) return [];
+	const text = name === 'Text';
+	// Fastest first, whichever way it's measured. A model without a speed goes after those with one.
+	const bar = (m: typeof list[number]) => (text ? m.s.tokensPerSecond : m.s.median) ?? 0;
+	list.sort((a, b) => (text ? bar(b) - bar(a) : 0) || (a.s.median ?? Infinity) - (b.s.median ?? Infinity));
+	return [{ name, note: list[0].task.note, text, bar, longest: Math.max(...list.map(bar)) || 1, list }];
+});
+---
+
+{Object.keys(stats).length === 0
+	? <p role="status">The last 24 hours' figures couldn't be loaded. Each model's page still has its charts.</p>
+	: <p>
+		{failingOften.length === 0
+			? `All ${models.length} models are answering normally.`
+			: <><strong>{failingOften.length} of {models.length} models {failingOften.length === 1 ? 'is' : 'are'} failing often:</strong> {failingOften.map((m, i) => <>{i > 0 && ', '}<a href={`/ai/${m.job.internalJobName}/`}>{m.name}</a> ({failedShare(m.s)} of requests)</>)}.</>}
+		{' '}<span class="text-gray">All figures cover the last 24 hours.</span>
+	</p>}
+
+<div class="max-w-sm">
+	<input
+		id="job-filter" aria-label="Filter models" type="search" placeholder="Filter models, makers or tasks..."
+		class="w-full px-4 py-2 border border-gray-300 rounded-lg text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+	/>
+</div>
+
+{groups.map((group) => (
+	<section class="surface p-4" data-category aria-label={group.name}>
+		<h2 class="font-semibold text-lg">{group.name} <span class="text-gray text-sm font-normal">({group.list.length})</span></h2>
+		{group.note && <p class="text-gray text-sm">{group.note}</p>}
+		<table class="bar-table mt-3">
+			<thead>
+				<tr>
+					<th scope="col">Model</th>
+					<th scope="col" class="bar-cell">{group.text ? 'Tokens per second' : 'Typical time'}</th>
+					{group.text && <th scope="col" class="wide-only">Typical reply</th>}
+					<th scope="col" class="wide-only">1 in 10 slower than</th>
+					<th scope="col">Failed</th>
+				</tr>
+			</thead>
+			<tbody>
+				{group.list.map((m) => (
+					<tr data-search={`${m.job.internalJobName} ${m.maker} ${group.name} ${m.job.jobDescription}`}>
+						<td><div class="bar-name">
+							<span class={`w-2.5 h-2.5 rounded-full ${dotClass(m.health)}`} title={{ good: 'Answering normally', elevated: 'Failing now and then', bad: 'Failing often' }[m.health]}></span>
+							<a href={`/ai/${m.job.internalJobName}/`} title={m.job.jobDescription}>{m.name}</a>
+							<small>{m.maker}{!group.note && ` · ${m.job.jobDescription}`}</small>
+						</div></td>
+						<td class="bar-cell"><div>
+							<span class="bar">{group.bar(m) > 0 && <span style={`width:${(group.bar(m) / group.longest) * 100}%`}></span>}</span>
+							<strong>{group.text ? (m.s.tokensPerSecond ? Math.round(m.s.tokensPerSecond) : '—') : formatDuration(m.s.median)}</strong>
+						</div></td>
+						{group.text && <td class="wide-only">{formatDuration(m.s.median)}</td>}
+						<td class="wide-only">{formatDuration(m.s.p90)}</td>
+						<td class={FAILED_CLASS[m.failing]} title={m.s.requests ? `${m.s.failed.toLocaleString('en-US')} of ${m.s.requests.toLocaleString('en-US')} requests` : undefined}>{m.s.requests ? failedShare(m.s) : '—'}</td>
+					</tr>
+				))}
+			</tbody>
+		</table>
+	</section>
+))}
+<p id="job-filter-empty" role="status" hidden>Nothing matches.</p>
+<script src="../scripts/job-filter.js"></script>
