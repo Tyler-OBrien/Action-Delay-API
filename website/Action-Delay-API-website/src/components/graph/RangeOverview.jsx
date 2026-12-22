@@ -1,29 +1,34 @@
 import { useEffect, useState } from 'preact/hooks';
-import { NOTABLE_SHARE, regionOf, regionStatus, usualShares } from '../../lib/servedFrom';
+import { NOTABLE_SHARE, ROUTING_PLANS, clampWindow, regionOf, regionStatus, usualShares } from '../../lib/servedFrom';
+import { abroadByBucket, regionPoints } from '../../lib/regionRouting';
 import RegionOverview, { share } from './RegionOverview';
 
 const HOUR = 60 * 60 * 1000;
+/** At most this many bars: 30 minutes each over a day, 4 hours over a week. */
+const BARS = 60;
 const fmtMs = (ms) => (ms == null ? '—' : ms < 0.05 ? 'none' : `+${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`);
 
 /**
  * The range views' answer first, in the same shape as Live (RegionOverview): North America and
  * Europe judged against each location's previous days (`summary.baseline`), with bars over the
- * range from /api/routing-timeline, then one line of whole-fleet numbers.
+ * range from the region chart's endpoint (lib/regionRouting.ts), then one line of whole-fleet numbers.
  */
 export default function RangeOverview({ summary, range, planKey, label, onSelect, when }) {
-  const [timeline, setTimeline] = useState(null);
+  // The selected plan's bars per region code; null while they load, empty when they can't.
+  const [bars, setBars] = useState(null);
   // The page's range rather than summary.from/to, so the bars load alongside the summary.
   const { from, to } = range;
 
   useEffect(() => {
     let alive = true;
-    setTimeline(null);
-    fetch(`/api/routing-timeline?from=${from}&to=${to}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body) => { if (alive) setTimeline(body?.plans ? body : { plans: {} }); })
-      .catch(() => { if (alive) setTimeline({ plans: {} }); });
+    setBars(null);
+    const { job } = ROUTING_PLANS.find((p) => p.key === planKey);
+    const window = clampWindow(from, to); // the same window as the summary's
+    Promise.all(['NA', 'EU'].map(async (code) => [code, abroadByBucket(await regionPoints(job, code, window, BARS), code)]))
+      .then((regions) => { if (alive) setBars(Object.fromEntries(regions)); })
+      .catch(() => { if (alive) setBars({}); });
     return () => { alive = false; };
-  }, [from, to]);
+  }, [from, to, planKey]);
 
   let model = null;
   if (summary?.plans) {
@@ -35,7 +40,7 @@ export default function RangeOverview({ summary, range, planKey, label, onSelect
         baselineCross: summary.baseline ? summary.baseline[key]?.[loc]?.cross ?? null : null,
       }])),
       continents, code);
-    const timeLabel = (iso) => new Date(iso).toLocaleString(undefined, to - from > 36 * HOUR
+    const timeLabel = (time) => new Date(time).toLocaleString(undefined, to - from > 36 * HOUR
       ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }
       : { hour: '2-digit', minute: '2-digit' });
     model = {
@@ -51,11 +56,7 @@ export default function RangeOverview({ summary, range, planKey, label, onSelect
         }
         return Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([iata]) => iata);
       },
-      strip: (code) => {
-        if (!timeline) return null;
-        const t = timeline.plans[planKey];
-        return t ? { cells: t.byRegion[code], labels: t.times.map(timeLabel) } : { cells: [], labels: [] };
-      },
+      strip: (code) => bars && { cells: bars[code]?.shares ?? [], labels: (bars[code]?.times ?? []).map(timeLabel) },
     };
   }
 

@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'preact/hooks';
 import { ROUTING_PLANS, pct } from '../../lib/servedFrom';
+import { abroadByHour, regionPoints } from '../../lib/regionRouting';
+import { useNearScreen } from './useNearScreen';
 
 const CONTINENTS = [
   ['NA', 'North America'], ['EU', 'Europe'], ['AS', 'Asia'], ['SA', 'South America'],
   ['OC', 'Oceania'], ['AF', 'Africa'], ['ME', 'Middle East'],
 ];
+const HOUR = 60 * 60 * 1000;
+/** The last 3 days, one point per hour. */
+const HOURS = 72;
 /** Below this peak a row never really leaves; a swing under this fraction of its peak is steady all day. */
 const NEVER = 0.01;
 const STEADY_SWING = 0.25;
@@ -52,35 +57,37 @@ function Row({ label, local, peak }) {
   );
 }
 
-
 /**
  * When the selected plan's traffic leaves its continent, by hour of day, per continent.
  * Rows that never leave or are steady all day are left out; they say nothing about time
  * of day. (The plan comparison above already covers plans side by side.)
+ * Loads once the page is `ready` and this is nearly on screen, so it doesn't slow the answer above.
  */
-export default function RerouteHours({ planKey }) {
-  // undefined while loading, null if the request failed.
+export default function RerouteHours({ planKey, ready }) {
+  const [ref, near] = useNearScreen(ready);
+  // Per continent, the share by UTC hour: undefined while loading, null if the request failed.
   const [data, setData] = useState(undefined);
+  const plan = ROUTING_PLANS.find((p) => p.key === planKey);
 
   useEffect(() => {
+    if (!near) return;
     let alive = true;
-    fetch('/api/routing-hours')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body) => { if (alive) setData(body?.plans ? body : null); })
+    setData(undefined);
+    const to = Math.ceil(Date.now() / HOUR) * HOUR;
+    const window = { from: to - HOURS * HOUR, to };
+    Promise.all(CONTINENTS.map(async ([code]) => [code, abroadByHour(await regionPoints(plan.job, code, window, HOURS), code)]))
+      .then((continents) => { if (alive) setData(Object.fromEntries(continents)); })
       .catch(() => { if (alive) setData(null); });
     return () => { alive = false; };
-  }, []);
+  }, [near, plan]);
 
+  if (data === null) return null;
   const loading = data === undefined;
-  if (!planKey || data === null || (!loading && !data.plans[planKey])) return null;
-  const plan = loading ? ROUTING_PLANS.find((p) => p.key === planKey) : data.plans[planKey];
-  if (!plan) return null;
-
-  const rows = loading ? [] : CONTINENTS.map(([code, name]) => ({ key: code, label: name, local: toLocal(plan.byContinent?.[code]) }));
+  const rows = loading ? [] : CONTINENTS.map(([code, name]) => ({ key: code, label: name, local: toLocal(data[code]) }));
   const shown = rows.map((r) => ({ ...r, peak: peakOf(r.local) })).filter((r) => r.peak);
 
   return (
-    <section class="surface p-4 mb-8" aria-label="Rerouting by hour of day">
+    <section ref={ref} class="surface p-4 mb-8" aria-label="Rerouting by hour of day">
       <div class="flex items-center justify-between gap-2 flex-wrap mb-3">
         <h3 class="text-lg font-semibold m-0">When {plan.label} leaves the continent</h3>
         <span class="text-xs text-gray">Last 3 days · your time</span>

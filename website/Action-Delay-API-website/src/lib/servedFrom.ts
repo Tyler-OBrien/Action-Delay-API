@@ -483,76 +483,10 @@ export function rerouteRows(
   return rows.sort((a, b) => b.weightedExtraMs - a.weightedExtraMs);
 }
 
-export interface CrossHours {
-  /** Every location pooled. */
-  all: (number | null)[];
-  /** Keyed by the probe location's continent. */
-  byContinent: Record<string, (number | null)[]>;
-}
-
-/**
- * Share of requests served from another continent than the probe's, per UTC hour of
- * day (index 0 = 00:00 UTC), pooled over every day in the points: for all locations
- * and per location continent. Hours with no classifiable requests are null.
- */
-export function crossByHour(
-  points: ProbePoint[],
-  coloContinent: Map<number, string | null>,
-  locationContinents: Record<string, string | null | undefined>,
-): CrossHours {
-  const empty = () => ({ total: new Array(24).fill(0), cross: new Array(24).fill(0) });
-  const all = empty();
-  const groups = new Map<string, ReturnType<typeof empty>>();
-  for (const p of points) {
-    const home = locationContinents[p.locationName];
-    const served = coloContinent.get(coloIdOf(p.locationId));
-    if (!p.count || !home || !served) continue;
-    const hour = new Date(p.time).getUTCHours();
-    if (!Number.isFinite(hour)) continue;
-    if (!groups.has(home)) groups.set(home, empty());
-    for (const g of [all, groups.get(home)!]) {
-      g.total[hour] += p.count;
-      if (served !== home) g.cross[hour] += p.count;
-    }
-  }
-  const shares = (g: ReturnType<typeof empty>) => g.total.map((t, h) => (t ? g.cross[h] / t : null));
-  return { all: shares(all), byContinent: Object.fromEntries([...groups].map(([k, g]) => [k, shares(g)])) };
-}
-
 /** The probe regions /routing reports on: North America, Europe, and everything else pooled. */
 export type RoutingRegion = 'NA' | 'EU' | 'other';
 export const regionOf = (continent: string | null | undefined): RoutingRegion | null =>
   !continent ? null : continent === 'NA' || continent === 'EU' ? continent : 'other';
-
-/**
- * Share of requests served from another continent than the probe's, per time bucket and probe
- * region: the range views' version of Live's per-minute strip. `times` are the buckets present
- * in the points (adp-proxy snaps the width), oldest first.
- */
-export function crossByBucket(
-  points: ProbePoint[],
-  coloContinent: Map<number, string | null>,
-  locationContinents: Record<string, string | null | undefined>,
-): { times: string[]; byRegion: Record<RoutingRegion, (number | null)[]> } {
-  const times = [...new Set(points.filter((p) => p.count).map((p) => Date.parse(p.time)))].filter(Number.isFinite).sort((a, b) => a - b);
-  const index = new Map(times.map((t, i) => [t, i]));
-  const empty = () => ({ total: new Array(times.length).fill(0), cross: new Array(times.length).fill(0) });
-  const groups: Record<RoutingRegion, ReturnType<typeof empty>> = { NA: empty(), EU: empty(), other: empty() };
-  for (const p of points) {
-    const home = locationContinents[p.locationName];
-    const region = regionOf(home);
-    const served = coloContinent.get(coloIdOf(p.locationId));
-    const i = index.get(Date.parse(p.time));
-    if (!p.count || !region || !served || i == null) continue;
-    groups[region].total[i] += p.count;
-    if (served !== home) groups[region].cross[i] += p.count;
-  }
-  const shares = (g: ReturnType<typeof empty>) => g.total.map((t, i) => (t ? g.cross[i] / t : null));
-  return {
-    times: times.map((t) => new Date(t).toISOString()),
-    byRegion: { NA: shares(groups.NA), EU: shares(groups.EU), other: shares(groups.other) },
-  };
-}
 
 /** A city needs this share on some plan before its latency can set a location's best. */
 const BEST_MIN_SHARE = 0.01;

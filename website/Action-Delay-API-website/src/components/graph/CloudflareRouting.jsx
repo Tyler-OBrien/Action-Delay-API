@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import RouteGraph from './RouteGraph';
+import RouteGraph from './RouteGraphLazy';
 import RangeOverview from './RangeOverview';
 import RerouteList from './RerouteList';
 import RerouteHours from './RerouteHours';
@@ -189,7 +189,7 @@ const CloudflareRouting = ({ fullscreen = false }) => {
         </section>
       )}
 
-      <RerouteHours planKey={planKey} />
+      <RerouteHours planKey={planKey} ready={summaryState !== 'loading'} />
 
       <section className="surface p-4 mb-8" aria-label="Routing over time">
         <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
@@ -210,6 +210,7 @@ const CloudflareRouting = ({ fullscreen = false }) => {
           <p className="text-xs text-gray mb-2 mt-1">{regionLocations.length} testing locations: <span className="font-mono">{regionLocations.join(', ')}</span></p>
         )}
         <RouteGraph
+          ready={summaryState !== 'loading'}
           endpoint={`v2/jobs/${plan.job}/locations/region/${region}/requestRoutingRegionAnalytics`}
           label={`${plan.label} - Requests From ${activeRegion.name}`}
           height={fullscreen ? 600 : 'var(--monitor-chart-height)'}

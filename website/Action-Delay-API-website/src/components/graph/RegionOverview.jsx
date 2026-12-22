@@ -41,7 +41,7 @@ function RegionCard({ code, title, model, planKey, onSelect, live }) {
   return (
     <section class="surface p-4 stack gap-2" aria-label={`${title} ${live ? 'right now' : 'in this range'}`}>
       <div class="flex items-center justify-between gap-2">
-        <h3 class="text-base font-semibold m-0">{title}</h3>
+        <h2 class="text-base font-semibold m-0">{title}</h2>
         <VerdictChip verdict={st.verdict} />
       </div>
       <p class="m-0">
@@ -60,7 +60,7 @@ function RegionCard({ code, title, model, planKey, onSelect, live }) {
           const tone = ps.verdict === 'high' ? 'text-[var(--status-bad)]' : ps.verdict === 'elevated' ? 'text-[var(--status-elevated)]' : 'text-gray';
           return (
             <button key={p.key} type="button" onClick={() => onSelect(p.key)} title={`${p.label}: ${pct(ps.now)} to another continent${ps.usual != null ? `, usually ${pct(ps.usual)}` : ''}`}
-              class={`tabular-nums hover:underline ${p.key === planKey ? 'font-bold text-[var(--text-strong,inherit)]' : tone}`}>
+              class={`min-h-6 min-w-6 tabular-nums hover:underline ${p.key === planKey ? 'font-bold text-[var(--text-strong,inherit)]' : tone}`}>
               {SHORT_PLAN[p.key]} {share(ps.now)}
             </button>
           );

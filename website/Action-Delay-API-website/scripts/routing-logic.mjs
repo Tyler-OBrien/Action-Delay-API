@@ -3,10 +3,11 @@
 import assert from 'node:assert/strict';
 import {
   LIVE_BASELINE_DAYS, LIVE_MINUTES, ROUTING_PLANS,
-  cellKind, cellSegments, citySharesOf, clampWindow, coloIdOf, continentOf, continentStats, crossByHour,
+  cellKind, cellSegments, citySharesOf, clampWindow, coloIdOf, continentOf, continentStats,
   groupReroutes, isUnusual, judgeRerouteRows, liveSnapshot, placeShares, queryPlansServedFrom, regionStatus,
   rerouteRows, sameHoursWindows, sharesByLocation, usualShares, verdictFor, RANGE_UNUSUAL_EXCESS,
 } from '../src/lib/servedFrom.ts';
+import { abroadByBucket, abroadByHour, regionPoints } from '../src/lib/regionRouting.ts';
 
 const MIN = 60_000;
 const H = 60 * MIN;
@@ -247,15 +248,36 @@ const placed = (points) => Object.fromEntries([...sharesByLocation(points, coloI
 
 // Hour of day: share abroad per UTC hour, per probe continent.
 {
-  const coloContinent = new Map(colos.map((c) => [c.ID, continentOf(c.cfRegionLB)]));
-  const hours = crossByHour([
-    pt('DEN', '1', 3, 10, '2026-12-01T05:10:00Z'), pt('DEN', '3', 1, 150, '2026-12-02T05:40:00Z'),
-    pt('FRA', '3', 4, 8, '2026-12-01T05:00:00Z'), pt('DEN', '', 9, 0, '2026-12-01T05:00:00Z'),
-  ], coloContinent, continents);
-  near(hours.byContinent.NA[5], 0.25, 'NA at 05 UTC');
-  near(hours.byContinent.EU[5], 0, 'EU at 05 UTC');
-  near(hours.all[5], 1 / 8, 'pooled, failures left out');
-  assert.equal(hours.all[6], null);
+  const at = (timePeriod, region, eventCount) => ({ timePeriod, region, eventCount });
+  const points = [
+    at('2026-12-02T05:30:00Z', 'NA', 1), at('2026-12-01T05:00:00Z', 'NA', 2), at('2026-12-01T05:00:00Z', 'EU', 1),
+    at('2026-12-01T06:00:00Z', 'AS', 3), at('2026-12-01T07:00:00Z', 'NA', 0),
+  ];
+  const hours = abroadByHour(points, 'NA');
+  assert.equal(hours.length, 24);
+  near(hours[5], 0.25, '05 UTC, both days pooled');
+  assert.equal(hours[6], 1, 'everything left');
+  assert.equal(hours[7], null, 'no requests is not 0%');
+  const bars = abroadByBucket(points, 'NA');
+  assert.deepEqual(bars.times, ['2026-12-01T05:00:00Z', '2026-12-01T06:00:00Z', '2026-12-02T05:30:00Z'].map(Date.parse), 'oldest first');
+  near(bars.shares[0], 1 / 3, 'one of three abroad');
+  assert.equal(bars.shares[2], 0);
+  assert.deepEqual(abroadByBucket([], 'NA'), { times: [], shares: [] });
+}
+
+// The same question is asked once while the page is open; a failed answer isn't kept.
+{
+  const realFetch = globalThis.fetch;
+  let calls = 0, ok = false;
+  globalThis.fetch = async () => { calls++; return new Response(JSON.stringify({ data: { points: [{ timePeriod: '2026-12-01T05:00:00Z', region: 'NA', eventCount: 1 }] } }), { status: ok ? 200 : 500 }); };
+  try {
+    const ask = () => regionPoints('job', 'NA', { from: 0, to: H }, 10);
+    await assert.rejects(ask);
+    ok = true;
+    assert.equal((await ask()).length, 1);
+    await ask();
+    assert.equal(calls, 2);
+  } finally { globalThis.fetch = realFetch; }
 }
 
 // Windows: snapped so cache keys repeat, capped at 30 days.
