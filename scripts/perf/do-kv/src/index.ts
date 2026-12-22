@@ -63,7 +63,8 @@ export class PerfKVDO extends DurableObject {
 
 export default {
 	async fetch(request : Request, env: Env, ctx : ExecutionContext) {
-		if ((request.headers.get('apikey') == env.API_KEY) == false) {
+		// Fail closed: with == a missing header (null) matches an unset API_KEY (undefined).
+		if (!env.API_KEY || request.headers.get('apikey') !== env.API_KEY) {
 			return new Response('Bad Human', { status: 403 });
 		}
 		if (request.method != "PUT") {

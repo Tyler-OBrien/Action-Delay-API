@@ -10,7 +10,8 @@ const UNCACHED_TTL = 30;
 
 const handler = {
 	async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-		if ((req.headers.get('apikey') == env.API_KEY) == false) {
+		// Fail closed: with == a missing header (null) matches an unset API_KEY (undefined).
+		if (!env.API_KEY || req.headers.get('apikey') !== env.API_KEY) {
 			return new Response('Bad Human', { status: 403 });
 		}
 		if (req.method != "GET" && req.method != "PUT") {
