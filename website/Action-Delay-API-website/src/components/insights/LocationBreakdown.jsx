@@ -83,10 +83,10 @@ export default function LocationBreakdown({ jobName, kind = 'job' }) {
                 <tr key="gap"><td colSpan={showSuccess ? 4 : 3} class="py-1 text-center text-gray text-xs">⋯ {rows.length - SLOWEST_SHOWN - FASTEST_SHOWN} more ⋯</td></tr>
               ) : (
                 <tr key={r.location} class="border-t border-gray-100 dark:border-gray-800">
-                  <td class="py-1.5 pr-3"><a href={`/locations#${r.location}-row`} class="font-mono font-semibold">{r.location}</a></td>
+                  <td class="py-1.5 pr-3"><a href={`/locations/${r.location}/`} class="font-mono font-semibold">{r.location}</a></td>
                   <td class="py-1.5 pr-3">
                     <div class="flex items-center gap-2">
-                      <div class="h-2 rounded-sm bg-[var(--accent-regular)] dark:bg-[var(--accent-dark)]" style={{ width: `${Math.max(2, (r.median / max) * 100)}%`, maxWidth: '70%' }} />
+                      <div class="h-2 rounded-sm bg-[var(--accent-regular)] dark:bg-[var(--accent-dark)]" style={{ width: `${Math.max(2, (r.median / max) * 70)}%` }} />
                       <span class="tabular-nums whitespace-nowrap">{formatValue(r.median, 'ms')}</span>
                     </div>
                   </td>

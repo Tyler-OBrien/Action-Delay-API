@@ -1,20 +1,20 @@
 ---
-import Hero from '../components/Hero.astro';
-import BaseLayout from '../layouts/BaseLayout.astro';
-import type { LocationInfo } from '../../models/cloudflare/locationinfo';
-import type { JobLocation } from '../../models/cloudflare/location';
-import type { ColoInfo } from '../../models/cloudflare/colo';
-import ColoTimelineChartLazy from '../components/graph/ColoTimelineChartLazy';
-import ServedFromPanel from '../components/graph/ServedFromPanel.jsx';
-import { graphqlEndpoint } from '../lib/compare/runtime';
+import Hero from '../../components/Hero.astro';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import type { LocationInfo } from '../../../models/cloudflare/locationinfo';
+import type { JobLocation } from '../../../models/cloudflare/location';
+import type { ColoInfo } from '../../../models/cloudflare/colo';
+import ColoTimelineChartLazy from '../../components/graph/ColoTimelineChartLazy';
+import ServedFromPanel from '../../components/graph/ServedFromPanel.jsx';
+import { graphqlEndpoint } from '../../lib/compare/runtime';
 import {
 	SERVED_FROM_JOBS, cityColours, isSplit, pct, queryServedFrom, runnerUp, shareLabel, sharesByLocation,
 	type CityShare, type Plan, type ProbePoint,
-} from '../lib/servedFrom';
+} from '../../lib/servedFrom';
 import {
 	CORE_REGIONS, OUR_ASN, OUR_NETWORK_NOTE, STATUS_URL, asnLabel, liveStatus, resolveColo,
 	type LiveStatus,
-} from '../lib/locationStatus';
+} from '../../lib/locationStatus';
 
 const API = 'https://delay.cloudflare.chaika.me';
 // Same Worker served from an Enterprise zone and a Free zone, so the colo each one lands on shows
@@ -265,7 +265,7 @@ const FILTERS = [
 						<tbody data-region={region}>
 							<tr class="region-header">
 								<td colspan="7" class="py-1.5 px-3 text-xs font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">
-									{REGION_NAMES[region] ?? region} <span class="font-normal normal-case opacity-60">· <span class="region-count">{groupRows.length}</span></span>
+									{REGION_NAMES[region] ?? region} <span class="font-normal normal-case">· <span class="region-count">{groupRows.length}</span></span>
 								</td>
 							</tr>
 							{groupRows.flatMap(({ loc, live, enterprise, freeIATA, ours, planDiffers, entShares, freeShares, split }) => {
@@ -283,7 +283,7 @@ const FILTERS = [
 										data-split={split ? '1' : '0'}
 									>
 										<td class="py-2 px-3">
-											<div class="font-mono font-bold">{loc.locationName}</div>
+											<a class="font-mono font-bold" href={`/locations/${loc.locationName}/`}>{loc.locationName}</a>
 											<div class="text-xs text-gray-500 dark:text-gray-400">{loc.friendlyLocationName ?? loc.locationName}</div>
 										</td>
 										<td class="py-2 px-3">
@@ -341,7 +341,7 @@ const FILTERS = [
 									<tr class="agent-detail" data-for={loc.locationName}>
 										<td colspan="7" class="p-0">
 											<details id={coloDetailsId}>
-												<summary class="cursor-pointer px-3 py-1 text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 select-none">
+												<summary class="cursor-pointer px-3 py-1 text-xs text-gray-600 dark:text-gray-300 hover:underline select-none">
 													Where it's served from
 												</summary>
 												<div class="px-3 pb-3">
@@ -433,7 +433,7 @@ const FILTERS = [
 		color: var(--accent-dark);
 	}
 	.tag-muted {
-		color: var(--gray-400);
+		color: var(--gray-300);
 		background-color: var(--surface-bg-hover);
 		font-weight: 500;
 	}
@@ -474,7 +474,7 @@ const FILTERS = [
 	}
 	.filter-count {
 		font-weight: 500;
-		opacity: 0.7;
+		opacity: 0.9;
 		font-variant-numeric: tabular-nums;
 	}
 	.served-mini {
@@ -570,10 +570,29 @@ const FILTERS = [
 	}
 	markConnectedCore();
 
+	// The filter is kept in the address (?q=, ?show=), so a filtered list can be linked to.
+	function keepInAddress() {
+		const url = new URL(location.href);
+		const query = input?.value.trim() ?? '';
+		if (query) url.searchParams.set('q', query); else url.searchParams.delete('q');
+		if (mode !== 'all') url.searchParams.set('show', mode); else url.searchParams.delete('show');
+		history.replaceState(history.state, '', url);
+	}
+	function setMode(next: string) {
+		mode = chips.some(c => c.dataset.filter === next) ? next : 'all';
+		chips.forEach(c => c.setAttribute('aria-pressed', c.dataset.filter === mode ? 'true' : 'false'));
+	}
 	chips.forEach(chip => chip.addEventListener('click', () => {
-		mode = chip.dataset.filter ?? 'all';
-		chips.forEach(c => c.setAttribute('aria-pressed', c === chip ? 'true' : 'false'));
+		setMode(chip.dataset.filter ?? 'all');
 		apply();
+		keepInAddress();
 	}));
-	input?.addEventListener('input', apply);
+	input?.addEventListener('input', () => { apply(); keepInAddress(); });
+
+	const asked = new URLSearchParams(location.search);
+	if (asked.has('q') || asked.has('show')) {
+		if (input) input.value = asked.get('q') ?? '';
+		setMode(asked.get('show') ?? 'all');
+		apply();
+	}
 </script>

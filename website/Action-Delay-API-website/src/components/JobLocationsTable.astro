@@ -35,7 +35,7 @@ const delayTxt = (loc: JobLocation) => {
 const updatedTxt = (loc: JobLocation) => {
 	const t = loc.responseTimeUtc || loc.currentRunTime || loc.lastRunTime;
 	const d = t ? new Date(t) : null;
-	return d && !isNaN(d.getTime()) ? d.toLocaleTimeString() : "—";
+	return d && !isNaN(d.getTime()) ? `${d.toISOString().slice(11, 19)} UTC` : "—";
 };
 
 const tableId = `loc-table-${jobName.replaceAll(/[^a-zA-Z0-9]/g, "")}`;
@@ -68,7 +68,7 @@ const filterId = `${tableId}-filter`;
 				<tbody>
 					{locations.map((loc) => (
 						<tr class="border-b border-gray-100 dark:border-gray-800 loc-row" data-loc={loc.locationName.toLowerCase()}>
-							<td class="py-2 pr-4 font-medium break-all">{loc.locationName}</td>
+							<td class="py-2 pr-4 font-medium break-all"><a href={`/locations/${loc.locationName}/`}>{loc.locationName}</a></td>
 							<td class={`py-2 pr-4 ${statusClass(loc.currentRunStatus)}`} id={`loc-status-${loc.locationName}`}>{loc.currentRunStatus}</td>
 							<td class="py-2 pr-4 tabular-nums" id={`loc-delay-${loc.locationName}`}>{delayTxt(loc)}</td>
 							<td class="py-2 pr-4 text-gray" id={`loc-updated-${loc.locationName}`}>{updatedTxt(loc)}</td>

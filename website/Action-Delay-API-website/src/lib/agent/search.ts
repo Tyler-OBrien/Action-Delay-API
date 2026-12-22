@@ -57,7 +57,7 @@ export async function searchMarkdown(query: string): Promise<string> {
   if (foundPlaces.length) {
     found += foundPlaces.length;
     lines.push("", `## Probe locations (${foundPlaces.length} match${foundPlaces.length === 1 ? "" : "es"})`, "");
-    lines.push(...foundPlaces.slice(0, MOST).map((place) => `- ${place.locationName}: ${place.friendlyLocationName ?? ""} (${place.friendlyRegionName ?? "?"}), hosted by ${place.provider ?? "unknown"}`));
+    lines.push(...foundPlaces.slice(0, MOST).map((place) => `- [${place.locationName}](${SITE_URL}/locations/${place.locationName}/): ${place.friendlyLocationName ?? ""} (${place.friendlyRegionName ?? "?"}), hosted by ${place.provider ?? "unknown"}`));
     lines.push("", `All locations: ${SITE_URL}/locations/`);
   }
 

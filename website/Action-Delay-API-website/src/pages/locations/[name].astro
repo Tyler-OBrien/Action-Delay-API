@@ -1,0 +1,189 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Hero from '../../components/Hero.astro';
+import Icon from '../../components/Icon.astro';
+import HistoryTable from '../../components/HistoryTable.astro';
+import ColoTimelineChartLazy from '../../components/graph/ColoTimelineChartLazy';
+import ServedFromPanel from '../../components/graph/ServedFromPanel.jsx';
+import type { JobLocation } from '../../../models/cloudflare/location';
+import type { LocationInfo } from '../../../models/cloudflare/locationinfo';
+import { REGION_NAMES } from '../../lib/compare/catalog';
+import { catalog, displayName } from '../../lib/agent/data';
+import { formatDuration } from '../../lib/duration';
+import { dayLabel } from '../../lib/history';
+import { locationDelays } from '../../lib/locationDelays';
+import { asnLabel, liveStatus, type LiveStatus } from '../../lib/locationStatus';
+import { API_URL, SITE_NAME, SITE_URL } from '../../lib/site';
+
+const asked = (Astro.params.name ?? '').toLowerCase();
+
+async function read<T>(path: string): Promise<T | null> {
+	try {
+		const response = await fetch(`${API_URL}${path}`);
+		return response.ok ? ((await response.json()).data ?? null) : null;
+	} catch {
+		return null;
+	}
+}
+
+const locations = await read<LocationInfo[]>('/v2/locations');
+const loc = locations?.find((l) => l.locationName.toLowerCase() === asked);
+// Only a list that arrived can say a location doesn't exist
+if (locations && !loc) return Astro.rewrite('/404');
+if (loc && loc.locationName !== Astro.params.name) return Astro.redirect(`/locations/${loc.locationName}/`, 301);
+if (!loc) Astro.response.status = 503;
+
+const [delays, workerRow, jobs] = loc
+	? await Promise.all([
+		locationDelays(loc.locationName),
+		read<JobLocation>(`/v2/jobs/worker/locations/${encodeURIComponent(loc.locationName)}`),
+		catalog(['delay']),
+	])
+	: [null, null, null];
+
+const names = new Map((jobs?.delay ?? []).map((job) => [job.internalJobName, displayName(job)]));
+const rows = (delays?.jobs ?? [])
+	.map((row) => ({ ...row, name: names.get(row.job) ?? row.job, change: row.everywhere ? row.here / row.everywhere - 1 : null }))
+	.sort((a, b) => a.name.localeCompare(b.name));
+
+const STATUS: Record<LiveStatus, { label: string; chip: string }> = {
+	active: { label: 'Active', chip: 'status-chip-good' },
+	degraded: { label: 'Degraded', chip: 'status-chip-elevated' },
+	down: { label: 'Down', chip: 'status-chip-bad' },
+	disabled: { label: 'Disabled', chip: '' },
+};
+const status = loc ? STATUS[liveStatus(loc, [workerRow ?? undefined], Date.now()).status] : null;
+
+const PATHS: Record<string, string> = { IX: 'Internet exchange', IXP: 'Internet exchange', PNI: 'Private peering', Transit: 'Transit' };
+const known = (text: string | undefined) => (text && text !== 'Unk' ? text : null);
+const place = loc?.friendlyLocationName ?? loc?.locationName ?? '';
+const region = loc ? REGION_NAMES[loc.friendlyRegionName] ?? loc.friendlyRegionName : '';
+const facts = loc ? [
+	['Region', region],
+	['Hosted by', known(loc.provider)],
+	['Network', loc.asn > 0 ? asnLabel(loc.asn) : null],
+	['Cloudflare data center', loc.iata ? `${loc.iata}${loc.coloFriendlyLocationName ? ` · ${loc.coloFriendlyLocationName}` : ''}` : null],
+	['Path to Cloudflare', known(loc.pathToCf) ? PATHS[loc.pathToCf] ?? loc.pathToCf : null],
+	['Latency to Cloudflare', loc.cfLatency >= 0 ? `${loc.cfLatency.toFixed(1)} ms` : null],
+].filter((fact): fact is [string, string] => !!fact[1]) : [];
+
+const nearby = loc
+	? locations!.filter((l) => l !== loc && l.friendlyRegionName === loc.friendlyRegionName && l.enabled)
+		.sort((a, b) => a.locationName.localeCompare(b.locationName))
+	: [];
+
+const changeText = (change: number | null) => {
+	if (change === null) return '—';
+	const percent = Math.round(change * 100);
+	return percent === 0 ? 'the same' : percent > 0 ? `${percent}% slower` : `${-percent}% faster`;
+};
+
+const title = loc ? `${loc.locationName} probe, ${place}` : 'Location';
+const description = loc
+	? `How long Cloudflare changes take to show up from ${place}: delay per job against every other location, and which Cloudflare data center serves it.`
+	: '';
+const url = loc ? `${SITE_URL}/locations/${loc.locationName}/` : '';
+const structured = loc ? [
+	{ '@type': 'WebPage', name: title, url, description, isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: `${SITE_URL}/` } },
+	{
+		'@type': 'BreadcrumbList',
+		itemListElement: [
+			{ '@type': 'ListItem', position: 1, name: 'Locations', item: `${SITE_URL}/locations/` },
+			{ '@type': 'ListItem', position: 2, name: loc.locationName, item: url },
+		],
+	},
+] : undefined;
+---
+
+<BaseLayout title={title} description={description} structured={structured} noindex={!loc}>
+	<main id="main-content" tabindex="-1" class="wrapper stack gap-6">
+		<header class="stack gap-3">
+			<a class="back-link" href="/locations/"><Icon icon="arrow-left" />Locations</a>
+			<Hero title={loc ? `${loc.locationName} · ${place}` : 'Location'} align="start">
+				{status && <span class={`status-chip w-fit ${status.chip}`}><span class="chip-dot" aria-hidden="true"></span>{status.label}</span>}
+			</Hero>
+		</header>
+
+		{!loc && <p role="alert" class="surface px-4 py-3 text-sm value-bad">Location data is unavailable right now: the API couldn't be reached. Try again in a minute.</p>}
+
+		{loc && (
+			<dl class="surface facts">
+				{facts.map(([label, value]) => <div><dt>{label}</dt><dd>{value}</dd></div>)}
+			</dl>
+		)}
+
+		{delays && rows.length > 0 && (
+			<section class="surface p-4 stack gap-2" aria-labelledby="delays">
+				<div class="flex items-baseline justify-between gap-2 flex-wrap">
+					<h2 id="delays" class="font-semibold text-lg">Delay seen from here</h2>
+					<span class="text-gray text-xs">Medians for {dayLabel(delays.day)} (UTC)</span>
+				</div>
+				<div class="overflow-x-auto">
+					<table class="w-full text-sm">
+						<thead>
+							<tr class="text-left text-xs uppercase tracking-wide text-gray">
+								<th class="py-1.5 pr-3 font-semibold">Job</th>
+								<th class="py-1.5 pr-3 font-semibold text-right">{loc!.locationName}</th>
+								<th class="py-1.5 pr-3 font-semibold text-right">All locations</th>
+								<th class="py-1.5 font-semibold text-right">Difference</th>
+							</tr>
+						</thead>
+						<tbody>
+							{rows.map((row) => (
+								<tr class="border-t border-gray-100 dark:border-gray-800">
+									<td class="py-1.5 pr-3"><a href={`/job/${row.job}/`}>{row.name}</a></td>
+									<td class="py-1.5 pr-3 text-right tabular-nums font-semibold whitespace-nowrap">{formatDuration(row.here)}</td>
+									<td class="py-1.5 pr-3 text-right tabular-nums text-gray whitespace-nowrap">{formatDuration(row.everywhere)}</td>
+									<td class="py-1.5 text-right tabular-nums whitespace-nowrap">{changeText(row.change)}</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
+			</section>
+		)}
+
+		{delays && <HistoryTable rows={delays.worker} noun="delay" heading={`Worker deploys seen from ${loc!.locationName}, last 7 days`} open />}
+
+		{loc && (
+			<details id="served-from" class="surface p-4" open>
+				<summary class="cursor-pointer font-semibold text-lg mb-3">Where it's served from</summary>
+				<ServedFromPanel detailsId="served-from" location={loc.locationName} client:only="preact" />
+				<ColoTimelineChartLazy detailsId="served-from" locationName={loc.locationName} client:only="preact" />
+			</details>
+		)}
+
+		{nearby.length > 0 && (
+			<section class="surface p-4 stack gap-2" aria-labelledby="nearby">
+				<h2 id="nearby" class="font-semibold text-lg">Other locations in {region}</h2>
+				<ul class="flex flex-wrap gap-x-4 gap-y-2 text-sm p-0 m-0 list-none">
+					{nearby.map((l) => <li><a href={`/locations/${l.locationName}/`} title={l.friendlyLocationName}>{l.locationName}</a></li>)}
+				</ul>
+			</section>
+		)}
+	</main>
+</BaseLayout>
+
+<style>
+	.back-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		align-self: flex-start;
+	}
+	.facts {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+		gap: 1rem;
+		margin: 0;
+		padding: 1rem;
+	}
+	.facts dt {
+		font-size: var(--fs-sm);
+		color: var(--gray-400);
+	}
+	.facts dd {
+		margin: 0;
+		font-weight: 600;
+	}
+</style>
