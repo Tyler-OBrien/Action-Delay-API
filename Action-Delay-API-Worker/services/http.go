@@ -35,7 +35,7 @@ import (
 )
 
 // WorkerVersion is sent as X-Action-Delay-API-Worker-Version and reported in build_info.
-const WorkerVersion = "2.3.4-go"
+const WorkerVersion = "2.4.0-go"
 
 const maxBodySize = 10 * 1024 * 1024 // 10 MB
 
@@ -86,6 +86,7 @@ type httpPhaseTimings struct {
 	// background, and what it does after this point was not on the request's path.
 	gotConn      time.Time
 	dnsAtGotConn time.Duration
+	remoteAddr   string // the address connected to
 }
 
 // phaseRecorder guards httpPhaseTimings: httptrace callbacks fire on transport goroutines for
@@ -119,7 +120,9 @@ type reuseDialOptions struct {
 	dnsResolveOverride      string
 	customDNSServerOverride string
 	dnsTime                 *atomic.Int64 // nanoseconds; written from dial goroutines
-	sniHost                 string        // HTTP/3 only: TLS SNI override for shared transport
+	public                  bool          // see HTTPRequest.Public
+	blockedTargets          []string
+	sniHost                 string // HTTP/3 only: TLS SNI override for shared transport
 }
 
 type reuseDialOptionsKey struct{}
@@ -198,13 +201,30 @@ func newResolvingDialer(opts func(ctx context.Context) reuseDialOptions) func(co
 		if o.dnsResolveOverride != "" {
 			resolveHost = o.dnsResolveOverride
 		}
+		if o.public {
+			// http.Transport dials without the request's deadline, so a public probe needs its own
+			var cancel context.CancelFunc
+			dialCtx, cancel = context.WithTimeout(dialCtx, publicTimeoutMs*time.Millisecond)
+			defer cancel()
+		}
 		ips, err := resolveDialIPs(dialCtx, resolveHost, o.netType, o.customDNSServerOverride, o.dnsTime)
 		if err != nil {
 			return nil, err
 		}
+		if o.public {
+			if ips, err = publicTargets(ips, o.blockedTargets); err != nil {
+				return nil, err
+			}
+		}
 		var lastErr error
 		for _, ip := range ips {
-			conn, err := dialer.DialContext(dialCtx, network, net.JoinHostPort(ip.String(), port))
+			ctx, cancel := dialCtx, context.CancelFunc(func() {})
+			if o.public {
+				// An address that does not answer must leave time for the other one
+				ctx, cancel = context.WithTimeout(dialCtx, publicDialTimeout)
+			}
+			conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+			cancel()
 			if err == nil {
 				return conn, nil
 			}
@@ -367,12 +387,17 @@ type httpAttempt struct {
 	resp     *http.Response // body already read and closed
 	body     []byte         // nil when the body was drained without buffering
 	tooLarge bool
+	bytes    int64         // body bytes read (Public only)
+	bodyCut  string        // why reading stopped before the end: "size" or "time" (Public only)
 	elapsed  time.Duration // request sent until body read, DNS included
 	dns      time.Duration
 	timings  httpPhaseTimings
 }
 
 func (s *HTTPService) PerformRequestWithTiming(ctx context.Context, req *models.HTTPRequest) *models.HTTPResponse {
+	if req.Public {
+		return s.performPublic(ctx, req)
+	}
 	host := requestHost(req.URL)
 	resp := s.performHTTP(ctx, req, host)
 	answered := resp.FailureKind == ""
@@ -384,6 +409,38 @@ func (s *HTTPService) PerformRequestWithTiming(ctx context.Context, req *models.
 	if answered {
 		metrics.HTTPStatus(host, resp.StatusCode)
 	}
+	return resp
+}
+
+// performPublic runs a probe a stranger asked for under the rules in public.go.
+func (s *HTTPService) performPublic(ctx context.Context, req *models.HTTPRequest) *models.HTTPResponse {
+	fail := func(kind, info string) *models.HTTPResponse {
+		resp := models.FailedHTTPResponse(info)
+		resp.FailureKind = kind
+		return resp
+	}
+	resp := func() *models.HTTPResponse {
+		clean, err := publicHTTPRequest(req)
+		if err != nil {
+			return fail(models.FailureRefused, err.Error())
+		}
+		host := requestHost(clean.URL)
+		if err := checkTargets(host); err != nil {
+			return fail(models.FailureRefused, err.Error())
+		}
+		release, ok := acquirePublicSlot()
+		if !ok {
+			return fail(models.FailureBusy, publicBusyInfo)
+		}
+		defer release()
+		return s.performHTTP(ctx, clean, host)
+	}()
+	resp.Public = true
+	latency := 0.0
+	if resp.FailureKind == "" && resp.ResponseTimeMs != nil {
+		latency = *resp.ResponseTimeMs
+	}
+	metrics.Observe("public_http", publicMetricsHost, resp.FailureKind, resp.FailureKind == "", latency)
 	return resp
 }
 
@@ -469,6 +526,9 @@ func (s *HTTPService) performHTTP(ctx context.Context, req *models.HTTPRequest, 
 		}
 		resp := models.FailedHTTPResponse(fmt.Sprintf("Http Request Error: %v", lastErr))
 		resp.FailureKind = classifyRequestError(lastErr)
+		if req.Public {
+			resp.FailureKind, resp.Info = publicFailure(lastErr)
+		}
 		return resp
 	}
 
@@ -501,7 +561,19 @@ func (s *HTTPService) doAttempt(ctx context.Context, req *models.HTTPRequest, bo
 
 	a := &httpAttempt{resp: resp}
 	isSuccess := resp.StatusCode >= 200 && resp.StatusCode < 300
-	if wantsBody || wantsBodyHash || (wantsBodyOnError && !isSuccess) {
+	if req.Public {
+		// One byte past the cap tells a body that ends there from one that goes on
+		n, err := io.Copy(io.Discard, io.LimitReader(resp.Body, publicMaxBody+1))
+		a.bytes = min(n, publicMaxBody)
+		switch {
+		case n > publicMaxBody:
+			a.bodyCut = "size"
+		case err != nil && ctx.Err() != nil:
+			a.bodyCut = "time" // the status and headers are still an answer, e.g. for an event stream
+		case err != nil:
+			return nil, err
+		}
+	} else if wantsBody || wantsBodyHash || (wantsBodyOnError && !isSuccess) {
 		body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodySize+1))
 		if err != nil {
 			return nil, err
@@ -585,6 +657,13 @@ func (s *HTTPService) buildResponse(req *models.HTTPRequest, a *httpAttempt, wan
 	}
 	result.ResponseTimeMs = &latencyMs
 	result.Info = phaseInfo(a.dns, a.timings)
+	if req.Public {
+		result.RemoteIP = a.timings.remoteAddr
+		result.Protocol = resp.Proto
+		result.Timings = httpTimings(a.dns, a.timings)
+		result.BytesRead = a.bytes
+		result.BodyCut = a.bodyCut
+	}
 
 	if s.cfg.EnableLogsForAllRequests {
 		s.logger.Info("HTTP request completed",
@@ -792,8 +871,15 @@ func (s *HTTPService) doRequest(ctx context.Context, req *models.HTTPRequest, bo
 			stamp(func(t *httpPhaseTimings, n time.Time) { t.gotFirstByte = n })
 		},
 		GotConn: func(info httptrace.GotConnInfo) {
-			metrics.HTTPConn(httpReq.URL.Hostname(), info.Reused)
-			stamp(func(t *httpPhaseTimings, n time.Time) { t.gotConn, t.dnsAtGotConn = n, time.Duration(dnsTime.Load()) })
+			metricsHost, remote := httpReq.URL.Hostname(), ""
+			if req.Public {
+				metricsHost = publicMetricsHost
+				remote, _, _ = net.SplitHostPort(info.Conn.RemoteAddr().String())
+			}
+			metrics.HTTPConn(metricsHost, info.Reused)
+			stamp(func(t *httpPhaseTimings, n time.Time) {
+				t.gotConn, t.dnsAtGotConn, t.remoteAddr = n, time.Duration(dnsTime.Load()), remote
+			})
 		},
 	}
 	ctx = httptrace.WithClientTrace(ctx, trace)
@@ -962,13 +1048,15 @@ func (c *closeAfterBody) Close() error {
 // createTransport builds a transport for one request without connection reuse: a new TCP
 // connection and a full TLS handshake (no session cache) every time.
 func (s *HTTPService) createTransport(req *models.HTTPRequest, dnsTime *atomic.Int64) *http.Transport {
-	return &http.Transport{
+	t := &http.Transport{
 		DialContext: newResolvingDialer(func(context.Context) reuseDialOptions {
 			return reuseDialOptions{
 				netType:                 req.NetType,
 				dnsResolveOverride:      req.DNSResolveOverride,
 				customDNSServerOverride: req.CustomDNSServerOverride,
 				dnsTime:                 dnsTime,
+				public:                  req.Public,
+				blockedTargets:          req.BlockedTargets,
 			}
 		}),
 		TLSClientConfig:    &tls.Config{},
@@ -977,6 +1065,13 @@ func (s *HTTPService) createTransport(req *models.HTTPRequest, dnsTime *atomic.I
 		MaxIdleConns:       1,    // No reuse for this transport
 		IdleConnTimeout:    1 * time.Second,
 	}
+	if req.Public {
+		t.TLSHandshakeTimeout = publicTimeoutMs * time.Millisecond
+		t.MaxResponseHeaderBytes = publicMaxHeader
+		t.TLSClientConfig.RootCAs = publicRoots
+		t.HTTP2 = publicHTTP2()
+	}
+	return t
 }
 
 // decompressResponse undoes the outermost Content-Encoding like the C# worker: the returned

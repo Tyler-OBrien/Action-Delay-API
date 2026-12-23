@@ -62,4 +62,6 @@ POST /http → server/server.go
 
 **Probe targets:** `checkTargets`/`targetAllowed` in `services/resolver.go` refuse non-public addresses (loopback, private, link-local, CGNAT) for IP-literal targets, `DNSResolveOverride`, DNS servers and DNS answers, except CIDRs in `AllowedPrivateTargets`. The services' tests allow loopback in `TestMain` (`services/target_test.go`); the e2e worker allows its compose network.
 
+**Public probes:** a request with `Public: true` comes from a stranger through the public probe site (`looking-glass` in `Action-Delay-API-Go-Services`). `services/public.go` holds its fixed rules: GET/HEAD on ports 80 and 443, a rebuilt request (no caller headers, body or overrides), one try, 10 s, the body read stops at 2 MB and is never returned, never this host's own addresses or the request's `BlockedTargets`, and 4 at once. The reply repeats `Public`, which is how the service tells a worker that applies the rules from an older one that ignored the flag, so never drop it. Core never sets the flag; its replies must not gain fields. `e2e/public` checks the rules against a real worker.
+
 **HTTP transport:** Two transports exist in `services/http.go` — a pooled one (connection reuse, 90s idle timeout, 100 max idle) and a single-use one (1s idle timeout). Which is used depends on `HTTPRequest.EnableConnectionReuse`.

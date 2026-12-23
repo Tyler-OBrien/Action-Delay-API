@@ -11,4 +11,8 @@ const (
 	FailureProtocol     = "protocol"
 	FailureBodyTooLarge = "body_too_large"
 	FailureInternal     = "internal"
+
+	// Only for Public probes (services/public.go).
+	FailureRefused = "refused" // the target or the request is not allowed
+	FailureBusy    = "busy"    // too many public probes at once here
 )

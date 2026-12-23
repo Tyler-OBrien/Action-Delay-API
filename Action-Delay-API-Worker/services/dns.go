@@ -86,6 +86,9 @@ func dnsFailure(req *models.DNSRequest, responseCode, kind, info string) *models
 }
 
 func (s *DNSService) PerformLookup(ctx context.Context, req *models.DNSRequest) *models.DNSResponse {
+	if req.Public {
+		return s.performPublic(ctx, req)
+	}
 	resp := s.lookup(ctx, req)
 	answered := resp.ResponseTimeMs != nil
 	latency := 0.0
@@ -94,6 +97,37 @@ func (s *DNSService) PerformLookup(ctx context.Context, req *models.DNSRequest) 
 		metrics.DNSResponse(req.DnsServer, resp.ResponseCode)
 	}
 	metrics.Observe("dns", req.DnsServer, resp.FailureKind, answered, latency)
+	return resp
+}
+
+// performPublic runs a lookup a stranger asked for under the rules in public.go.
+func (s *DNSService) performPublic(ctx context.Context, req *models.DNSRequest) *models.DNSResponse {
+	resp := func() *models.DNSResponse {
+		_, validName := dns.IsDomainName(req.QueryName)
+		switch {
+		case !validName || req.QueryName == "":
+			return dnsFailure(req, "Refused", models.FailureRefused, "not a valid domain name")
+		case !publicDNSServers[req.DnsServer]:
+			return dnsFailure(req, "Refused", models.FailureRefused, "this DNS server is not allowed")
+		case !publicDNSTypes[dns.StringToType[strings.ToUpper(req.QueryType)]]:
+			return dnsFailure(req, "Refused", models.FailureRefused, "this record type is not allowed")
+		}
+		release, ok := acquirePublicSlot()
+		if !ok {
+			return dnsFailure(req, "Refused", models.FailureBusy, publicBusyInfo)
+		}
+		defer release()
+		return s.lookup(ctx, &models.DNSRequest{
+			QueryName: req.QueryName, QueryType: req.QueryType, DnsServer: req.DnsServer,
+			TimeoutMs: publicTimeout(req.TimeoutMs), Public: true,
+		})
+	}()
+	resp.Public = true
+	latency := 0.0
+	if resp.ResponseTimeMs != nil {
+		latency = *resp.ResponseTimeMs
+	}
+	metrics.Observe("public_dns", publicMetricsHost, resp.FailureKind, resp.ResponseTimeMs != nil, latency)
 	return resp
 }
 
@@ -177,6 +211,9 @@ func (s *DNSService) lookup(ctx context.Context, req *models.DNSRequest) *models
 		if err == nil || errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()) {
 			return dnsFailure(req, "ServerFailure", models.FailureTimeout, "Timeout :(")
 		}
+		if req.Public {
+			return dnsFailure(req, "ConnectionTimeout", models.FailureConnect, publicErrorText(err))
+		}
 		return dnsFailure(req, "ConnectionTimeout", models.FailureConnect,
 			fmt.Sprintf("Dns Error, Code: ConnectionTimeout, Message: %v", err))
 	}
@@ -202,7 +239,7 @@ func (s *DNSService) lookup(ctx context.Context, req *models.DNSRequest) *models
 		if err == nil && r != nil && r.Rcode == dns.RcodeSuccess {
 			break
 		}
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || req.Public { // one try, whatever the answer was
 			break
 		}
 	}
@@ -252,6 +289,14 @@ func (s *DNSService) lookup(ctx context.Context, req *models.DNSRequest) *models
 			answer.Value = rr.Mx
 		default:
 			answer.Value = "Unknown record type"
+		}
+		if req.Public {
+			if len(resp.Answers) == publicMaxDNSAnswers {
+				break
+			}
+			// The whole record as text; the values above are the parts the C# worker returned
+			answer.Value = strings.TrimPrefix(ans.String(), ans.Header().String())
+			answer.RecordType = dns.TypeToString[ans.Header().Rrtype]
 		}
 		resp.Answers = append(resp.Answers, answer)
 	}

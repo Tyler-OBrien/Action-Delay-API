@@ -28,8 +28,40 @@ func NewPingService(cfg *config.Config, logger *slog.Logger) *PingService {
 }
 
 func (s *PingService) PerformPing(ctx context.Context, req *models.PingRequest) *models.PingResponse {
+	if req.Public {
+		return s.performPublic(ctx, req)
+	}
 	resp := s.ping(ctx, req)
 	metrics.Observe("ping", req.Hostname, resp.FailureKind, resp.WasSuccess, resp.ResponseTimeMsAvg)
+	return resp
+}
+
+// performPublic pings a host a stranger asked for under the rules in public.go.
+func (s *PingService) performPublic(ctx context.Context, req *models.PingRequest) *models.PingResponse {
+	resp := func() *models.PingResponse {
+		if err := checkTargets(req.Hostname); err != nil || req.Hostname == "" {
+			failed := models.FailedPingResponse("the host is not allowed")
+			failed.FailureKind = models.FailureRefused
+			return failed
+		}
+		release, ok := acquirePublicSlot()
+		if !ok {
+			failed := models.FailedPingResponse(publicBusyInfo)
+			failed.FailureKind = models.FailureBusy
+			return failed
+		}
+		defer release()
+		count := 1
+		if req.PingCount != nil {
+			count = max(1, min(*req.PingCount, publicMaxPings))
+		}
+		return s.ping(ctx, &models.PingRequest{
+			Hostname: req.Hostname, NetType: req.NetType, PingCount: &count,
+			TimeoutMs: publicTimeout(req.TimeoutMs), Public: true, BlockedTargets: req.BlockedTargets,
+		})
+	}()
+	resp.Public = true
+	metrics.Observe("public_ping", publicMetricsHost, resp.FailureKind, resp.WasSuccess, resp.ResponseTimeMsAvg)
 	return resp
 }
 
@@ -62,13 +94,28 @@ func (s *PingService) ping(ctx context.Context, req *models.PingRequest) *models
 	} else {
 		ips, failure := s.resolveHostname(ctx, req)
 		if failure != nil {
+			if req.Public && failure.FailureKind == models.FailureDNS {
+				failure.Info = publicNoAddress + " for " + req.Hostname
+			}
 			return failure
 		}
 		addr = ips[0]
 	}
+	if req.Public {
+		allowed, err := publicTargets([]net.IP{addr}, req.BlockedTargets)
+		if err != nil {
+			failed := models.FailedPingResponse(err.Error())
+			failed.FailureKind = models.FailureRefused
+			return failed
+		}
+		addr = allowed[0]
+	}
 
 	// Perform ICMP ping
 	results, sent, errInfo, localFailure := s.doICMPPing(ctx, addr, pingCount)
+	if req.Public {
+		return publicPingResponse(addr, results, sent, errInfo, localFailure)
+	}
 	metrics.Ping(req.Hostname, sent, len(results))
 
 	if len(results) > 0 {
@@ -113,6 +160,30 @@ func (s *PingService) ping(ctx context.Context, req *models.PingRequest) *models
 	return resp
 }
 
+// publicPingResponse reports loss and the spread of the replies, which Core has no use for.
+func publicPingResponse(addr net.IP, results []float64, sent int, errInfo, localFailure string) *models.PingResponse {
+	resp := &models.PingResponse{RemoteIP: addr.String(), Sent: sent, Received: len(results)}
+	if len(results) == 0 {
+		resp.FailureKind = models.FailureTimeout
+		resp.Info = "no reply"
+		if localFailure != "" {
+			resp.FailureKind, resp.ProxyFailure = localFailure, true
+			resp.Info = "this location could not send the ping"
+		}
+		return resp
+	}
+	resp.WasSuccess = true
+	resp.ResponseTimeMsMin, resp.ResponseTimeMsMax = results[0], results[0]
+	sum := 0.0
+	for _, r := range results {
+		sum += r
+		resp.ResponseTimeMsMin = min(resp.ResponseTimeMsMin, r)
+		resp.ResponseTimeMsMax = max(resp.ResponseTimeMsMax, r)
+	}
+	resp.ResponseTimeMsAvg = math3(sum / float64(len(results)))
+	return resp
+}
+
 // resolveHostname resolves with the C# worker's retry policy (6 retries on errors) and failure shapes.
 func (s *PingService) resolveHostname(ctx context.Context, req *models.PingRequest) ([]net.IP, *models.PingResponse) {
 	var ips []net.IP
@@ -129,7 +200,7 @@ func (s *PingService) resolveHostname(ctx context.Context, req *models.PingReque
 			break
 		}
 		ips, err = ResolveWithNetTypeAndServer(ctx, req.Hostname, req.NetType, req.CustomDNSServerOverride)
-		if err == nil {
+		if err == nil || req.Public { // public probes get one try
 			break
 		}
 	}

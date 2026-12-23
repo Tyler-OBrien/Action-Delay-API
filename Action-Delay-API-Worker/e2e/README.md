@@ -21,3 +21,11 @@ Known differences Core does not depend on: HTTP/1.1 header-name casing (C# keeps
 Go reports lower case), Go fills Info with a timing breakdown, REST JSON casing. Docker Desktop
 drops IPv6 UDP, so IPv6-resolver DNS cases are left out and real-site HTTP/3 depends on QUIC
 falling back to IPv4.
+
+## Public probe rules
+
+`public/` attacks a real Go worker with `Public: true` requests: endless, oversized, compressed and
+drip-fed bodies, private and own addresses, other ports, and too many at once. It doesn't need the
+C# worker:
+
+    ./build.sh && docker compose up -d nats fakedns testsrv goworker && ./bin/public

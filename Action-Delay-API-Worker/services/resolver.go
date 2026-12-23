@@ -116,7 +116,7 @@ func checkTargets(hosts ...string) error {
 			host = h
 		}
 		if ip := net.ParseIP(host); ip != nil && !targetAllowed(ip) {
-			return fmt.Errorf("address %s is not a public routable IP", ip)
+			return &refusedTargetError{fmt.Errorf("address %s is not a public routable IP", ip)}
 		}
 	}
 	return nil

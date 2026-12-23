@@ -120,6 +120,47 @@ func main() {
 		w.Header().Set("x-req-connection", r.Header.Get("Connection"))
 		_, _ = w.Write([]byte(r.Method + " " + strconv.Itoa(len(b)) + " " + hex.EncodeToString(sum[:])))
 	})
+	// Hostile answers for public probes (see ../public). /sent?key= says how much one got out.
+	mux.HandleFunc("/endless", func(w http.ResponseWriter, r *http.Request) {
+		if v := r.URL.Query().Get("length"); v != "" {
+			w.Header().Set("Content-Length", v)
+		}
+		chunk, gap := make([]byte, atoi(r, "chunk", 32<<10)), time.Duration(atoi(r, "gap", 0))*time.Millisecond
+		for {
+			n, err := w.Write(chunk)
+			mu.Lock()
+			counts["sent "+r.URL.Query().Get("key")] += n
+			mu.Unlock()
+			if err != nil {
+				return
+			}
+			if gap > 0 {
+				w.(http.Flusher).Flush()
+				time.Sleep(gap)
+			}
+		}
+	})
+	mux.HandleFunc("/sent", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("X-Sent", strconv.Itoa(counts["sent "+r.URL.Query().Get("key")]))
+	})
+	mux.HandleFunc("/gzipbomb", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		zw := gzip.NewWriter(w)
+		zero := make([]byte, 1<<20)
+		for range atoi(r, "mb", 500) {
+			_, _ = zw.Write(zero)
+		}
+		_ = zw.Close()
+	})
+	mux.HandleFunc("/bigheaders", func(w http.ResponseWriter, r *http.Request) {
+		for i := range atoi(r, "kb", 200) {
+			w.Header().Set("X-Big-"+strconv.Itoa(i), string(bytes.Repeat([]byte("a"), 1000)))
+		}
+	})
+	go func() { log.Fatal(http.ListenAndServe(":80", mux)) }() // the ports public probes may use
+	go func() { log.Fatal(http.ListenAndServeTLS(":443", "/certs/leaf.crt", "/certs/leaf.key", mux)) }()
 	go func() {
 		log.Fatal(http.ListenAndServeTLS(":8443", "/certs/leaf.crt", "/certs/leaf.key", mux))
 	}()

@@ -9,6 +9,7 @@ type DNSRequest struct {
 	RequestNSID *bool    `json:"RequestNSID,omitempty"`
 	TimeoutMs   *int     `json:"TimeoutMs,omitempty"`
 	NetType     *NetType `json:"NetType,omitempty"`
+	Public      bool     `json:"Public,omitempty"` // see HTTPRequest.Public
 }
 
 type DNSResponse struct {
@@ -22,6 +23,7 @@ type DNSResponse struct {
 	Info           string      `json:"Info,omitempty"`
 	ResponseUTC    *time.Time  `json:"ResponseUTC,omitempty"`
 	ResponseTimeMs *float64    `json:"ResponseTimeMs,omitempty"`
+	Public         bool        `json:"Public,omitempty"`
 }
 
 type DNSAnswer struct {
