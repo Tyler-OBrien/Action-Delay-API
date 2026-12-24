@@ -13,7 +13,8 @@ All commands run from this directory using pnpm:
 ```bash
 pnpm install          # Install dependencies
 pnpm dev              # Dev server at localhost:4321
-pnpm build            # Type-check + build to ./dist
+pnpm build            # Type-check + build to ./dist (delay.chaika.me)
+pnpm build:google     # The same for the Google Cloud site (delay.gcp.chaika.me)
 pnpm preview          # Preview production build locally
 pnpm pagespreview     # Preview via Wrangler (simulates CF Pages environment)
 ```
@@ -30,6 +31,20 @@ pnpm pagespreview     # Preview via Wrangler (simulates CF Pages environment)
 - `plotly.js-basic-dist-min` is bundled inline (not external) due to SSR/Vite requirements — configured in `astro.config.mjs` under `vite.ssr.noExternal`
 - All Preact graph components must use `client:only="preact"` directive
 
+**Two sites from this code:** delay.chaika.me (Cloudflare) and delay.gcp.chaika.me (Google Cloud, Worker `action-delay-api-website-google`).
+`CLOUDFLARE_ENV=google` at build time picks `[env.google]` in `wrangler.toml` and sets `__SITE__`; `src/lib/provider.ts` turns that into
+`isGoogle`, `PROVIDER`, `DELAY_TYPE` etc. Use those rather than writing "Cloudflare" or `CloudflareDelay` in a shared page. The Google site
+has status, delay, performance (`PerfOwn.astro`, its own `googlecloud-` tests), locations (no PoP or routing columns) and about; `notOnThisSite`
+lists what it answers with a 404. Its texts for agents, sitemap and icons follow the same switch. Bunny's site is a separate copy
+(`../Action-Delay-API-website-bunny`).
+
+**Switcher:** `SiteSwitcher.astro` (Cloudflare | Bunny | Google Cloud, above the menu) links each page to the matching one on the other sites
+(`matchingPath` in `src/data/sites.ts`; a job goes to the same change's job, see `SAME_CHANGE`). Both files are copied as they are into the Bunny
+site: change them together. Checks: `pnpm test:sites`.
+
+**Slow changes:** load balancer and Cloud Armor changes take minutes, so `SLOW_CHANGES` in `data/jobHealth.ts` keeps showing their last finished
+run until one in progress passes 5 minutes.
+
 **Site sections:**
 - `/` — landing page with monitoring type overview cards
 - `/delay` — Cloudflare propagation delay jobs grid with filter, stats bar (overall analytics), incident badges
@@ -45,7 +60,7 @@ pnpm pagespreview     # Preview via Wrangler (simulates CF Pages environment)
 - `/locations/[name]` — one probe location: its network and PoP, yesterday's median per propagation job here against every location (`lib/locationDelays.ts`, one GraphQL request, cached 5 minutes), a week of Worker deploys, and the same served-from panels as `/locations`. In the sitemap; unknown names are a 404
 - `/routing` — where each plan's requests are served (`CloudflareRouting.jsx`), answer first, the same shape on Live and every range (`RegionOverview.jsx`): a one-sentence headline, a card each for North America and Europe (share to another continent vs usual, top destinations, bars over time from the region chart's endpoint (`lib/regionRouting.ts`) or Live's minutes, every plan's share) and an "Elsewhere" line; range views add one whole-fleet line (`RangeOverview.jsx`). Then the "sent to another continent" list (North America / Europe open; elsewhere and "as usual" folded), the hour-of-day heatmap (continents), a region-tabbed time chart, then the location × plan grid (folded). **Rerouted means served from another continent**; a slower city on the same continent isn't counted (only the added-latency figures and the per-location panel reflect it). "Unusual" = the other-continent share is `RANGE_UNUSUAL_EXCESS` (0.05) above the location's previous 7 days (`baseline` in `/api/routing-summary`; Live: `UNUSUAL_EXCESS` 0.25 against the same hours of the previous 7 days, `sameHoursWindows`), via `isUnusual` / `routingBaseline`. That usual level comes from adp-proxy's `routingCounts` (rollups: counts only, no latency), so its windows have to line up with the rollup's buckets (12 hours, or 30 minutes for Live). Probes with no known PoP (failed, or an unlisted colo) are left out of every share; Live names locations where they reach `LIVE_REROUTED_SHARE` (`noColo`). Logic checks: `pnpm test:routing`. One two-colour language everywhere (`RoutingLegend.jsx`: home continent / another continent). Live mode (`?live`, last 15 minutes from `/api/routing-live`). Data from adp-proxy's `perfProbes` via `lib/servedFrom.ts`, except the bars and the heatmap, which only need totals per continent. The heatmap and the chart (with its 1 MB library) load after the summary, when nearly on screen (`useNearScreen.js`), so they don't hold up the answer. `/routing-beta` redirects here
 - `/digest` — unlinked, noindex: an AI-written summary of the whole site (`/api/digest`, edge-cached 5 minutes). Six areas (Cloudflare delay, routing, then Bunny delay, Google Cloud delay, Workers AI, Cloudflare perf), grouped on the page under Potential issues / Mostly healthy / Healthy. The category of each is computed in `lib/siteDigest.ts` (`STATUSES`; rules in the comment there), never by the model, which only writes one short line per non-healthy area plus an overall line (`digestLines` splits them); overall is the worse of Cloudflare delay and routing only. Routing reaches the model with only its unusual locations (no routine names, no last-24-hours view). The model (`MODEL` in `api/digest.ts`, run with `reasoning_effort: "none"`) sees only the facts from `lib/siteDigest.ts` (which wraps `lib/routingDigest.ts` and the `/api/overview` payloads, plus a `perf` overview kind used only here), with durations pre-formatted so it quotes rather than converts; `unverifiedNumbers` lists any number in the text that isn't in those facts, and the page shows the facts under the summary. A job stands out at ±`STANDOUT_PERCENT` (20) against its previous six days, `NOTABLE_ERRORS` (10) in 24 h, or a failed/slow latest run; delay jobs also need the figure itself to reach `DELAY_FLOOR_MS` (3 s: under a few seconds is quick whatever the percentage), and a slow run means twice the 24 h p99. The page shell renders at once and `components/Digest.jsx` loads the summary into it. `/routing-digest` redirects here. Logic checks: `pnpm test:digest`
-- `/perf` (`/compare` redirects here) — put any two things on one axis (jobs, providers, models, regions). The only
+- `/perf` (`PerfCompare.astro`; `/compare` redirects here) — put any two things on one axis (jobs, providers, models, regions). The only
   page backed by the **GraphQL** endpoint rather than the REST API; see "Comparison" below
 - `/graph/[...type]` — standalone fullscreen graph pages
 
@@ -278,6 +293,8 @@ All requests go to `https://delay.cloudflare.chaika.me`. Key endpoints:
 ## Deployment
 
 - Deploys to Cloudflare Workers (not Pages) via `wrangler.toml`
+- **`pnpm exec wrangler deploy` deploys whichever site was built last.** Google: `pnpm build:google && pnpm exec wrangler deploy`, then `pnpm build`
+  to put `dist` back. A change to shared code needs both deploys
 - Bindings: `AI` (Workers AI) and the `ADP_GRAPHQL_URL` var, both used only by
   `/api/compare*`. Reach them with `import { env } from "cloudflare:workers"` —
   `Astro.locals.runtime.env` was removed in Astro v6 / `@astrojs/cloudflare` v13
