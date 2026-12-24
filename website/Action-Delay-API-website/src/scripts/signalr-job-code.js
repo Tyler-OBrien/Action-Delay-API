@@ -1,3 +1,4 @@
+import { inProgressAfterMs } from '../data/jobHealth';
 import { formatDuration as formatTime, durationParts as formatTimeReturnUnit, rawDuration } from '../lib/duration';
 import { API_ERROR } from '../lib/provider';
 // Strip any stale value-good|elevated|bad class — the value text is no longer color-coded.
@@ -148,7 +149,8 @@ setInterval(async () => {
 
 async function handleJobUpdateData(internalJobNameUpdate) {
   var getCurrentData = globalThis.jobData;
-  var tryGetAnalytics = globalThis.jobStats.filter((job) => job.job_name === internalJobNameUpdate);
+  // One job's figures: unlike the per-type answer, its rows carry no job_name
+  var tryGetAnalytics = globalThis.jobStats;
   let lastUpdatedTxt = "";
   let delayTxt = "";
   let displayedMs;
@@ -231,7 +233,7 @@ async function handleJobUpdateData(internalJobNameUpdate) {
   } else if (
     job.currentRunStatus === "Undeployed" &&
     (!getJobMedian || job.currentRunLengthMs > getJobMedian * 1.2) &&
-    job.currentRunLengthMs > 5000
+    job.currentRunLengthMs > inProgressAfterMs(job.internalJobName, 5000)
   ) {
     [delayTxt, delayTxtUnit] = formatTimeReturnUnit(displayedMs = job.currentRunLengthMs);
     if (

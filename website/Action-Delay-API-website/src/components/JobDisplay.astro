@@ -3,7 +3,7 @@ import { formatDuration as formatTime, durationParts as formatTimeReturnUnit, ra
 import { API_ERROR } from '../lib/provider';
 import type { Job } from '../../models/cloudflare/job';
 import type { QuickStats } from '../../models/cloudflare/quickstat';
-import { jobHealth, dotClass } from '../data/jobHealth';
+import { inProgressAfterMs, jobHealth, dotClass, shownRun } from '../data/jobHealth';
 import Sparkline from './graph/Sparkline.jsx';
 
 interface Props {
@@ -70,7 +70,7 @@ if (job.currentRunStatus === "Deployed" || job.currentRunStatus === "Success") {
     }
     pending.className = '';
     pending.textContent = '';
-} else if (job.currentRunStatus === "Undeployed" && ((!getJobMedian || (job.currentRunLengthMs ?? 0) > getJobMedian * 1.2) && (job.currentRunLengthMs ?? 0) > 5000)) {
+} else if (job.currentRunStatus === "Undeployed" && ((!getJobMedian || (job.currentRunLengthMs ?? 0) > getJobMedian * 1.2) && (job.currentRunLengthMs ?? 0) > inProgressAfterMs(job.internalJobName, 5000))) {
 	[delayTxt, delayTxtUnit] = formatTimeReturnUnit(displayedMs = job.currentRunLengthMs);
     if ((!getJobMedian || ((job.currentRunLengthMs ?? 0) * 3) > getJobMedian) && (job.currentRunLengthMs ?? 0) > 30000)
     {
@@ -175,7 +175,7 @@ const sparkErrorEndpoint = type === "ai" ? `v2/jobs/${sparkEnc}/erroranalytics` 
 
     {type === 'delay' && job.predictedDelayLengthMs && job.predictedDelayLengthMs > 0 && (
       <div class="text-gray text-xs text-center mt-2 italic">
-        Predicted: ~{formatTimeReturnUnit(job.predictedDelayLengthMs).join(' ')}
+        Predicted: ~{formatTimeReturnUnit(shownRun(job).length).join(' ')}
       </div>
     )}
 </div>

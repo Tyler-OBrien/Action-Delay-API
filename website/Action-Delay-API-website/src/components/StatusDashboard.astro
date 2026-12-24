@@ -4,7 +4,7 @@ import type { Job } from "../../models/cloudflare/job";
 import type { Incident } from "../../models/types";
 import Sparkline from "./graph/Sparkline.jsx";
 import { statusConfig as config } from "../data/jobCategories";
-import { jobHealth, dotClass, type Health } from "../data/jobHealth";
+import { jobHealth, dotClass, shownRun, type Health } from "../data/jobHealth";
 import { DELAY_TYPE, PROVIDER } from "../lib/provider";
 
 /**
@@ -46,9 +46,7 @@ function getItemStatus(jobName: string) {
     return {
       status: "Degraded",
       color: "bg-yellow-500",
-      time: job.predictedRunTime,
-      length: job.predictedDelayLengthMs,
-      runStatus: job.predictedRunStatus,
+      ...shownRun(job),
     };
   }
 
@@ -66,18 +64,14 @@ function getItemStatus(jobName: string) {
     return {
       status: "Delayed",
       color: "bg-orange-500",
-      time: job.predictedRunTime,
-      length: job.predictedDelayLengthMs,
-      runStatus: job.predictedRunStatus,
+      ...shownRun(job),
     };
   }
 
   return {
     status: "Normal",
     color: "bg-green-500",
-    time: job.predictedRunTime,
-    length: job.predictedDelayLengthMs,
-    runStatus: job.predictedRunStatus,
+    ...shownRun(job),
   };
 }
 

@@ -2,7 +2,7 @@
 import { formatDuration as formatTime, durationParts as formatTimeReturnUnit, rawDuration } from '../lib/duration';
 import { API_ERROR } from '../lib/provider';
 import type { Job } from '../../models/cloudflare/job';
-import { jobHealth, dotClass } from '../data/jobHealth';
+import { inProgressAfterMs, jobHealth, dotClass, shownRun } from '../data/jobHealth';
 import Sparkline from './graph/Sparkline.jsx';
 import SharedRangeSelector from './graph/SharedRangeSelector.jsx';
 
@@ -55,7 +55,7 @@ if (job.currentRunStatus === "Deployed" || job.currentRunStatus === "Success") {
 	}
 	pending.className = '';
 	pending.textContent = '';
-} else if (job.currentRunStatus === "Undeployed" && ((!getJobMedian || (job.currentRunLengthMs ?? 0) > getJobMedian * 1.2) && (job.currentRunLengthMs ?? 0) > 5000)) {
+} else if (job.currentRunStatus === "Undeployed" && ((!getJobMedian || (job.currentRunLengthMs ?? 0) > getJobMedian * 1.2) && (job.currentRunLengthMs ?? 0) > inProgressAfterMs(job.internalJobName, 5000))) {
 	[delayTxt, delayTxtUnit] = formatTimeReturnUnit(displayedMs = job.currentRunLengthMs);
 	if ((!getJobMedian || ((job.currentRunLengthMs ?? 0) * 3) > getJobMedian) && (job.currentRunLengthMs ?? 0) > 30000) {
 		pending.textContent = 'IN PROGRESS';
@@ -89,8 +89,9 @@ const dot = dotClass(health);
 const sparkEndpoint = `v2/jobs/${job.internalJobName.replaceAll("/", "%2F")}/analytics`;
 // Perf/AI jobs only record API latency (their run-length series is empty/zero).
 const sparkMetric = type === "perf" || type === "ai" ? "MedianApiResponseLatency" : "MedianRunLength";
-const predicted = job.predictedDelayLengthMs && job.predictedDelayLengthMs > 0
-	? formatTimeReturnUnit(job.predictedDelayLengthMs).join(' ')
+const { length: predictedMs } = shownRun(job);
+const predicted = predictedMs && predictedMs > 0
+	? formatTimeReturnUnit(predictedMs).join(' ')
 	: '';
 ---
 

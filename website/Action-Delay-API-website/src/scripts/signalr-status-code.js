@@ -1,3 +1,4 @@
+import { inProgressAfterMs } from '../data/jobHealth';
 import { statusDuration as runLengthDisplayFormat } from '../lib/duration';
 import { DELAY_TYPE, PROVIDER } from '../lib/provider';
 const connection = new signalR.HubConnectionBuilder()
@@ -329,7 +330,7 @@ function getItemStatus(jobName) {
     length = job.currentRunLengthMs;
     runStatus = job.currentRunStatus;
   }
-  else if (job?.currentRunStatus === "Undeployed" && job.currentRunLengthMs > 5000) {
+  else if (job?.currentRunStatus === "Undeployed" && job.currentRunLengthMs > inProgressAfterMs(jobName, 5000)) {
     time = job.currentRunTime;
     length = job.currentRunLengthMs;
     runStatus = job.currentRunStatus;

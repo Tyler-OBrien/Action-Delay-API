@@ -2,7 +2,7 @@
 // the REST job list and rebuilt in the browser when SignalR pushes an update,
 // so both sides agree on "current" and health.
 
-import { jobHealth, type Health } from "../data/jobHealth";
+import { inProgressAfterMs, jobHealth, type Health } from "../data/jobHealth";
 
 export interface RowJob {
   internalJobName: string;
@@ -38,7 +38,7 @@ export function toRow(job: RowJob, group: string, hrefBase: string, hasIncident 
   const error = job.currentRunStatus === "Failure" || job.currentRunStatus === "Errored" || (job.currentRunStatus === "API_Error" && job.lastRunStatus === "API_Error");
   // A new run starts every minute, so only call it "running" once it has been
   // in flight long enough to matter (the cards use the same 5s floor).
-  const running = (job.currentRunStatus === "Undeployed" || job.currentRunStatus === "Pending") && (job.currentRunLengthMs ?? 0) > 5000;
+  const running = (job.currentRunStatus === "Undeployed" || job.currentRunStatus === "Pending") && (job.currentRunLengthMs ?? 0) > inProgressAfterMs(job.internalJobName, 5000);
   return {
     id: job.internalJobName,
     name: job.jobName.replaceAll("Job", "").trimEnd(),

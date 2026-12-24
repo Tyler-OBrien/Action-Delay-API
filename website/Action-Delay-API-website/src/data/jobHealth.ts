@@ -4,7 +4,32 @@
 
 export type Health = "good" | "elevated" | "bad";
 
+/** Changes that normally take minutes. A run of theirs still in progress says nothing until it passes this. */
+const SLOW_CHANGES: Record<string, number> = { googlelb: 5 * 60_000, googlearmor: 5 * 60_000 };
+
+/** How long a run may be in progress before it's shown: `usual`, or longer for a change that takes minutes. */
+export const inProgressAfterMs = (job: string | undefined, usual: number) => Math.max(SLOW_CHANGES[job ?? ""] ?? 0, usual);
+
+interface RunTimes {
+  internalJobName: string;
+  currentRunStatus?: string;
+  currentRunLengthMs?: number;
+  lastRunTime: Date;
+  lastRunLengthMs: number;
+  lastRunStatus: string;
+  predictedRunTime: Date;
+  predictedDelayLengthMs: number;
+  predictedRunStatus: string;
+}
+
+/** The run to show for a job. The API's prediction is the elapsed time of a run in progress, so a slow change shows its last finished run. */
+export const shownRun = (job: RunTimes) =>
+  job.internalJobName in SLOW_CHANGES && job.currentRunStatus === "Undeployed" && (job.currentRunLengthMs ?? 0) <= inProgressAfterMs(job.internalJobName, 0)
+    ? { time: job.lastRunTime, length: job.lastRunLengthMs, runStatus: job.lastRunStatus }
+    : { time: job.predictedRunTime, length: job.predictedDelayLengthMs, runStatus: job.predictedRunStatus };
+
 interface JobHealthInput {
+  internalJobName?: string;
   currentRunStatus?: string;
   lastRunStatus?: string;
   currentRunLengthMs?: number;
@@ -29,7 +54,7 @@ export function jobHealth(job: JobHealthInput, hasIncident = false): Health {
     hasIncident ||
     job.type === "delayed" ||
     job.predictedRunStatus === "Delayed" ||
-    (job.currentRunStatus === "Undeployed" && (job.currentRunLengthMs ?? 0) > 30000)
+    (job.currentRunStatus === "Undeployed" && (job.currentRunLengthMs ?? 0) > inProgressAfterMs(job.internalJobName, 30000))
   ) {
     return "elevated";
   }

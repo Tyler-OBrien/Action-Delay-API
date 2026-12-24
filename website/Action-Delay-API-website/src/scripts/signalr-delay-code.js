@@ -1,3 +1,4 @@
+import { inProgressAfterMs } from '../data/jobHealth';
 import { formatDuration as formatTime, durationParts as formatTimeReturnUnit, rawDuration } from '../lib/duration';
 import { API_ERROR, DELAY_TYPE } from '../lib/provider';
 // Strip any stale value-good|elevated|bad class — the value text is no longer color-coded.
@@ -216,7 +217,7 @@ async function handleJobUpdateData(internalJobNameUpdate) {
   } else if (
     job.currentRunStatus === "Undeployed" &&
     (!getJobMedian || job.currentRunLengthMs > getJobMedian * 1.2) &&
-    job.currentRunLengthMs > 5000
+    job.currentRunLengthMs > inProgressAfterMs(job.internalJobName, 5000)
   ) {
     [delayTxt, delayTxtUnit] = formatTimeReturnUnit(displayedMs = job.currentRunLengthMs);
     if (
