@@ -6,6 +6,7 @@
 import MainHead from '../components/MainHead.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
+import SiteSwitcher from '../components/SiteSwitcher.astro';
 
 interface Props {
 	title?: string | undefined;
@@ -23,6 +24,7 @@ const { title, description, noindex, structured } = Astro.props;
 	</head>
 	<body>
 		<div class="stack backgrounds">
+			<SiteSwitcher current="bunny" />
 			<Nav />
 			<slot />
 			<Footer />

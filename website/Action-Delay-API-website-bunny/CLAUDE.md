@@ -11,7 +11,8 @@ read it for anything not Bunny-specific. This file only covers what diverges.
 - **Scope is Bunny only.** It shows the `BunnyDelay` job type and the `bunny-*` performance jobs; AI and the
   Cloudflare-routing pages are dropped. `/perf` filters to `internalJobName` starting `bunny-`; `/locations` is an
   agent list with live status (from `bunnyedgerule` job runs), ASN and Core regions, but no CF colo / path-to-CF /
-  CF-latency columns; `src/lib/locationStatus.ts` is a copy of the main site's. Page copy says "Bunny", not "Cloudflare".
+  CF-latency columns; `src/lib/locationStatus.ts` is a copy of the main site's. So are
+  `src/data/sites.ts` and `src/components/SiteSwitcher.astro` (the Cloudflare | Bunny | Google Cloud tabs): change them in both. Page copy says "Bunny", not "Cloudflare".
 - **Deployed to Bunny Edge Scripting, not Cloudflare.** Uses the Deno SSR adapter (`@deno/astro-adapter`) instead of
   `@astrojs/cloudflare`. `astro.config.mjs` sets `adapter: deno()`.
 
