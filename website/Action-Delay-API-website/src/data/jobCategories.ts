@@ -1,4 +1,5 @@
 import type { StatusConfig } from "../../models/types";
+import { isGoogle } from "../lib/provider";
 
 /**
  * Single source of truth for how jobs are grouped across the site.
@@ -31,8 +32,14 @@ interface DelayCategory {
   items: { jobName: string; name: string }[];
 }
 
+const GOOGLE_CATEGORIES: DelayCategory[] = [
+  { key: "dns", name: "DNS", items: [{ jobName: "googledns", name: "Cloud DNS Update Delay" }] },
+  { key: "networking", name: "Load Balancing", items: [{ jobName: "googlelb", name: "Load Balancer URL Map Update Delay" }] },
+  { key: "security", name: "Security", items: [{ jobName: "googlearmor", name: "Cloud Armor Rule Update Delay" }] },
+];
+
 /** Ordered delay-job categories. `jobName` here is the job's internalJobName. */
-export const DELAY_CATEGORIES: DelayCategory[] = [
+const CLOUDFLARE_CATEGORIES: DelayCategory[] = [
   {
     key: "workers",
     name: "Cloudflare Workers",
@@ -83,6 +90,9 @@ export const DELAY_CATEGORIES: DelayCategory[] = [
   },
 ];
 
+/** The categories of the provider this site is about. */
+export const DELAY_CATEGORIES = isGoogle ? GOOGLE_CATEGORIES : CLOUDFLARE_CATEGORIES;
+
 /**
  * Delay jobs that measure config propagation to the edge: the subclasses of
  * Core's BasePropagationJob (Jobs/PropagationJobs). Everything else on /delay
@@ -91,7 +101,7 @@ export const DELAY_CATEGORIES: DelayCategory[] = [
  * are kept out of fleet-wide and regional aggregates.
  */
 export const PROPAGATION_DELAY_JOBS = new Set<string>([
-  "worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "customhostnames",
+  ...(isGoogle ? [] : ["worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "customhostnames"]),
   "googledns", "googlearmor", "googlelb",
 ]);
 

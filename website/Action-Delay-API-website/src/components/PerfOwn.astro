@@ -1,0 +1,75 @@
+---
+// One provider's performance tests in a plain table. The comparison across providers is on the main site.
+import type { Job } from '../../models/cloudflare/job';
+import { SITES } from '../data/sites';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { performanceLabel } from '../lib/compare/labels';
+import { formatDuration } from '../lib/duration';
+import { typicalTimes } from '../lib/history';
+import { ownPerfTest, PROVIDER } from '../lib/provider';
+import { API_URL } from '../lib/site';
+import { isStopped } from '../lib/stopped';
+import Sparkline from './graph/Sparkline.jsx';
+import Hero from './Hero.astro';
+
+async function perfJobs(): Promise<Job[]> {
+	try {
+		const response = await fetch(`${API_URL}/v2/jobs/type/Perf`);
+		return response.ok ? ((await response.json()).data ?? []) : [];
+	} catch {
+		return [];
+	}
+}
+const [jobs, medians] = await Promise.all([perfJobs(), typicalTimes('perf')]);
+const typical = (job: string, period: string) => {
+	const row = medians.find((m) => m.job_name === job && m.period === period);
+	return row ? Number(row.median_run_length) : undefined;
+};
+const tests = jobs
+	.filter((job) => ownPerfTest(job.internalJobName) && !isStopped(job))
+	.map((job) => {
+		// The provider is the page's subject, so each name starts at the service
+		const [, service, ...detail] = performanceLabel(job.internalJobName).split(' · ');
+		return { job, service: service ?? job.internalJobName, detail: detail.join(' · ') };
+	})
+	.sort((a, b) => a.service.localeCompare(b.service) || a.detail.localeCompare(b.detail));
+const compare = `${SITES[0].url}/perf/`;
+---
+
+<BaseLayout title={`${PROVIDER} Performance`} description={`Response times of ${PROVIDER} services (Cloud Run, Cloud Storage and Cloud SQL), measured every minute from probe locations.`}>
+	<main id="main-content" tabindex="-1" class="wrapper stack gap-8">
+		<Hero title={`${PROVIDER} Performance`} tagline={`How long ${PROVIDER} services take to answer our probe locations.`} align="start">
+			<a href={compare}>Compare with other providers</a>
+		</Hero>
+
+		{tests.length === 0
+			? <p role="alert" class="surface px-4 py-3 text-sm value-bad">The tests are unavailable right now: the API couldn't be reached. Try again in a minute.</p>
+			: (
+				<div class="surface overflow-x-auto">
+					<table class="w-full text-sm">
+						<thead>
+							<tr class="text-left text-xs text-gray">
+								<th scope="col" class="py-2.5 px-4 font-normal">Test</th>
+								<th scope="col" class="py-2.5 px-4 font-normal text-right">Last 24 h</th>
+								<th scope="col" class="py-2.5 px-4 font-normal text-right">Last 30 days</th>
+								<th scope="col" class="py-2.5 px-4 font-normal hidden md:table-cell">7 days</th>
+							</tr>
+						</thead>
+						<tbody>
+							{tests.map(({ job, service, detail }) => (
+								<tr class="border-t border-gray-100 dark:border-gray-800">
+									<td class="py-2.5 px-4">
+										<a href={`/perf/${job.internalJobName}/`}><strong class="font-semibold">{service}</strong> {detail}</a>
+										<div class="text-xs text-gray mt-0.5 hidden sm:block">{job.jobDescription}</div>
+									</td>
+									<td class="py-2.5 px-4 text-right tabular-nums whitespace-nowrap font-semibold">{formatDuration(typical(job.internalJobName, 'Last 1 Day'))}</td>
+									<td class="py-2.5 px-4 text-right tabular-nums whitespace-nowrap">{formatDuration(typical(job.internalJobName, 'Last 30 Days'))}</td>
+									<td class="py-2.5 px-4 hidden md:table-cell w-36"><Sparkline endpoint={`v2/jobs/${job.internalJobName}/analytics`} metric="MedianApiResponseLatency" days={7} client:visible /></td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
+			)}
+	</main>
+</BaseLayout>

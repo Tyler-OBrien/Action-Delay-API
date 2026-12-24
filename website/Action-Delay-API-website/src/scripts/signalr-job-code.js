@@ -1,4 +1,5 @@
 import { formatDuration as formatTime, durationParts as formatTimeReturnUnit, rawDuration } from '../lib/duration';
+import { API_ERROR } from '../lib/provider';
 // Strip any stale value-good|elevated|bad class — the value text is no longer color-coded.
 function applyHealthClass(el) {
   if (!el) return;
@@ -247,9 +248,9 @@ async function handleJobUpdateData(internalJobNameUpdate) {
     job.currentRunStatus == "API_Error" &&
     job.lastRunStatus == "API_Error"
   ) {
-    delayTxt = "CF API Error";
+    delayTxt = API_ERROR;
     delayTxtUnit = "";
-    pending.textContent = "CF API Error";
+    pending.textContent = API_ERROR;
     pending.className = "highlightRed  text-center mb-2 h-4";
   } else {
     [delayTxt, delayTxtUnit] = formatTimeReturnUnit(displayedMs = job.lastRunLengthMs);

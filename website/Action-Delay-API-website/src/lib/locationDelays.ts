@@ -4,6 +4,7 @@
 import { PROPAGATION_DELAY_JOBS } from "../data/jobCategories";
 import { graphql, timeArgs } from "./graphql";
 import { cached, utcMidnight, type DayRow } from "./history";
+import { SITE_KEY, STEADY_JOB } from "./provider";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -12,14 +13,15 @@ export interface LocationDelays {
   /** The day the job figures are for: yesterday, UTC. */
   day: string;
   jobs: JobHere[];
-  worker: DayRow[];
+  /** A week of STEADY_JOB here. */
+  steady: DayRow[];
 }
 interface Point { time: string; jobName: string; medianRunLength: number | null }
 
 export async function locationDelays(location: string): Promise<LocationDelays | null> {
   const to = utcMidnight();
   const yesterday = new Date(to - DAY).toISOString();
-  return cached(`location-delays/${encodeURIComponent(location)}/${to}`, async () => {
+  return cached(`location-delays/${SITE_KEY}/${encodeURIComponent(location)}/${to}`, async () => {
     const args = (from: number) => `${timeArgs(from, to)}, jobName:${JSON.stringify([...PROPAGATION_DELAY_JOBS])}`;
     const query = `{ here: workersDelayLocations(${args(to - 7 * DAY)}, maxPoints:7, locationName:[${JSON.stringify(location)}]) { points { time jobName medianRunLength } } `
       + `all: workersDelayLocations(${args(to - DAY)}, maxPoints:1) { points { time jobName medianRunLength } } }`;
@@ -32,7 +34,7 @@ export async function locationDelays(location: string): Promise<LocationDelays |
     return {
       day: yesterday,
       jobs: here.filter(isYesterday).map((p) => ({ job: p.jobName, here: p.medianRunLength!, everywhere: everywhere.get(p.jobName) ?? null })),
-      worker: here.filter((p) => p.jobName === "worker")
+      steady: here.filter((p) => p.jobName === STEADY_JOB.job)
         .sort((a, b) => Date.parse(a.time) - Date.parse(b.time))
         .map((p) => ({ day: p.time, median: p.medianRunLength!, min: null, max: null })),
     };

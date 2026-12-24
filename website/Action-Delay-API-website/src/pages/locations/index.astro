@@ -6,6 +6,7 @@ import type { JobLocation } from '../../../models/cloudflare/location';
 import type { ColoInfo } from '../../../models/cloudflare/colo';
 import ColoTimelineChartLazy from '../../components/graph/ColoTimelineChartLazy';
 import ServedFromPanel from '../../components/graph/ServedFromPanel.jsx';
+import { isGoogle, PROVIDER, STEADY_JOB } from '../../lib/provider';
 import { graphqlEndpoint } from '../../lib/compare/runtime';
 import {
 	SERVED_FROM_JOBS, cityColours, isSplit, pct, queryServedFrom, runnerUp, shareLabel, sharesByLocation,
@@ -38,13 +39,15 @@ async function getJson<T>(url: string, pick: (json: any) => T[] | undefined): Pr
 	}
 }
 
-const [locations, colos, enterpriseRows, freeRows] = await Promise.all([
+// Which Cloudflare city each plan reaches is for the main site; the Google Cloud site shows only the probes.
+const [locations, steadyRows, colos, enterpriseRows, freeRows] = await Promise.all([
 	getJson<LocationInfo>(`${API}/v2/locations`, json => json.data),
+	isGoogle ? getJson<JobLocation>(`${API}/v2/jobs/${STEADY_JOB.job}/locations`, json => json.data) : [],
 	// Public /v2/colos is answered by the cf-colo-handler Worker ({ results }), but a subrequest from this
 	// Worker skips that route and reaches the .NET origin, which wraps the same items as { data }.
-	getJson<ColoInfo>(`${API}/v2/colos`, json => json.results ?? json.data),
-	getJson<JobLocation>(`${API}/v2/jobs/${ENTERPRISE_JOB}/locations`, json => json.data),
-	getJson<JobLocation>(`${API}/v2/jobs/${FREE_JOB}/locations`, json => json.data),
+	isGoogle ? [] : getJson<ColoInfo>(`${API}/v2/colos`, json => json.results ?? json.data),
+	isGoogle ? [] : getJson<JobLocation>(`${API}/v2/jobs/${ENTERPRISE_JOB}/locations`, json => json.data),
+	isGoogle ? [] : getJson<JobLocation>(`${API}/v2/jobs/${FREE_JOB}/locations`, json => json.data),
 ]);
 
 const coloIdToIATA = new Map<number, string>(colos.map(colo => [colo.ID, colo.IATA]));
@@ -65,12 +68,13 @@ async function servedFromPoints(plan: Plan): Promise<ProbePoint[] | null> {
 	}
 	return points;
 }
-const [enterprisePoints, freePoints] = await Promise.all([servedFromPoints('enterprise'), servedFromPoints('free')]);
+const [enterprisePoints, freePoints] = isGoogle ? [null, null] : await Promise.all([servedFromPoints('enterprise'), servedFromPoints('free')]);
 const enterpriseShares = enterprisePoints ? sharesByLocation(enterprisePoints, coloIdToIATA) : new Map<string, CityShare[]>();
 const freeShares = freePoints ? sharesByLocation(freePoints, coloIdToIATA) : new Map<string, CityShare[]>();
 
 // Top city first; the same city keeps its colour in both cells of a row (shared with ServedFromPanel).
 const rowColour = cityColours;
+const steadyByLocation = new Map(steadyRows.map(row => [row.locationName, row]));
 const enterpriseByLocation = new Map(enterpriseRows.map(row => [row.locationName, row]));
 const freeByLocation = new Map(freeRows.map(row => [row.locationName, row]));
 const now = Date.now();
@@ -94,7 +98,7 @@ const regionIndex = (r: string) => (REGION_ORDER.indexOf(r) === -1 ? 99 : REGION
 const rows = locations.map(loc => {
 	const enterpriseRow = enterpriseByLocation.get(loc.locationName);
 	const freeRow = freeByLocation.get(loc.locationName);
-	const live = liveStatus(loc, [enterpriseRow, freeRow], now);
+	const live = liveStatus(loc, [steadyByLocation.get(loc.locationName), enterpriseRow, freeRow], now);
 	const enterprise = resolveColo(enterpriseRow, loc, coloIdToIATA, now);
 	const freeIATA = freeRow?.coloId != null && freeRow.coloId > 0 ? coloIdToIATA.get(freeRow.coloId) ?? null : null;
 	return {
@@ -159,20 +163,20 @@ const FILTERS = [
 	{ key: 'all', label: 'All', count: rows.length },
 	{ key: 'active', label: 'Active', count: activeCount },
 	{ key: 'ours', label: 'On our network', count: oursCount, title: OUR_NETWORK_NOTE },
-	{ key: 'plan', label: 'Enterprise ≠ Free', count: planDiffCount },
+	...(isGoogle ? [] : [{ key: 'plan', label: 'Enterprise ≠ Free', count: planDiffCount }]),
 	...(splitCount ? [{ key: 'split', label: 'Split routing', count: splitCount, title: 'Served from more than one city in the last 24 h (Enterprise or Free)' }] : []),
 ];
 ---
 
-<BaseLayout title="Locations" description="The probe locations measurements are made from: where they are, who hosts them, which Cloudflare data center each reaches and whether it is reporting.">
+<BaseLayout title="Locations" description={`The probe locations measurements are made from: where they are, who hosts them${isGoogle ? '' : ', which Cloudflare data center each reaches'} and whether it is reporting.`}>
 	<main id="main-content" tabindex="-1" class="wrapper stack gap-8">
 		<header class="flex flex-wrap items-end justify-between gap-4">
 			<div class="stack gap-2 min-w-0">
 				<Hero title="Locations" />
 				<p class="text-gray-500 dark:text-gray-400 text-sm max-w-2xl">
-					The distributed agents that measure propagation delay of Cloudflare configuration changes.
-					Each one polls from its own network to see when a change, such as a Worker deployment or DNS
-					update, becomes visible at the Cloudflare PoP it reaches.
+					The distributed agents that measure propagation delay of {PROVIDER} configuration changes.
+					Each one polls from its own network to see when a change, such as a {isGoogle ? 'Cloud Armor rule' : 'Worker deployment'} or DNS
+					update, becomes visible {isGoogle ? 'there' : 'at the Cloudflare PoP it reaches'}.
 				</p>
 			</div>
 			<a href={STATUS_URL} target="_blank" rel="noopener" class="status-link surface surface-hover">
@@ -186,7 +190,7 @@ const FILTERS = [
 				Location data is unavailable right now: the API couldn't be reached. Try again in a minute.
 			</p>
 		)}
-		<section aria-label="Summary" class="grid grid-cols-2 md:grid-cols-4 gap-3">
+		<section aria-label="Summary" class:list={['grid gap-3', isGoogle ? 'grid-cols-3' : 'grid-cols-2 md:grid-cols-4']}>
 			<div class="surface stat">
 				<span class:list={['stat-value', !dataUnavailable && 'value-good']}>{activeCount}<span class="stat-of">/{rows.length}</span></span>
 				<span class="stat-label">Active agents</span>
@@ -199,10 +203,12 @@ const FILTERS = [
 				<span class="stat-value">{oursCount}</span>
 				<span class="stat-label has-tip">On our network</span>
 			</div>
-			<div class="surface stat">
-				<span class="stat-value">{planDiffCount}</span>
-				<span class="stat-label">Routed differently on Enterprise vs Free</span>
-			</div>
+			{!isGoogle && (
+				<div class="surface stat">
+					<span class="stat-value">{planDiffCount}</span>
+					<span class="stat-label">Routed differently on Enterprise vs Free</span>
+				</div>
+			)}
 		</section>
 
 		<section aria-labelledby="core-heading" class="stack gap-3" data-api={API}>
@@ -254,17 +260,17 @@ const FILTERS = [
 						<tr class="border-b border-gray-200 dark:border-gray-700 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
 							<th class="py-2.5 px-3">Location</th>
 							<th class="py-2.5 px-3">Status</th>
-							<th class="py-2.5 px-3">Enterprise PoP</th>
-							<th class="py-2.5 px-3 hidden md:table-cell">Free PoP</th>
+							{!isGoogle && <th class="py-2.5 px-3">Enterprise PoP</th>}
+							{!isGoogle && <th class="py-2.5 px-3 hidden md:table-cell">Free PoP</th>}
 							<th class="py-2.5 px-3">Network</th>
-							<th class="py-2.5 px-3 hidden md:table-cell">Path to CF</th>
-							<th class="py-2.5 px-3 hidden sm:table-cell text-right">CF latency</th>
+							{!isGoogle && <th class="py-2.5 px-3 hidden md:table-cell">Path to CF</th>}
+							{!isGoogle && <th class="py-2.5 px-3 hidden sm:table-cell text-right">CF latency</th>}
 						</tr>
 					</thead>
 					{orderedGroups.map(([region, groupRows]) => (
 						<tbody data-region={region}>
 							<tr class="region-header">
-								<td colspan="7" class="py-1.5 px-3 text-xs font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">
+								<td colspan={isGoogle ? 3 : 7} class="py-1.5 px-3 text-xs font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">
 									{REGION_NAMES[region] ?? region} <span class="font-normal normal-case">· <span class="region-count">{groupRows.length}</span></span>
 								</td>
 							</tr>
@@ -291,7 +297,7 @@ const FILTERS = [
 												<span class="chip-dot" aria-hidden="true"></span>{STATUS_LABEL[live.status]}
 											</span>
 										</td>
-										<td class="py-2 px-3 whitespace-nowrap">
+										{!isGoogle && <td class="py-2 px-3 whitespace-nowrap">
 											{enterprise.iata
 												? <span class={`font-mono font-semibold${enterprise.stale ? ' opacity-50' : ''}`}>
 														{enterprise.iata}{enterprise.stale && <span class="text-xs font-normal"> (stale)</span>}
@@ -307,8 +313,8 @@ const FILTERS = [
 														)}
 													</div>
 												) : null}
-										</td>
-										<td class="py-2 px-3 hidden md:table-cell whitespace-nowrap">
+										</td>}
+										{!isGoogle && <td class="py-2 px-3 hidden md:table-cell whitespace-nowrap">
 											{freeIATA
 												? <span class={`font-mono ${planDiffers ? 'tag tag-warn' : 'text-gray-500 dark:text-gray-400'}`}>{freeIATA}</span>
 												: <span class="text-gray-400">—</span>}
@@ -322,7 +328,7 @@ const FILTERS = [
 														)}
 													</div>
 												) : null}
-										</td>
+										</td>}
 										<td class="py-2 px-3">
 											<div class="flex flex-wrap items-center gap-1.5">
 												<span>{loc.provider && loc.provider !== 'Unk' ? loc.provider : '—'}</span>
@@ -331,15 +337,15 @@ const FILTERS = [
 												</span>
 											</div>
 										</td>
-										<td class="py-2 px-3 hidden md:table-cell">
+										{!isGoogle && <td class="py-2 px-3 hidden md:table-cell">
 											<span class={`inline-block px-2 py-0.5 rounded-sm text-xs font-semibold ${pathBg(path)}`}>{path}</span>
-										</td>
-										<td class="py-2 px-3 hidden sm:table-cell text-right tabular-nums text-gray-700 dark:text-gray-300 whitespace-nowrap">
+										</td>}
+										{!isGoogle && <td class="py-2 px-3 hidden sm:table-cell text-right tabular-nums text-gray-700 dark:text-gray-300 whitespace-nowrap">
 											{loc.cfLatency != null && loc.cfLatency >= 0 ? loc.cfLatency.toFixed(1) + ' ms' : '—'}
-										</td>
+										</td>}
 									</tr>,
-									<tr class="agent-detail" data-for={loc.locationName}>
-										<td colspan="7" class="p-0">
+									!isGoogle && <tr class="agent-detail" data-for={loc.locationName}>
+										<td colspan={isGoogle ? 3 : 7} class="p-0">
 											<details id={coloDetailsId}>
 												<summary class="cursor-pointer px-3 py-1 text-xs text-gray-600 dark:text-gray-300 hover:underline select-none">
 													Where it's served from

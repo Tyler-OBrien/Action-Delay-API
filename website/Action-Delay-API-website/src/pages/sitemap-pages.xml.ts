@@ -4,9 +4,10 @@
 import type { APIRoute } from "astro";
 import { locations } from "../lib/agent/data";
 import { urlset, XML_HEADERS } from "../lib/sitemap";
+import { notOnThisSite } from "../lib/provider";
 import { SITE_URL } from "../lib/site";
 
-const PATHS = ["/", "/delay/", "/delay/overview/", "/perf/", "/ai/", "/ai/overview/", "/routing/", "/locations/", "/about/"];
+const PATHS = ["/", "/delay/", "/delay/overview/", "/perf/", "/ai/", "/ai/overview/", "/routing/", "/locations/", "/about/"].filter((path) => !notOnThisSite(path));
 
 export const GET: APIRoute = async () => {
   const places = (await locations()).map((place) => `/locations/${place.locationName}/`).sort();

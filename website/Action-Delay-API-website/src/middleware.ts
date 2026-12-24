@@ -6,6 +6,7 @@
 
 import { defineMiddleware } from "astro:middleware";
 import { agentRoute } from "./lib/agent/wellKnown";
+import { notOnThisSite } from "./lib/provider";
 import { htmlToMarkdown, markdownDocument, prefersMarkdown } from "./lib/markdown";
 import { absolute, API_DOCS_URL, canonicalPath, isFilePath, markdownPath, OPENAPI_URL, SEARCH_ENDPOINT, SEARCH_INSTRUCTIONS, SITE_URL } from "./lib/site";
 
@@ -27,6 +28,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (agent) return agent;
 
   const path = url.pathname;
+  if (notOnThisSite(path)) return path.startsWith("/api/") ? Response.json({ error: "not found" }, { status: 404 }) : next("/404");
   if (request.method !== "GET" || NOT_PAGES.test(path)) return next();
 
   // /about.md is /about/ as Markdown, /index.md the home page

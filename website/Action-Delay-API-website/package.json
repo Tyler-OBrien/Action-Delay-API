@@ -6,6 +6,7 @@
     "dev": "astro dev",
     "start": "astro dev",
     "build": "astro check && astro build",
+    "build:google": "CLOUDFLARE_ENV=google pnpm build",
     "preview": "astro preview",
     "astro": "astro",
     "pagespreview": "wrangler pages dev ./dist",

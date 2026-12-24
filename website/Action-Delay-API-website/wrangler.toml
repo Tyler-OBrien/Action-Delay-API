@@ -34,3 +34,12 @@ head_sampling_rate = 1
 [observability.logs]
 enabled = true
 head_sampling_rate = 1
+
+# The Google Cloud site: the same code built with CLOUDFLARE_ENV=google (pnpm build:google). The build writes this
+# Worker's name into its output, so a plain `wrangler deploy` always goes to the site that was built last.
+[env.google]
+name = "action-delay-api-website-google"
+routes = [ { pattern = "delay.gcp.chaika.me", custom_domain = true } ]
+
+[env.google.vars]
+ADP_GRAPHQL_URL = "https://delay.cloudflare.chaika.me/api/internal/graphql"

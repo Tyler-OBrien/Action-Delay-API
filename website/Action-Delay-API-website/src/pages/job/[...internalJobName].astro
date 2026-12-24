@@ -17,6 +17,7 @@ import RunReplay from '../../components/displays/RunReplay.jsx';
 import Providers from '../../components/displays/Providers.astro';
 import { PROPAGATION_DELAY_JOBS } from '../../data/jobCategories';
 import { providerChanges } from '../../lib/providers';
+import { DELAY_TYPE, isGoogle, PROVIDER } from '../../lib/provider';
 
 interface Props {
 	internalJobName: string;
@@ -32,6 +33,8 @@ if (!job) {
 	job = { internalJobName: internalJobName ?? '' } as Job;
 	console.log(`job was null`);
 }
+// The API knows every provider's jobs; the Google Cloud site has pages for its own
+if (isGoogle && job.jobType && job.jobType !== DELAY_TYPE) return Astro.rewrite("/404");
 
 const propagates = PROPAGATION_DELAY_JOBS.has(job.internalJobName);
 const [quickAnalyticsResponse, history, elsewhere] = await Promise.all([
@@ -47,10 +50,10 @@ if (quickAnalyticsResponse.ok) {
 const enc = job.internalJobName;
 ---
 
-<BaseLayout title={job?.jobName ?? ""} description={withLatestMedian(job?.jobDescription, history)} structured={jobStructured({ name: "Cloudflare Delay", path: "/delay/" }, job, Astro.url.pathname)}>
+<BaseLayout title={job?.jobName ?? ""} description={withLatestMedian(job?.jobDescription, history)} structured={jobStructured({ name: `${PROVIDER} Delay`, path: "/delay/" }, job, Astro.url.pathname)}>
 	<main id="main-content" tabindex="-1" class="stack gap-6">
 		<header class="wrapper stack gap-3">
-			<a class="back-link" href="/delay/"><Icon icon="arrow-left" />Cloudflare Delay</a>
+			<a class="back-link" href="/delay/"><Icon icon="arrow-left" />{PROVIDER} Delay</a>
 			<Hero title={job?.jobName} align="start">
 				<p>{job?.jobDescription}</p>
 				<span role="status" id="websocket-conn-status">Live updates: disconnected</span>

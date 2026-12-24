@@ -1,6 +1,7 @@
 // What the agent-facing files need from the API: the jobs the site shows, read the way the pages read them.
 
 import { HIDDEN_JOBS } from "../../data/jobCategories";
+import { isGoogle, ownPerfTest } from "../provider";
 import { API_URL, SITE_URL } from "../site";
 
 export interface ApiJob {
@@ -78,14 +79,14 @@ export interface Catalog {
 export async function catalog(kinds: JobKind[] = ["delay", "perf", "ai"]): Promise<Catalog> {
   const byName = (a: ApiJob, b: ApiJob) => a.internalJobName.localeCompare(b.internalJobName);
   const [cloudflare, google, perf, ai] = await Promise.all([
-    kinds.includes("delay") ? jobsOfType("CloudflareDelay") : [],
+    kinds.includes("delay") && !isGoogle ? jobsOfType("CloudflareDelay") : [],
     kinds.includes("delay") ? jobsOfType("GoogleDelay") : [],
     kinds.includes("perf") ? jobsOfType("Perf") : [],
-    kinds.includes("ai") ? jobsOfType("AI") : [],
+    kinds.includes("ai") && !isGoogle ? jobsOfType("AI") : [],
   ]);
   return {
     delay: [...cloudflare, ...google].filter((job) => !HIDDEN_JOBS.has(job.internalJobName) && ranLately(job)).sort(byName),
-    perf: perf.filter(ranLately).sort(byName),
+    perf: perf.filter((job) => ownPerfTest(job.internalJobName) && ranLately(job)).sort(byName),
     ai: ai.filter(ranLately).sort(byName),
   };
 }

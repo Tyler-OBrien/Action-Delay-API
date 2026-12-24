@@ -276,7 +276,7 @@ assert.equal(serializeView(defaultView,urlPresets,urlMetrics,new URLSearchParams
 const {readFileSync}=await import('node:fs');
 const nav=readFileSync('src/components/Nav.astro','utf8');
 assert(nav.includes("label: 'Performance', href: '/perf/'"));assert(!nav.includes("label: 'Compare'"));
-assert(readFileSync('src/pages/perf.astro','utf8').includes('<CompareExplorer'));
+assert(readFileSync('src/pages/perf.astro','utf8').includes('<PerfCompare'));assert(readFileSync('src/components/PerfCompare.astro','utf8').includes('<CompareExplorer'));
 assert(readFileSync('src/pages/compare.astro','utf8').includes('`/perf/${Astro.url.search}`'));
 assert(readFileSync('src/pages/perf/[...internalJobName].astro','utf8').includes('SmartGraph'));
 console.log('Performance routes and URL state checks passed.');

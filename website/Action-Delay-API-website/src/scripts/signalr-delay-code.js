@@ -1,4 +1,5 @@
 import { formatDuration as formatTime, durationParts as formatTimeReturnUnit, rawDuration } from '../lib/duration';
+import { API_ERROR, DELAY_TYPE } from '../lib/provider';
 // Strip any stale value-good|elevated|bad class — the value text is no longer color-coded.
 function applyHealthClass(el) {
   if (!el) return;
@@ -23,7 +24,7 @@ async function start() {
     console.log(connection);
     connStatus.innerText = "Live updates: connected";
     connStatus.classList = ["websocket-connected"];
-    await connection.invoke("SubscribeToType", "CloudflareDelay");
+    await connection.invoke("SubscribeToType", DELAY_TYPE);
   } catch (err) {
     console.log(err);
     connStatus.innerText = "Reconnecting: Not Live";
@@ -86,7 +87,7 @@ setInterval(async () => {
   try {
     const getJobs = await (
       await fetch(
-        "https://delay.cloudflare.chaika.me/v2/jobs/type/CloudflareDelay"
+        `https://delay.cloudflare.chaika.me/v2/jobs/type/${DELAY_TYPE}`
       )
     ).json();
     for (const newJobData of getJobs.data) {
@@ -116,7 +117,7 @@ setInterval(async () => {
   try {
     const getAnalytics = await (
       await fetch(
-        "https://delay.cloudflare.chaika.me/v1/quick/QuickAnalytics/type/CloudflareDelay"
+        `https://delay.cloudflare.chaika.me/v1/quick/QuickAnalytics/type/${DELAY_TYPE}`
       )
     ).json();
     globalThis.jobStats = getAnalytics;
@@ -232,9 +233,9 @@ async function handleJobUpdateData(internalJobNameUpdate) {
     job.currentRunStatus == "API_Error" &&
     job.lastRunStatus == "API_Error"
   ) {
-    delayTxt = "CF API Error";
+    delayTxt = API_ERROR;
     delayTxtUnit = "";
-    pending.textContent = "CF API Error";
+    pending.textContent = API_ERROR;
     pending.className = "highlightRed  text-center mb-2 h-4";
   } else {
     [delayTxt, delayTxtUnit] = formatTimeReturnUnit(displayedMs = job.lastRunLengthMs);

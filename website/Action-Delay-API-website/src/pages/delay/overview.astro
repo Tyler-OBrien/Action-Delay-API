@@ -6,26 +6,27 @@ import Grid from "../../components/Grid.astro";
 import Hero from "../../components/Hero.astro";
 import JobDisplay from "../../components/JobDisplay.astro";
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import { DELAY_TYPE, PROVIDER } from "../../lib/provider";
 
 
 ---
 
 <BaseLayout
-  title="Cloudflare Delay Overview"
-  description="Propagation delay, API response time and API errors across all Cloudflare delay jobs, over time."
+  title={`${PROVIDER} Delay Overview`}
+  description={`Propagation delay, API response time and API errors across all ${PROVIDER} delay jobs, over time.`}
 >
   <div class="stack gap-20">
     <main id="main-content" tabindex="-1" class="wrapper stack gap-8">
       <Hero
-        title="Cloudflare Delay Overview"
-        tagline="See Cloudflare Delay Monitoring Jobs"
+        title={`${PROVIDER} Delay Overview`}
+        tagline={`See ${PROVIDER} Delay Monitoring Jobs`}
         align="start"
       >
             <a href="/delay">Delay Jobs</a>
       </Hero>
-			<SmartGraph endpoint="/v2/jobs/analytics/type/CloudflareDelay" label="Overall Cloudflare Propagation Delay" options={["MedianRunLength", "AvgRunLength", "MinRunLength", "MaxRunLength"]} defaultOption="MedianRunLength" client:only="preact"/>
-		<SmartGraph endpoint=`/v2/jobs/analytics/type/CloudflareDelay` label=`Overall Cloudflare Delay API Response Time`  options={["AvgApiResponseLatency", "MedianApiResponseLatency", "MinApiResponseLatency", "MaxApiResponseLatency"]} client:only="preact"/>
-			<ErrorGraph endpoint=`/v2/jobs/erroranalytics/type/CloudflareDelay` label=`Overall Cloudflare Delay API Errors` client:only="preact"/>
+			<SmartGraph endpoint={`/v2/jobs/analytics/type/${DELAY_TYPE}`} label={`Overall ${PROVIDER} Propagation Delay`} options={["MedianRunLength", "AvgRunLength", "MinRunLength", "MaxRunLength"]} defaultOption="MedianRunLength" client:only="preact"/>
+		<SmartGraph endpoint={`/v2/jobs/analytics/type/${DELAY_TYPE}`} label={`Overall ${PROVIDER} Delay API Response Time`}  options={["AvgApiResponseLatency", "MedianApiResponseLatency", "MinApiResponseLatency", "MaxApiResponseLatency"]} client:only="preact"/>
+			<ErrorGraph endpoint={`/v2/jobs/erroranalytics/type/${DELAY_TYPE}`} label={`Overall ${PROVIDER} Delay API Errors`} client:only="preact"/>
     </main>
   </div>
 </BaseLayout>

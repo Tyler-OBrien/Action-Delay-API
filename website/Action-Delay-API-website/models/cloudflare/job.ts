@@ -16,4 +16,6 @@ export interface Job {
     predictedRunStatus:     string;
     jobDescription: string; 
     type: string;
+    /** The API's job type, such as CloudflareDelay or Perf. */
+    jobType?: string;
 }

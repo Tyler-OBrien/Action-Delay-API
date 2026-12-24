@@ -1,4 +1,5 @@
 import { statusDuration as runLengthDisplayFormat } from '../lib/duration';
+import { DELAY_TYPE, PROVIDER } from '../lib/provider';
 const connection = new signalR.HubConnectionBuilder()
   .withUrl("https://delay.cloudflare.chaika.me/v2/jobs/signalr", {
     transport: signalR.HttpTransportType.WebSockets,
@@ -17,7 +18,7 @@ async function start() {
     console.log(connection);
     connStatus.innerText = "Live updates: connected";
     connStatus.classList.add("websocket-connected");
-    await connection.invoke("SubscribeToType", "CloudflareDelay");
+    await connection.invoke("SubscribeToType", DELAY_TYPE);
   } catch (err) {
     console.log(err);
     connStatus.innerText = "Reconnecting: Not Live";
@@ -76,7 +77,7 @@ setInterval(async () => {
   try {
     const getJobs = await (
       await fetch(
-        "https://delay.cloudflare.chaika.me/v2/jobs/type/CloudflareDelay"
+        `https://delay.cloudflare.chaika.me/v2/jobs/type/${DELAY_TYPE}`
       )
     ).json();
     for (const newJobData of getJobs.data) {
@@ -107,7 +108,7 @@ setInterval(async () => {
       return (
         await (
           await fetch(
-            "https://delay.cloudflare.chaika.me/v2/incidents/type/CloudflareDelay"
+            `https://delay.cloudflare.chaika.me/v2/incidents/type/${DELAY_TYPE}`
           )
         ).json()
       ).data;
@@ -191,7 +192,7 @@ function recomputeSummary() {
     }
 
     let dot = "bg-green-500";
-    let headline = "All Cloudflare Systems Normal";
+    let headline = `All ${PROVIDER} Systems Normal`;
     if (counts.apiDown > 0) {
       dot = "bg-red-500";
       headline = `${counts.apiDown} Service${counts.apiDown > 1 ? "s" : ""} Reporting API Errors`;

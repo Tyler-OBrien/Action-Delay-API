@@ -2,17 +2,18 @@
 import Icon from './Icon.astro';
 import ThemeToggle from './ThemeToggle.astro';
 import type { iconPaths } from './IconPaths';
+import { notOnThisSite, PROVIDER } from '../lib/provider';
 
 /** Main menu items */
 const textLinks: { label: string; href: string }[] = [
 	{ label: 'Status', href: '/' },
-	{ label: 'Cloudflare Delay', href: '/delay/' },
+	{ label: `${PROVIDER} Delay`, href: '/delay/' },
 	{ label: 'AI Models', href: '/ai/' },
 	{ label: 'Performance', href: '/perf/' },
-		{ label: 'Routing', href: '/routing/' },
+	{ label: 'Routing', href: '/routing/' },
 	{ label: 'Locations', href: '/locations/' },
 	{ label: 'About', href: '/about/' },
-];
+].filter((link) => !notOnThisSite(link.href));
 
 const currentPath = Astro.url.pathname.replace(/\/$/, '') || '/';
 const isActive = (href: string) => {

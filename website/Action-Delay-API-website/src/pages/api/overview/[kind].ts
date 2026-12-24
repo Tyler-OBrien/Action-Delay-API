@@ -8,6 +8,7 @@ import type { APIRoute } from "astro";
 import { PROPAGATION_DELAY_JOBS, groupJobs } from "../../../data/jobCategories";
 import { buildOverview, isOverviewKind, type OverviewContext, type OverviewKind } from "../../../lib/compare/overview";
 import { graphqlEndpoint, json } from "../../../lib/compare/runtime";
+import { DELAY_TYPE } from "../../../lib/provider";
 import type { Job } from "../../../../models/cloudflare/job";
 
 export const prerender = false;
@@ -24,7 +25,7 @@ async function restData<T>(path: string): Promise<T[]> {
 async function context(kind: OverviewKind): Promise<OverviewContext> {
   // AI needs no job filter: a 7-day window only returns models that ran in
   // it, which is the same "active" rule the /ai page applies.
-  const jobs = kind === "delay" ? await restData<Job>("/v2/jobs/type/CloudflareDelay") : null;
+  const jobs = kind === "delay" ? await restData<Job>(`/v2/jobs/type/${DELAY_TYPE}`) : null;
   const listed = jobs && groupJobs(jobs, "delay").flatMap((g) => g.jobs.map((j) => j.internalJobName));
   return {
     jobs: listed,

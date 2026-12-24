@@ -1,6 +1,7 @@
 // The files programs look for under /.well-known/, and the MCP server's card. Answered from the middleware, since
 // none of them is a page.
 
+import { isGoogle, PROVIDER } from "../provider";
 import { API_DOCS_URL, API_URL, MCP_URL, OPENAPI_URL, SITE_NAME, SITE_URL } from "../site";
 import { SKILL_DESCRIPTION, SKILL_MD, SKILL_NAME } from "./docs";
 import { MCP_VERSION, mcpResponse } from "./mcp";
@@ -15,45 +16,55 @@ async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+const HOST = new URL(SITE_URL).host;
+
 const SERVER_CARD = {
   $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
-  name: "me.chaika.delay/action-delay-api",
+  name: isGoogle ? "me.chaika.gcp.delay/action-delay-api" : "me.chaika.delay/action-delay-api",
   version: MCP_VERSION,
   title: SITE_NAME,
-  description: "How long Cloudflare configuration changes take to reach the edge, with history, plus response times of cloud platforms and Workers AI models. Read-only, no sign-in.",
+  description: isGoogle
+    ? "How long Google Cloud configuration changes take to go live, with history, plus response times of Google Cloud services. Read-only, no sign-in."
+    : "How long Cloudflare configuration changes take to reach the edge, with history, plus response times of cloud platforms and Workers AI models. Read-only, no sign-in.",
   websiteUrl: SITE_URL,
   remotes: [{ type: "streamable-http", url: MCP_URL }],
 };
 
 const AI_CATALOG = {
   specVersion: "0.9",
-  host: { displayName: SITE_NAME, identifier: "did:web:delay.chaika.me" },
+  host: { displayName: SITE_NAME, identifier: `did:web:${HOST}` },
   entries: [
     {
-      identifier: "urn:air:delay.chaika.me:action-delay-api:mcp",
+      identifier: `urn:air:${HOST}:action-delay-api:mcp`,
       displayName: `${SITE_NAME} MCP server`,
       type: "application/mcp-server-card+json",
       url: `${MCP_URL}/server-card`,
-      representativeQueries: [
-        "how long does a Cloudflare DNS update take to propagate right now",
-        "is Cloudflare Workers deployment slower than usual today",
-        "how has Cloudflare cache purge delay changed over the last month",
-        "which Workers AI models answer fastest",
-      ],
+      representativeQueries: isGoogle
+        ? [
+            "how long does a Google Cloud DNS update take to propagate right now",
+            "how long does a Google Cloud load balancer change take to go live",
+            "how has Cloud Armor rule delay changed over the last month",
+          ]
+        : [
+            "how long does a Cloudflare DNS update take to propagate right now",
+            "is Cloudflare Workers deployment slower than usual today",
+            "how has Cloudflare cache purge delay changed over the last month",
+            "which Workers AI models answer fastest",
+          ],
     },
     {
-      identifier: "urn:air:delay.chaika.me:action-delay-api:api",
+      identifier: `urn:air:${HOST}:action-delay-api:api`,
       displayName: `${SITE_NAME} API`,
       type: "application/vnd.oai.openapi+json",
       url: OPENAPI_URL,
       representativeQueries: ["list the monitored delay jobs", "get the median propagation delay of a job over a time range", "list the probe locations"],
     },
     {
-      identifier: "urn:air:delay.chaika.me:action-delay-api:skill",
+      identifier: `urn:air:${HOST}:action-delay-api:skill`,
       displayName: `${SITE_NAME} skill`,
       type: "text/markdown",
       url: `${SITE_URL}/.well-known/agent-skills/${SKILL_NAME}/SKILL.md`,
-      representativeQueries: ["how do I query Cloudflare propagation delay", "which endpoint gives the delay history for one region"],
+      representativeQueries: [`how do I query ${PROVIDER} propagation delay`, "which endpoint gives the delay history for one region"],
     },
   ],
 };

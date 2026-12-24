@@ -2,6 +2,7 @@
 // and pages that match, so one request replaces crawling the lists.
 
 import { formatDuration } from "../duration";
+import { isGoogle, notOnThisSite, PROVIDER } from "../provider";
 import { SITE_URL } from "../site";
 import { catalog, displayName, jobUrl, latest, locations, type ApiJob } from "./data";
 
@@ -13,14 +14,14 @@ const HEADERS = {
 };
 
 const PAGES = [
-  { path: "/", title: "Status", about: "current delay and state of every Cloudflare delay job, status, overview, home" },
-  { path: "/delay/", title: "Cloudflare Delay", about: "delay jobs, propagation, dns, workers, waf, rules, cache purge, certificates, analytics" },
-  { path: "/perf/", title: "Performance", about: "performance tests, compare cloud platforms, storage, r2, kv, d1, s3, latency" },
+  { path: "/", title: "Status", about: `current delay and state of every ${PROVIDER} delay job, status, overview, home` },
+  { path: "/delay/", title: `${PROVIDER} Delay`, about: isGoogle ? "delay jobs, propagation, cloud dns, load balancer, url map, cloud armor, waf, rules" : "delay jobs, propagation, dns, workers, waf, rules, cache purge, certificates, analytics" },
+  { path: "/perf/", title: "Performance", about: isGoogle ? "performance tests, cloud run, cloud storage, gcs, cloud sql, latency" : "performance tests, compare cloud platforms, storage, r2, kv, d1, s3, latency" },
   { path: "/ai/", title: "AI Models", about: "workers ai models, llm latency, errors, inference" },
   { path: "/routing/", title: "Routing", about: "cloudflare routing, rerouting, served from another continent, plans, colo" },
   { path: "/locations/", title: "Locations", about: "probe locations, agents, data centers, providers" },
   { path: "/about/", title: "About", about: "about, method, how it is measured, creator, contact" },
-];
+].filter((page) => !notOnThisSite(page.path));
 
 const MOST = 15;
 
@@ -66,14 +67,14 @@ export async function searchMarkdown(query: string): Promise<string> {
     found += foundPages.length;
     lines.push("", "## Pages", "", ...foundPages.map((page) => `- [${page.title}](${SITE_URL}${page.path})`));
   }
-  if (!found) lines.push("", "Nothing matched. Names are matched word by word: try a product (dns, worker, r2, kv), a provider (bunny, aws), a model name or an airport code.");
+  if (!found) lines.push("", `Nothing matched. Names are matched word by word: try ${isGoogle ? "a product (dns, armor, run, storage)" : "a product (dns, worker, r2, kv), a provider (bunny, aws), a model name"} or an airport code.`);
   return `${lines.join("\n")}\n`;
 }
 
 export async function searchResponse(url: URL): Promise<Response> {
   const query = (url.searchParams.get("q") ?? "").trim().slice(0, 200);
   if (!query) {
-    return new Response("# Search results\n\nGive a query: `/.well-known/search?q={query}`. It finds delay jobs, performance tests, Workers AI models and probe locations by name.\n", { status: 400, headers: HEADERS });
+    return new Response(`# Search results\n\nGive a query: \`/.well-known/search?q={query}\`. It finds delay jobs, performance tests${isGoogle ? "" : ", Workers AI models"} and probe locations by name.\n`, { status: 400, headers: HEADERS });
   }
   try {
     return new Response(await searchMarkdown(query), { headers: HEADERS });

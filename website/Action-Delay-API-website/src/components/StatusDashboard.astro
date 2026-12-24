@@ -5,9 +5,10 @@ import type { Incident } from "../../models/types";
 import Sparkline from "./graph/Sparkline.jsx";
 import { statusConfig as config } from "../data/jobCategories";
 import { jobHealth, dotClass, type Health } from "../data/jobHealth";
+import { DELAY_TYPE, PROVIDER } from "../lib/provider";
 
 /**
- * Self-contained Cloudflare status dashboard. Rendered on `/`; `/status` redirects here.
+ * Self-contained status dashboard. Rendered on `/`; `/status` redirects here.
  *
  * NOTE: the DOM ids below (item-{job}-*, grp-{group}-*, details-{job},
  * websocket-conn-status) and the globalThis.{jobData,config,incidents} wiring are
@@ -17,7 +18,7 @@ import { jobHealth, dotClass, type Health } from "../data/jobHealth";
 const getJobs = async () => {
   return (
     await (
-      await fetch("https://delay.cloudflare.chaika.me/v2/jobs/type/CloudflareDelay")
+      await fetch(`https://delay.cloudflare.chaika.me/v2/jobs/type/${DELAY_TYPE}`)
     ).json()
   ).data;
 };
@@ -25,7 +26,7 @@ const getJobs = async () => {
 const getIncidentsData = async () => {
   return (
     await (
-      await fetch("https://delay.cloudflare.chaika.me/v2/incidents/type/CloudflareDelay")
+      await fetch(`https://delay.cloudflare.chaika.me/v2/incidents/type/${DELAY_TYPE}`)
     ).json()
   ).data;
 };
@@ -138,7 +139,7 @@ function buildSummary() {
   }
 
   let health: Health = "good";
-  let headline = "All Cloudflare Systems Normal";
+  let headline = `All ${PROVIDER} Systems Normal`;
   if (counts.apiDown > 0) {
     health = "bad";
     headline = `${counts.apiDown} Service${counts.apiDown > 1 ? "s" : ""} Reporting API Errors`;

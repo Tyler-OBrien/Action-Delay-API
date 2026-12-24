@@ -1,5 +1,6 @@
 ---
 import { formatDuration as formatTime, durationParts as formatTimeReturnUnit, rawDuration } from '../lib/duration';
+import { API_ERROR } from '../lib/provider';
 import type { Job } from '../../models/cloudflare/job';
 import type { QuickStats } from '../../models/cloudflare/quickstat';
 import { jobHealth, dotClass } from '../data/jobHealth';
@@ -82,9 +83,9 @@ if (job.currentRunStatus === "Deployed" || job.currentRunStatus === "Success") {
     }
 }
 else if (job.currentRunStatus == "API_Error" && job.lastRunStatus == "API_Error") {
-    delayTxt = 'CF API Error';
+    delayTxt = API_ERROR;
 	delayTxtUnit = "";
-    pending.textContent = 'CF API Error';
+    pending.textContent = API_ERROR;
     pending.className = 'highlightRed';
 }
 else if (job.currentRunStatus === "Failure") {

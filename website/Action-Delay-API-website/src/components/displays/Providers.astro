@@ -1,5 +1,6 @@
 ---
 import { formatDuration } from '../../lib/duration';
+import { SITE } from '../../lib/provider';
 import type { ProviderChange } from '../../lib/providers';
 import './displays.css';
 
@@ -21,7 +22,7 @@ const FULL_WEEK = 7;
 						<h3>{c.title}</h3>
 						<ul>
 							{c.results.map((r) => (
-								<li class:list={[r.provider === 'Cloudflare' && 'is-cloudflare']}>
+								<li class:list={[r.provider === SITE.provider && 'is-home']}>
 									<a href={r.href}>{r.provider} <span class="text-gray">{r.what}{r.days < FULL_WEEK && `, ${r.days} days so far`}</span></a>
 									<span class="providers-bar"><span style={`width:${Math.max(0.6, (r.ms / slowest) * 100)}%`}></span></span>
 									<strong>{formatDuration(r.ms)}</strong>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { toRow } from "../../lib/overviewRows";
+import { PROVIDER } from "../../lib/provider";
 import { MiniSpark, StatusCounts, TimeOfDay, Tile, Trend, fmt } from "./parts";
 
 // Summary, time-of-day strip and sortable leaderboard for /delay and /ai.
@@ -47,7 +48,7 @@ const COLUMNS = {
     { key: "p99", label: "p99", title: "Typical 99th percentile over the last 24h" },
     { key: "spark", label: "7 days", sortable: false },
     { key: "trend", label: "Trend", title: "Last 24h against the previous 6 days" },
-    { key: "errors", label: "API errors", title: "Cloudflare API errors in the last 24h" },
+    { key: "errors", label: "API errors", title: `${PROVIDER} API errors in the last 24h` },
   ],
   ai: [
     { key: "median", label: "Median", title: "Typical over the last 24h" },

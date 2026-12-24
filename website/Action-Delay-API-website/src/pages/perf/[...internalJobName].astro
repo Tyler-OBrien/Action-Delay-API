@@ -17,6 +17,7 @@ import MoreCharts from '../../components/MoreCharts.astro';
 import StoppedNotice from '../../components/StoppedNotice.astro';
 import { performanceLabel } from '../../lib/compare/labels';
 import { isStopped } from '../../lib/stopped';
+import { ownPerfTest } from '../../lib/provider';
 import JobLocationsTable from '../../components/JobLocationsTable.astro';
 
 interface Props {
@@ -27,7 +28,7 @@ const { internalJobName } = Astro.params;
 
 const jobResp = await fetch("https://delay.cloudflare.chaika.me/v2/jobs/" + internalJobName);
 // A name the API doesn't know is a missing page, not an empty one
-if (jobResp.status === 404) return Astro.rewrite("/404");
+if (jobResp.status === 404 || !ownPerfTest(internalJobName ?? "")) return Astro.rewrite("/404");
 const job: Job = (await jobResp.json()).data;
 
 const [typical, history] = await Promise.all([

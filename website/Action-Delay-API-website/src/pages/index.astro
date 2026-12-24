@@ -3,29 +3,30 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import Hero from "../components/Hero.astro";
 import StatusDashboard from "../components/StatusDashboard.astro";
 import { API_URL, SITE_DESCRIPTION, SITE_NAME, SITE_SUMMARY, SITE_URL } from "../lib/site";
+import { DELAY_TYPE, isGoogle, PROVIDER } from "../lib/provider";
 
 const sections = [
   { label: "Delay Jobs", href: "/delay/" },
   { label: "Performance", href: "/perf/" },
-  { label: "AI Models", href: "/ai/" },
-  { label: "Routing", href: "/routing/" },
+  ...(isGoogle ? [] : [{ label: "AI Models", href: "/ai/" }, { label: "Routing", href: "/routing/" }]),
   { label: "Locations", href: "/locations/" },
 ];
+const changes = isGoogle ? "Cloud DNS, load balancers and Cloud Armor" : "DNS, Workers, WAF rules and more";
 ---
 
 <BaseLayout
-  title="Action-Delay-API — Cloudflare Status"
-  description="Live propagation-delay status for Cloudflare configuration changes, measured from distributed probe locations worldwide."
+  title={`Action-Delay-API — ${PROVIDER} Status`}
+  description={`Live propagation-delay status for ${PROVIDER} configuration changes, measured from distributed probe locations worldwide.`}
   structured={[
     { "@type": "WebSite", name: SITE_NAME, url: `${SITE_URL}/`, description: SITE_DESCRIPTION },
-    { "@type": "Dataset", name: "Cloudflare configuration propagation delay", description: SITE_SUMMARY, url: `${SITE_URL}/`, isAccessibleForFree: true, temporalCoverage: "2023-07/..", distribution: [{ "@type": "DataDownload", encodingFormat: "application/json", contentUrl: `${API_URL}/v2/jobs/type/CloudflareDelay` }] },
+    { "@type": "Dataset", name: `${PROVIDER} configuration propagation delay`, description: SITE_SUMMARY, url: `${SITE_URL}/`, isAccessibleForFree: true, temporalCoverage: isGoogle ? "2026-07/.." : "2023-07/..", distribution: [{ "@type": "DataDownload", encodingFormat: "application/json", contentUrl: `${API_URL}/v2/jobs/type/${DELAY_TYPE}` }] },
   ]}
 >
   <div class="stack gap-20">
     <main id="main-content" tabindex="-1" class="wrapper stack gap-8">
       <Hero
-        title="Cloudflare Status"
-        tagline="Live propagation delay of Cloudflare configuration changes — DNS, Workers, WAF rules and more — measured from distributed probe locations worldwide. Click any item for a recent-delay graph."
+        title={`${PROVIDER} Status`}
+        tagline={`Live propagation delay of ${PROVIDER} configuration changes — ${changes} — measured from distributed probe locations worldwide. Click any item for a recent-delay graph.`}
         align="start"
       />
 
