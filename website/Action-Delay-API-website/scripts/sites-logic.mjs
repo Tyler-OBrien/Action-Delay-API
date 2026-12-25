@@ -5,7 +5,7 @@ const { matchingPath, SAME_CHANGE, SITES } = await import('../src/data/sites.ts'
 const cases = [
   ['/', 'Bunny', '/'], ['/delay/', 'Google', '/delay/'], ['/delay', 'Google', '/delay/'], ['/delay/overview/', 'Bunny', '/delay/overview/'],
   ['/job/dns/', 'Google', '/job/googledns/'], ['/job/googledns', 'Cloudflare', '/job/dns/'], ['/job/bunnyshieldrule/', 'Google', '/job/googlearmor/'],
-  ['/job/purge/', 'Google', '/job/googlepurge/'], ['/job/googlelb/', 'Cloudflare', '/job/pagerule/'], ['/job/bunnyedgerule/', 'AWS', '/delay/'], ['/job/fastlypurge/', 'Bunny', '/job/bunnypurge/'], ['/job/azuredns/', 'Bunny', '/job/bunnydns/'], ['/job/vercelredirect/', 'Google', '/job/googlelb/'],
+  ['/job/purge/', 'Google', '/job/googlepurge/'], ['/job/googlelb/', 'Cloudflare', '/job/pagerule/'], ['/job/bunnyedgerule/', 'AWS', '/delay/'], ['/job/fastlypurge/', 'Bunny', '/job/bunnypurge/'], ['/job/azuredns/', 'Bunny', '/job/bunnydns/'], ['/job/vercelredirect/', 'Google', '/job/googlelb/'], ['/job/vultrdns/', 'AWS', '/job/awsdns/'],
   ['/job/worker/', 'AWS', '/job/awsfunction/'], ['/job/awswaf/', 'Bunny', '/job/bunnyshieldrule/'], ['/job/awsfunction/', 'Google', '/delay/'],
   ['/perf/googlecloud-run-uncached-hello-world/', 'Cloudflare', '/perf/'], ['/locations/AMS/', 'Bunny', '/locations/'],
   ['/ai/@cf/meta/llama/', 'Google', '/'], ['/routing/', 'Bunny', '/'], ['/404', 'Google', '/'],

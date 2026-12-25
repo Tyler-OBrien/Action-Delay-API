@@ -11,15 +11,15 @@ export const SITES: { key: SiteKey; name: string; provider: Provider; url: strin
 ];
 
 /** Compared with the others, with their job pages on the main site, but no site of their own and not in the switcher. */
-export const GUESTS = ["Fastly", "Azure", "Vercel"] as const;
+export const GUESTS = ["Fastly", "Azure", "Vercel", "Vultr"] as const;
 export type ComparedProvider = Provider | (typeof GUESTS)[number];
 
 /** The API's job types that measure how long a change takes. */
-export const DELAY_TYPES = ["CloudflareDelay", "BunnyDelay", "GoogleDelay", "AWSDelay", "FastlyDelay", "AzureDelay", "VercelDelay"];
+export const DELAY_TYPES = ["CloudflareDelay", "BunnyDelay", "GoogleDelay", "AWSDelay", "FastlyDelay", "AzureDelay", "VercelDelay", "VultrDelay"];
 
 /** The same kind of change at each provider, measured the same way from the same locations. */
 export const SAME_CHANGE: { title: string; jobs: Partial<Record<ComparedProvider, { job: string; what: string }>> }[] = [
-  { title: "Update a DNS record", jobs: { Cloudflare: { job: "dns", what: "DNS" }, Bunny: { job: "bunnydns", what: "DNS" }, Google: { job: "googledns", what: "Cloud DNS" }, AWS: { job: "awsdns", what: "Route 53" }, Azure: { job: "azuredns", what: "DNS" }, Vercel: { job: "verceldns", what: "DNS" } } },
+  { title: "Update a DNS record", jobs: { Cloudflare: { job: "dns", what: "DNS" }, Bunny: { job: "bunnydns", what: "DNS" }, Google: { job: "googledns", what: "Cloud DNS" }, AWS: { job: "awsdns", what: "Route 53" }, Azure: { job: "azuredns", what: "DNS" }, Vercel: { job: "verceldns", what: "DNS" }, Vultr: { job: "vultrdns", what: "DNS" } } },
   { title: "Purge a cached file", jobs: { Cloudflare: { job: "purge", what: "Purge by URL" }, Bunny: { job: "bunnypurge", what: "Purge by URL" }, Google: { job: "googlepurge", what: "Cloud CDN invalidation" }, AWS: { job: "awspurge", what: "CloudFront invalidation" }, Fastly: { job: "fastlypurge", what: "Purge by URL" }, Vercel: { job: "vercelpurge", what: "Purge by tag" } } },
   { title: "Change a firewall rule", jobs: { Cloudflare: { job: "waf", what: "WAF custom rule" }, Bunny: { job: "bunnyshieldrule", what: "Shield custom rule" }, Google: { job: "googlearmor", what: "Cloud Armor" }, AWS: { job: "awswaf", what: "WAF rule" }, Vercel: { job: "vercelfirewall", what: "Firewall rule" } } },
   { title: "Deploy edge code", jobs: { Cloudflare: { job: "worker", what: "Workers" }, Bunny: { job: "bunnyedgescript", what: "Edge Scripting" }, AWS: { job: "awsfunction", what: "CloudFront Functions" } } },
