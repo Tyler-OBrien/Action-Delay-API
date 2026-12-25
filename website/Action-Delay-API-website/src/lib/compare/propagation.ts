@@ -3,6 +3,7 @@ export const PROPAGATION_JOBS: Record<string, {label:string; purpose:string; con
   googledns: {label:'Google Cloud DNS', purpose:'dns-update', context:'Updates a TXT record and probes for the new value.'},
   awsdns: {label:'AWS Route 53', purpose:'dns-update', context:'Updates a TXT record and probes for the new value. Runs every 2 minutes.'},
   azuredns: {label:'Azure DNS', purpose:'dns-update', context:'Updates a TXT record and probes for the new value. Runs every 5 minutes.'},
+  verceldns: {label:'Vercel DNS', purpose:'dns-update', context:'Updates a TXT record and probes for the new value. Runs every 5 minutes.'},
   dns: {label:'Cloudflare DNS · Paid', purpose:'dns-update', context:'Updates a TXT record and probes for the new value.'},
   dnsfree: {label:'Cloudflare DNS · Free', purpose:'dns-update', context:'Updates a TXT record and probes for the new value.'},
   bunnydns: {label:'Bunny DNS', purpose:'dns-update', context:'Updates a TXT record and probes for the new value.'},
@@ -16,6 +17,9 @@ export const PROPAGATION_JOBS: Record<string, {label:string; purpose:string; con
   awspurge: {label:'AWS CloudFront · Purge', purpose:'purge', context:'Replaces a cached file, invalidates its path and probes for the new text. Runs every 20 minutes.'},
   bunnypurge: {label:'Bunny · Purge by URL', purpose:'purge', context:'Changes a cached response, purges its URL and probes for the new text.'},
   fastlypurge: {label:'Fastly · Purge by URL', purpose:'purge', context:'Replaces a cached file, purges its URL and probes for the new text. Runs every 5 minutes.'},
+  vercelpurge: {label:'Vercel · Purge by tag', purpose:'purge', context:'Replaces a cached file, purges its cache tag and probes for the new text. Runs every hour.'},
+  vercelfirewall: {label:'Vercel Firewall', purpose:'custom-rule-update', context:'Updates a rule blocking every header value but one, and probes with the new value until it gets through. Runs every hour.'},
+  vercelredirect: {label:'Vercel Firewall · Redirect', purpose:'redirect-update', context:'Updates a redirect target and probes for the new Location header. Runs every hour.'},
   purge: {label:'Cloudflare · Purge by URL', purpose:'purge', context:'Changes a cached response, purges its URL and probes for the new text.'},
   pagerule: {label:'Cloudflare Page Rules · Redirect', purpose:'redirect-update', context:'Updates a redirect target and probes for the new Location header. Polling intervals differ from Google Load Balancer.'},
   worker: {label:'Cloudflare Workers · Deploy', purpose:'deployment', context:'Updates a script that returns fixed text and probes for the new text.'},
@@ -25,13 +29,13 @@ export const PROPAGATION_JOBS: Record<string, {label:string; purpose:string; con
   logpush: {label:'Cloudflare Logpush', purpose:'log-delivery', context:'The age of the newest log event received from a standard (not edge) HTTP Logpush job.'},
   bunnylogforwarder: {label:'Bunny Log Forwarding', purpose:'log-delivery', context:'The age of the newest log event received. Up to 5 seconds of it is our own batching.'},
 };
-export const propagationProvider = (id: string) => /^(google|aws|bunny|fastly|azure)/.exec(id)?.[0] ?? 'cloudflare';
+export const propagationProvider = (id: string) => /^(google|aws|bunny|fastly|azure|vercel)/.exec(id)?.[0] ?? 'cloudflare';
 export const PROPAGATION_COMPARISONS = [
   {id:'propagation-google-cloudflare', label:'Google vs Cloudflare propagation', description:'Compare tested DNS, blocking-rule, purge and redirect changes. These are different operations, so the overview has no overall ranking.', jobs:['googledns','dns','dnsfree','googlearmor','waf','googlepurge','purge','googlelb','pagerule']},
-  {id:'propagation-dns', label:'DNS updates', description:'TXT-record update propagation across Google Cloud DNS, AWS Route 53, Azure DNS, Bunny DNS and Cloudflare paid and free zones.', jobs:['googledns','awsdns','azuredns','bunnydns','dns','dnsfree']},
-  {id:'propagation-blocking-rules', label:'Blocking rules', description:'Cloud Armor, AWS WAF, Bunny Shield and Cloudflare Custom Rules: how long until probes observe the updated block? Polling intervals differ.', jobs:['googlearmor','awswaf','bunnyshieldrule','waf']},
-  {id:'propagation-purge', label:'Cache purges', description:'Cloud CDN and CloudFront invalidations, and purges by URL at Fastly, Bunny and Cloudflare: how long until probes get the new text?', jobs:['googlepurge','awspurge','fastlypurge','bunnypurge','purge']},
-  {id:'propagation-redirects', label:'Redirect changes', description:'Google Load Balancer URL-map redirects, Bunny Edge Rules and Cloudflare Page Rules: how long until probes see the new redirect target? Polling intervals differ.', jobs:['googlelb','bunnyedgerule','pagerule']},
+  {id:'propagation-dns', label:'DNS updates', description:'TXT-record update propagation across Google Cloud DNS, AWS Route 53, Azure DNS, Vercel DNS, Bunny DNS and Cloudflare paid and free zones.', jobs:['googledns','awsdns','azuredns','verceldns','bunnydns','dns','dnsfree']},
+  {id:'propagation-blocking-rules', label:'Blocking rules', description:'Cloud Armor, AWS WAF, Bunny Shield, Vercel Firewall and Cloudflare Custom Rules: how long until probes observe the updated rule? Polling intervals differ.', jobs:['googlearmor','awswaf','bunnyshieldrule','vercelfirewall','waf']},
+  {id:'propagation-purge', label:'Cache purges', description:'Cloud CDN and CloudFront invalidations, purges by tag at Vercel, and by URL at Fastly, Bunny and Cloudflare: how long until probes get the new text?', jobs:['googlepurge','awspurge','fastlypurge','vercelpurge','bunnypurge','purge']},
+  {id:'propagation-redirects', label:'Redirect changes', description:'Google Load Balancer URL-map redirects, Bunny Edge Rules, Vercel Firewall redirects and Cloudflare Page Rules: how long until probes see the new redirect target? Polling intervals differ.', jobs:['googlelb','bunnyedgerule','vercelredirect','pagerule']},
   {id:'propagation-edge-code', label:'Edge code deploys', description:'Cloudflare Workers, Bunny Edge Scripting and CloudFront Functions: how long until probes see the new code? Polling intervals differ.', jobs:['worker','bunnyedgescript','awsfunction']},
   {id:'propagation-logs', label:'Log delivery', description:'Workers Logs, Logpush and Bunny log forwarding: how old is the newest log event when we check? Batching differs.', jobs:['workerlogs','logpush','bunnylogforwarder']},
 ];
