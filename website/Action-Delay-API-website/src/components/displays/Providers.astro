@@ -23,7 +23,7 @@ const FULL_WEEK = 7;
 						<ul>
 							{c.results.map((r) => (
 								<li class:list={[r.provider === SITE.provider && 'is-home']}>
-									<a href={r.href}>{r.provider} <span class="text-gray">{r.what}{r.days < FULL_WEEK && `, ${r.days} days so far`}</span></a>
+									<a href={r.href}>{r.provider} <span class="text-gray">{r.what}{r.days < FULL_WEEK && (r.days ? `, ${r.days} ${r.days === 1 ? 'day' : 'days'} so far` : ', today so far')}</span></a>
 									<span class="providers-bar"><span style={`width:${Math.max(0.6, (r.ms / slowest) * 100)}%`}></span></span>
 									<strong>{formatDuration(r.ms)}</strong>
 								</li>

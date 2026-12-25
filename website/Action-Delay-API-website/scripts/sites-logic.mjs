@@ -29,4 +29,10 @@ assert.equal(shownRun(running('googlelb', 180_000)).length, 1);
 assert.equal(shownRun(running('googlelb', 301_000)).length, 301_000);
 assert.equal(shownRun(running('dns', 6_000)).length, 6_000);
 
+// A job that started today is compared by today's figure, not left out until it has a full day
+const { compareChanges } = await import('../src/lib/providers.ts');
+const point = (jobName, medianRunLength) => ({ jobName, medianRunLength });
+const [purge] = compareChanges([point('purge', 400), point('purge', 300), point('purge', 500)], [point('purge', 9), point('googlepurge', 2800), point('awspurge', null)]);
+assert.deepEqual(purge.results.map((r) => [r.provider, r.ms, r.days]), [['Cloudflare', 400, 3], ['Google', 2800, 0]]);
+
 console.log(`sites: ${cases.length} switches checked`);
