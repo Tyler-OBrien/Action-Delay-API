@@ -1,4 +1,5 @@
-﻿using Action_Delay_Api_HealthChecks.Models;
+using Action_Delay_Api_HealthChecks.Models;
+using Action_Delay_Api_HealthChecks.Roster;
 
 namespace Action_Delay_Api_HealthChecks
 {
@@ -19,7 +20,10 @@ namespace Action_Delay_Api_HealthChecks
         public List<Location> Locations { get; set; }
 
         public string HttpRequestSecret { get; set; }
+
         public string LocationName { get; set; }
+
+        public RosterOptions Roster { get; set; } = new();
     }
 
     public class Location
@@ -34,11 +38,14 @@ namespace Action_Delay_Api_HealthChecks
 
         public bool Disabled { get; set; }
 
-
+        /// <summary>Hard override. Only this family is probed and it is never widened.</summary>
         public NetType? NetType { get; set; }
+
+        /// <summary>Ignored when <see cref="NetType"/> is set.</summary>
+        public LocationNetPolicy? Policy { get; set; }
+
         public string? DNSResolveOverride { get; set; }
 
         public bool? Compression { get; set; }
-
     }
 }

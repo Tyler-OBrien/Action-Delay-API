@@ -11,7 +11,7 @@ using ZstdSharp;
 
 namespace Action_Delay_Api_HealthChecks
 {
-    public class NATSQueue 
+    public class NATSQueue : IDisposable, IAsyncDisposable
     {
 
 
@@ -70,9 +70,10 @@ namespace Action_Delay_Api_HealthChecks
 
         private readonly ILogger _logger;
 
-        public NATSQueue(LocalConfig baseConfiguration)
+        public NATSQueue(LocalConfig baseConfiguration, ILogger<NATSQueue> logger)
         {
             _configuration = baseConfiguration;
+            _logger = logger;
 
 
             try
@@ -87,7 +88,7 @@ namespace Action_Delay_Api_HealthChecks
             }
             catch (Exception ex)
             {
-                _logger?.LogCritical(ex, "Critical Issue loading embedded zstd dict, we won't be able to handle compressed requests");
+                _logger.LogCritical(ex, "Critical Issue loading embedded zstd dict, we won't be able to handle compressed requests");
             }
 
 
@@ -97,8 +98,12 @@ namespace Action_Delay_Api_HealthChecks
             var options = NatsOpts.Default with { Url = _configuration.NATSConnectionURL, RequestTimeout = TimeSpan.FromSeconds(60), ConnectTimeout = TimeSpan.FromSeconds(60), SerializerRegistry = myRegistry, CommandTimeout = TimeSpan.FromSeconds(60) };
             _natsConnection = new NatsConnection(options);
 
-            _logger?.LogInformation($"NATS Enabled, Connection Status: {_natsConnection.ConnectionState}");
+            _logger.LogInformation($"NATS Enabled, Connection Status: {_natsConnection.ConnectionState}");
         }
+
+
+        /// <summary>Cheapest early signal that a fleet-wide failure is local to this host.</summary>
+        public bool IsConnected => _natsConnection?.ConnectionState == NatsConnectionState.Open;
 
 
         public async Task<Result<SerializableDNSResponse>> DNS(NATSDNSRequest request, Location location, CancellationToken token)
@@ -113,7 +118,8 @@ namespace Action_Delay_Api_HealthChecks
             return tryGetReply.ValueOrDefault;
         }
 
-        public async Task<Result<SerializableHttpResponse>> HTTP(NATSHttpRequest request, Location location, CancellationToken token, int secondsTimeout = 30)
+        // virtual purely so LocationProber's race/retry logic can be tested without a NATS server.
+        public virtual async Task<Result<SerializableHttpResponse>> HTTP(NATSHttpRequest request, Location location, CancellationToken token, int secondsTimeout = 30)
         {
             using var newCancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(token);
             newCancellationTokenSource.CancelAfter(TimeSpan.FromSeconds(secondsTimeout));
@@ -127,7 +133,7 @@ namespace Action_Delay_Api_HealthChecks
             if (request.ReturnBody is true)
                 request.ReturnBody = null;
             if (request.ReturnBodyOnError is true)
-                request.ReturnBody = null;
+                request.ReturnBodyOnError = null;
 
             var tryGetReply = await SendMessage<NATSHttpRequest, SerializableHttpResponse>($"HTTP-{location.NATSName ?? location.Name}", request, cancellationToken: newCancellationTokenSource.Token, secondsTimeout, compressed: _configuration.NATSRequestCompression || (location.Compression ?? false));
             if (tryGetReply.IsFailed)
@@ -270,15 +276,15 @@ namespace Action_Delay_Api_HealthChecks
                 {
                     await _natsConnection.DisposeAsync();
                     _natsConnection = null;
-                    _logger?.LogInformation($"NATS Connection closed, ending task.");
+                    _logger.LogInformation($"NATS Connection closed, ending task.");
                     return;
                 }
 
-                _logger?.LogInformation($"NATS Connection already closed, ending task.");
+                _logger.LogInformation($"NATS Connection already closed, ending task.");
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "Error disposing NATS");
+                _logger.LogError(ex, "Error disposing NATS");
             }
         }
 
@@ -290,15 +296,15 @@ namespace Action_Delay_Api_HealthChecks
                 {
                     _natsConnection.DisposeAsync().GetAwaiter().GetResult();
                     _natsConnection = null;
-                    _logger?.LogInformation($"NATS Connection closed, ending task.");
+                    _logger.LogInformation($"NATS Connection closed, ending task.");
                     return;
                 }
 
-                _logger?.LogInformation($"NATS Connection already closed, ending task.");
+                _logger.LogInformation($"NATS Connection already closed, ending task.");
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "Error disposing NATS");
+                _logger.LogError(ex, "Error disposing NATS");
             }
         }
     }

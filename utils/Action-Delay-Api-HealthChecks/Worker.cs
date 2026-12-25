@@ -1,245 +1,125 @@
-﻿using Microsoft.Extensions.Options;
-using Action_Delay_Api_HealthChecks.Broker;
-using Action_Delay_Api_HealthChecks.Models;
-using System.Text;
+using Action_Delay_Api_HealthChecks.Alerting;
+using Action_Delay_Api_HealthChecks.Roster;
 
 namespace Action_Delay_Api_HealthChecks
 {
     public class Worker : BackgroundService
     {
-        private readonly ILogger<Worker> _logger;
+        /// <summary>Cold starts alert on nothing until the roster has settled.</summary>
+        private const int ColdStartQuietCycles = 2;
+
+        private readonly RosterAlerter _alerter;
         private readonly LocalConfig _localConfig;
+        private readonly ILogger<Worker> _logger;
         private readonly NATSQueue _natsQueue;
-        private readonly SlackWebhookBroker _slackWebhookBroker;
+        private readonly RosterOptions _options;
+        private readonly LocationProber _prober;
+        private readonly RosterStateRepository _stateRepository;
+        private readonly RosterStore _store;
 
-        // Track current state
-        private HashSet<string> _currentDownLocations = new();
-        private Dictionary<string, string> _locationErrors = new();
-        private DateTime _lastNotificationTime = DateTime.MinValue;
+        private int _completedCycles;
+        private bool _restoredFromDisk;
+        private RosterState _state = new();
 
-        private const int CHECK_INTERVAL_MS = 30_000; // 30 seconds
-        private const int RENOTIFICATION_INTERVAL_MIN = 60; // 60 minutes
-
-        public Worker(
-            ILogger<Worker> logger,
-            IOptions<LocalConfig> probeConfiguration,
-            NATSQueue natsQueue,
-            SlackWebhookBroker slackBroker)
+        public Worker(ILogger<Worker> logger, LocalConfig localConfig, RosterOptions options, NATSQueue natsQueue,
+            LocationProber prober, RosterStore store, RosterStateRepository stateRepository, RosterAlerter alerter)
         {
             _logger = logger;
-            _localConfig = probeConfiguration.Value;
+            _localConfig = localConfig;
+            _options = options;
             _natsQueue = natsQueue;
-            _slackWebhookBroker = slackBroker;
+            _prober = prober;
+            _store = store;
+            _stateRepository = stateRepository;
+            _alerter = alerter;
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            while (!stoppingToken.IsCancellationRequested)
+            var restored = _stateRepository.Load();
+            if (restored is not null)
+            {
+                _state = restored;
+                _restoredFromDisk = true;
+                _store.Publish(RosterFromRestoredState());
+            }
+
+            // PeriodicTimer plus the explicit await means a slow cycle delays the next tick rather than
+            // overlapping with it; the old code slept a fixed 30s *after* the work and drifted.
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(5, _options.CheckIntervalSeconds)));
+
+            do
             {
                 try
                 {
-                    await CheckLocationsHealth(stoppingToken);
+                    await RunCycle(stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    return;
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error running ExecuteAsync HealthChecks");
+                    _logger.LogError(ex, "Error running roster cycle");
                 }
-
-                await Task.Delay(CHECK_INTERVAL_MS, stoppingToken);
-            }
+            } while (await timer.WaitForNextTickAsync(stoppingToken));
         }
 
-        private async Task CheckLocationsHealth(CancellationToken stoppingToken)
+        private async Task RunCycle(CancellationToken stoppingToken)
         {
-            var locationTasks = _localConfig.Locations.Where(loc => loc.Disabled == false).Select(loc =>
-                CheckLocationHealth(loc, stoppingToken)).ToList();
+            var configured = _localConfig.Locations ?? new List<Location>();
+            var toProbe = configured.Where(location => location.Disabled == false).ToList();
 
-            var responses = await Task.WhenAll(locationTasks);
-            var failedResponses = responses.Where(r => r.HasError).ToList();
+            if (toProbe.Count == 0)
+            {
+                _logger.LogWarning("No enabled locations configured, nothing to probe");
+                return;
+            }
 
-            var newDownLocations = failedResponses.Select(r => r.LocationName).ToHashSet();
-
+            var probes = await _prober.ProbeAll(toProbe, stoppingToken);
             if (stoppingToken.IsCancellationRequested)
                 return;
 
-            if (ShouldSendNotification(newDownLocations))
+            var suppressAlerts = _restoredFromDisk == false && _completedCycles < ColdStartQuietCycles;
+
+            var evaluator = new RosterEvaluator(_localConfig, _options);
+            var result = evaluator.Evaluate(_state, probes, _natsQueue.IsConnected, suppressAlerts);
+
+            _state = result.State;
+            _store.Publish(result.Response);
+
+            if (result.BreakOpen == false)
+                _stateRepository.Save(_state);
+
+            await _alerter.Emit(result.Transitions, stoppingToken);
+
+            _completedCycles++;
+
+            _logger.LogInformation(
+                $"Roster cycle complete: status={result.Response.Status} enabled={result.Response.EnabledCount}/{result.Response.TotalConfigured}" +
+                (result.BreakOpen ? " (BROKEN OPEN - serving configured roster, state frozen)" : string.Empty));
+        }
+
+        /// <summary>
+        /// Serve the last known-good roster immediately on restart instead of an empty list or a
+        /// full-config list we already know is wrong.
+        /// </summary>
+        private Models.Roster.RosterResponse RosterFromRestoredState()
+        {
+            var response = RosterStore.BuildFromConfig(_localConfig, _options, Models.Roster.RosterStatus.Degraded,
+                "Restored from the last persisted snapshot; first probe cycle has not run yet.");
+
+            foreach (var entry in response.Locations)
             {
-                if (stoppingToken.IsCancellationRequested)
-                    return;
-                await SendSlackNotification(failedResponses, newDownLocations);
-                _lastNotificationTime = DateTime.UtcNow;
+                if (entry.Disabled || _state.Locations.TryGetValue(entry.Name, out var state) == false)
+                    continue;
+
+                entry.Disabled = state.Disabled;
+                entry.NetType = state.AdvertisedNetType;
             }
 
-            // Update state for next run
-            _currentDownLocations = newDownLocations;
-            _locationErrors = failedResponses.ToDictionary(
-                r => r.LocationName,
-                r => r.ErrorMessage ?? "Unknown error");
+            response.EnabledCount = response.Locations.Count(entry => entry.Disabled == false);
+            return response;
         }
-
-        private bool ShouldSendNotification(HashSet<string> newDownLocations)
-        {
-            // Send notification if:
-            // 1. The set of down locations has changed
-            // 2. OR it's been more than RENOTIFICATION_INTERVAL_MIN since last notification
-            // AND there are actually down locations to report
-            return (
-                (newDownLocations.SetEquals(_currentDownLocations) == false ||
-                 
-                 (
-                DateTime.UtcNow - _lastNotificationTime > TimeSpan.FromMinutes(RENOTIFICATION_INTERVAL_MIN))
-                && newDownLocations.Any())
-            );
-        }
-
-        private async Task SendSlackNotification(
-            List<LocationCheckResponse> failedResponses,
-            HashSet<string> newDownLocations)
-        {
-            var message = BuildNotificationMessage(failedResponses, newDownLocations);
-            await _slackWebhookBroker.SendWebhook(_localConfig.SLACK_WEBHOOK_URL , message, _localConfig.LocationName);
-        }
-
-        private string BuildNotificationMessage(
-            List<LocationCheckResponse> failedResponses,
-            HashSet<string> newDownLocations)
-        {
-            var sb = new StringBuilder();
-
-            // Report newly down locations
-            var newlyDown = newDownLocations.Except(_currentDownLocations);
-            foreach (var location in newlyDown)
-            {
-                var error = failedResponses.First(r => r.LocationName == location).ErrorMessage;
-                sb.AppendLine($"🔴 *{location}* is down - {error}");
-            }
-
-            // Report recovered locations
-            var recovered = _currentDownLocations.Except(newDownLocations);
-            foreach (var location in recovered)
-            {
-                sb.AppendLine($"🟢 *{location}* has recovered");
-            }
-
-            // If this is a re-notification of existing issues
-            if (!newlyDown.Any() && !recovered.Any() && newDownLocations.Any())
-            {
-                sb.AppendLine("⚠️ Reminder: The following locations are still down:");
-            }
-
-            // Always append current state if there are any down locations
-            if (newDownLocations.Any())
-            {
-                sb.AppendLine("\nCurrently down locations:");
-                sb.AppendLine(string.Join(", ", newDownLocations));
-            }
-            return sb.ToString().TrimEnd();
-        }
-
-        private async Task<LocationCheckResponse> CheckLocationHealth(
-            Location location,
-            CancellationToken stoppingToken)
-        {
-            for (int i = 0; i < 3; i++)
-            {
-                bool shouldErrorLastRun = i > 1;
-
-                if (i == 1)
-                {
-                    await Task.Delay(200);
-                }
-
-                if (shouldErrorLastRun)
-                {
-                    await Task.Delay(10_000); // some delay
-                }
-
-                try
-                {
-                    var request = CreateHealthCheckRequest(location);
-                    var response = await _natsQueue.HTTP(request, location, stoppingToken);
-
-                    if (response.IsFailed || response.ValueOrDefault == null)
-                    {
-                        if (!shouldErrorLastRun) continue;
-
-                        return CreateErrorResponse(location,
-                            response.Errors?.FirstOrDefault()?.Message ?? "Unknown error");
-                    }
-
-                    var msg = response.ValueOrDefault;
-                    if (msg.ProxyFailure)
-                    {
-                        if (!shouldErrorLastRun) continue;
-
-
-                        return CreateErrorResponse(location, $"Proxy Failure: {msg.Info}");
-                    }
-
-                    if (!msg.WasSuccess)
-                    {
-                        if (!shouldErrorLastRun) continue;
-
-                        return CreateErrorResponse(location, $"Request failed: {msg.Info}");
-                    }
-
-                    return new LocationCheckResponse
-                    {
-                        LocationName = location.DisplayName ?? location.Name,
-                        HasError = false
-                    };
-                }
-                catch (Exception ex)
-                {
-                    if (!shouldErrorLastRun) continue;
-
-                    return CreateErrorResponse(location, $"Exception: {ex.Message}");
-                }
-            }
-            return CreateErrorResponse(location, $"Error Running Location");
-
-        }
-
-        private static NATSHttpRequest CreateHealthCheckRequest(Location location)
-        {
-            var request = new NATSHttpRequest
-            {
-                Headers = new Dictionary<string, string>
-                {
-                    { "User-Agent", "Action-Delay-API Health Checks" },
-                    { "Worker", location.DisplayName ?? location.Name },
-                },
-                URL = "https://cloudflare.com/cdn-cgi/trace",
-                TimeoutMs = 13_000,
-                EnableConnectionReuse = true,
-                Method = MethodType.GET,
-                ReturnBody = false,
-                RetriesCount = 1,
-                ReturnBodyOnError = true,
-                NetType = NetType.Either,
-            };
-
-            request.SetDefaultsFromLocation(location);
-            return request;
-        }
-
-        private static LocationCheckResponse CreateErrorResponse(
-            Location location,
-            string errorMessage)
-        {
-            return new LocationCheckResponse
-            {
-                LocationName = location.DisplayName ?? location.Name,
-                ErrorMessage = errorMessage,
-                HasError = true
-            };
-        }
-    }
-
-    public class LocationCheckResponse
-    {
-        public string LocationName { get; set; } = string.Empty;
-        public bool HasError { get; set; }
-        public string? ErrorMessage { get; set; }
     }
 }
