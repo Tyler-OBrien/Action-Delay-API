@@ -240,13 +240,13 @@ optionally `Base.BunnySlackWebhookUrl` for incidents on Bunny jobs.
 | `<job>_runlength` (`…_clickhouse`) | the same jobs | the 5 minute median run length is above a floor by more than 3 two-day standard deviations. The floor is the larger of 120 s (600 s for `wfp`, `customhostnames`, `bunnyedgescript`, `workeranalytics`) and twice the two-day median |
 | `<job>_runlength` (`…_active`) | the same jobs, not `workerlogs` | the same test on the longer of the job's current and previous finished run |
 | `workerlogs_runlength` | `workerlogs` | the 5 minute median run length is above 600 s |
-| `<job>_errors` | every `GoogleDelay`, `AWSDelay` and `FastlyDelay` job | its last two runs both failed |
+| `<job>_errors` | every `GoogleDelay`, `AWSDelay`, `FastlyDelay` and `AzureDelay` job | its last two runs both failed |
 | `<job>_runlength` | the same jobs | the latest run, or the one in progress, takes longer than three times the two-day median, and longer than 60 s |
 | `cron_table_staleness` | 8 sources in `cron` | a source's newest row is older than 5 minutes |
 | `cicd_monitoring_staleness` | `githubactions`, `pages`, `workersbuilds`, `cfcontainers` in `yabs_results` | newest row older than 2 hours |
 | `cicd_monitoring_staleness` | `blacksmith` in `yabs_results` | newest row older than 24 hours |
 
-Google, AWS and Fastly jobs run every 2 to 30 minutes, so the rules that look at the last few
+Google, AWS, Fastly and Azure jobs run every 2 to 30 minutes, so the rules that look at the last few
 minutes don't suit them. They are judged run by run, and an incident stays open until a run
 shows it is over: up to half an hour for the slowest job. Replayed over 30 days of Google runs,
 their limits open 6 incidents, all Cloud Armor runs of 6 minutes or more.
