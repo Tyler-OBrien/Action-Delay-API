@@ -1,0 +1,13 @@
+# /etc/grafana/provisioning/dashboards/action-delay-services.yaml
+# Grafana loads every dashboard JSON in the folder below and picks up changes to them without a
+# restart. (Adding this file itself needs one restart of grafana-server.)
+apiVersion: 1
+providers:
+  - name: action-delay-services
+    folder: Action Delay services
+    type: file
+    disableDeletion: true
+    allowUiUpdates: true
+    updateIntervalSeconds: 60
+    options:
+      path: /var/lib/grafana/dashboards-action-delay-services

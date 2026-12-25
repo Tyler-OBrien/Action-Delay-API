@@ -1,0 +1,18 @@
+[Unit]
+Description=Action Delay API ClickHouse sync (Go): inserts the rows Core publishes on NATS into this host's ClickHouse
+Wants=network-online.target
+After=network-online.target
+# Both use the same durable consumers. Starting either stops the other, so rolling back is:
+# systemctl start action-delay-api-clickhouse-sync
+# Nothing is lost either way: rows that were not acknowledged are delivered to whichever runs.
+Conflicts=action-delay-api-clickhouse-sync.service
+
+[Service]
+User=root
+WorkingDirectory=/opt/action-delay-api-clickhouse-sync
+ExecStart=/opt/action-delay-api-clickhouse-sync/clickhouse-sync -metrics :9469
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

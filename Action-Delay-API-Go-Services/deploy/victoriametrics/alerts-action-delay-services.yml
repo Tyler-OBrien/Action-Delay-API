@@ -1,0 +1,58 @@
+groups:
+
+- name: ActionDelayServices
+
+  rules:
+
+    # clickhouse-sync copies the rows Core publishes on NATS into ClickHouse on the AMS
+    # and SIN core hosts. In normal running a consumer's backlog is 0 and peaks at a few thousand.
+    - alert: ClickhouseSyncBacklog
+      expr: 'jetstream_consumer_num_pending{stream_name=~"clickhouse_.*"} > 20000'
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: ClickHouse sync is behind ({{ $labels.consumer_name }})
+        description: "{{ $value }} rows are waiting for {{ $labels.consumer_name }} and have been for 10 minutes. Consumers ending in -AMS are read by action-delay-api-clickhouse-sync-go on the AMS core host, -SIN on the SIN one. Check that unit and ClickHouse on that host."
+
+    # A row ClickHouse refuses is never acknowledged, so NATS keeps delivering it again.
+    - alert: ClickhouseSyncRowStuck
+      expr: 'jetstream_consumer_num_redelivered{stream_name=~"clickhouse_.*"} > 0'
+      for: 15m
+      labels:
+        severity: warning
+      annotations:
+        summary: ClickHouse sync cannot insert a row ({{ $labels.consumer_name }})
+        description: "{{ $value }} rows for {{ $labels.consumer_name }} have been delivered more than once for 15 minutes. The reason is in the journal of action-delay-api-clickhouse-sync-go on that host (-AMS or -SIN): look for 'Failure to write a row to Clickhouse'."
+
+    # clickhouse-sync's own metrics (port 9469 on both hosts).
+    # This is the only check that sees the service on the SIN host, which has no node exporter here.
+    - alert: ClickhouseSyncNotScraped
+      expr: 'up{job="clickhouse-sync"} == 0'
+      for: 5m
+      labels:
+        severity: critical
+      annotations:
+        summary: "clickhouse-sync on {{ $labels.instance }} cannot be scraped"
+        description: "No metrics from {{ $labels.instance }} for 5 minutes: action-delay-api-clickhouse-sync-go is down there, or the host cannot be reached."
+
+    # Each table's worker asks NATS for rows every 5 seconds, also when there are none.
+    - alert: ClickhouseSyncWorkerStopped
+      expr: 'time() - clickhouse_sync_last_fetch_timestamp_seconds > 120'
+      for: 5m
+      labels:
+        severity: critical
+      annotations:
+        summary: "ClickHouse sync has stopped for {{ $labels.table }} on {{ $labels.runner }}"
+        description: "The worker for {{ $labels.table }} on {{ $labels.runner }} ({{ $labels.instance }}) has had no answer from NATS for {{ $value | humanizeDuration }}. Its rows are waiting in the stream; nothing is lost. Check the service's journal and its NATS connection."
+
+    # These units restart themselves, so this means a crash loop, or a unit that was stopped by
+    # hand (after rolling one back to its old .NET unit, take its name out of this rule).
+    - alert: ActionDelayServiceDown
+      expr: 'node_systemd_unit_state{state="active", name=~"http-request-every-second-go.service|pages-banned-domain-go.service|action-delay-api-incident-monitoring-v2-go.service|action-delay-api-internal-monitoring-go.service|action-delay-api-clickhouse-sync-go.service|action-delay-api-go.service|action-delay-api-v2.service|action-delay-healthchecks.service"} == 0'
+      for: 5m
+      labels:
+        severity: critical
+      annotations:
+        summary: "{{ $labels.name }} is not running on {{ $labels.instance }}"
+        description: "{{ $labels.name }} has not been active on {{ $labels.instance }} for 5 minutes. See: journalctl -u {{ $labels.name }}"

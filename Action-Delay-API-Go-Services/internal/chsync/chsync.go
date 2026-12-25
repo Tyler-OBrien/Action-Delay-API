@@ -1,0 +1,419 @@
+// Package chsync copies rows from NATS JetStream into this host's ClickHouse. Core publishes each
+// row it writes to its own ClickHouse on subject clickhouse.<table>; every other core host runs
+// this service with a durable consumer per table and inserts the rows locally.
+//
+// A message is acknowledged only after ClickHouse accepted its row, so a row that cannot be
+// inserted is delivered again (after the consumer's ack wait, 20 or 30 seconds) until it can.
+package chsync
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/klauspost/compress/zstd"
+
+	"action-delay-services/internal/chhttp"
+)
+
+// Message is one JetStream message.
+type Message interface {
+	Data() []byte
+	Ack() error
+	// Published is when the message was stored in the stream; zero if unknown.
+	Published() time.Time
+}
+
+// ConsumerState is what the log line reports about the consumer. It is read every StateEvery, so
+// the numbers in a log line can be that old.
+type ConsumerState struct {
+	AckPending  int
+	Redelivered int
+	Pending     uint64
+}
+
+// Consumer is a table's durable pull consumer. It keeps a pull open with NATS, so rows arrive as
+// Core publishes them and wait in a small buffer until Next hands them out.
+type Consumer interface {
+	// Next waits up to wait for the next message. No message in that time is (nil, nil).
+	Next(ctx context.Context, wait time.Duration) (Message, error)
+	// Reset throws away the messages that have arrived but were not handed out yet. They were
+	// not acknowledged, so NATS delivers them again after the consumer's ack wait.
+	Reset()
+	State(ctx context.Context) (ConsumerState, error)
+}
+
+// Database is the local ClickHouse.
+type Database interface {
+	// ColumnTypes returns a table's column types by column name.
+	ColumnTypes(ctx context.Context, table string) (map[string]string, error)
+	// Insert sends rows, one JSON object a line.
+	Insert(ctx context.Context, table string, rows []byte) error
+}
+
+// Worker syncs one table.
+type Worker struct {
+	Logger   *slog.Logger
+	Table    string
+	Consumer Consumer
+	Database Database
+	Metrics  *Metrics // optional
+
+	BatchSize   int           // most rows in one insert
+	FetchWait   time.Duration // how long to wait for a first row before looking again
+	Linger      time.Duration // after the first row, how long to gather more for the same insert
+	StaleAfter  time.Duration // a batch that took longer than this makes the waiting rows too old to trust
+	StateEvery  time.Duration // how often the consumer's state is read
+	ErrorPause  time.Duration // pause after a failed fetch or insert
+	SchemaReuse time.Duration // how long column types are reused
+
+	columns     map[string]string
+	columnsRead time.Time
+
+	stateMu     sync.Mutex
+	state       ConsumerState
+	stateFailed bool
+}
+
+// NewWorker returns a Worker that inserts up to 500 rows at a time, a quarter of a second after
+// the first of them arrived.
+//
+// StaleAfter must stay well under the consumer's ack wait (20 seconds on AMS, 30 on SIN): a row
+// that waited in the buffer longer than the ack wait has been delivered a second time by NATS,
+// and inserting both copies would duplicate it.
+func NewWorker(logger *slog.Logger, table string, consumer Consumer, database Database) *Worker {
+	return &Worker{Logger: logger, Table: table, Consumer: consumer, Database: database,
+		BatchSize: 500, FetchWait: 5 * time.Second, Linger: 250 * time.Millisecond, StaleAfter: 5 * time.Second,
+		StateEvery: 15 * time.Second, ErrorPause: time.Second, SchemaReuse: 10 * time.Minute}
+}
+
+// StreamName is the JetStream stream for a table.
+func StreamName(table string) string { return "clickhouse_" + table }
+
+// Subject is the subject Core publishes a table's rows on.
+func Subject(table string) string { return "clickhouse." + table }
+
+// ConsumerName is this runner's durable consumer for a table.
+func ConsumerName(table, runner string) string { return "clickhouse-" + table + "-" + runner }
+
+var tableName = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+
+// ValidTable reports whether a table name is safe to use in a statement and a subject.
+func ValidTable(table string) bool { return tableName.MatchString(table) }
+
+// Run fetches and inserts until ctx ends.
+func (w *Worker) Run(ctx context.Context) {
+	go w.watchState(ctx)
+	for ctx.Err() == nil {
+		if !w.RunOnce(ctx) {
+			select {
+			case <-ctx.Done():
+			case <-time.After(w.ErrorPause):
+			}
+		}
+	}
+}
+
+// watchState reads the consumer's state now and then, for the log line and the metrics. It runs
+// beside the loop so that the loop never waits for it.
+func (w *Worker) watchState(ctx context.Context) {
+	ticker := time.NewTicker(w.StateEvery)
+	defer ticker.Stop()
+	for {
+		w.RefreshState(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// RefreshState reads the consumer's state once. A failure keeps the last state that was read,
+// and is logged when it starts and when it ends, not every time.
+func (w *Worker) RefreshState(ctx context.Context) {
+	state, err := w.Consumer.State(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	w.stateMu.Lock()
+	wasFailing := w.stateFailed
+	w.stateFailed = err != nil
+	if err == nil {
+		w.state = state
+	}
+	w.stateMu.Unlock()
+	switch {
+	case err != nil:
+		w.Metrics.failed(w.Table, ErrState)
+		if !wasFailing {
+			w.Logger.Warn("Could not read the consumer's state", "stream", StreamName(w.Table), "error", err.Error())
+		}
+	default:
+		w.Metrics.state(w.Table, state)
+		if wasFailing {
+			w.Logger.Info("The consumer's state can be read again", "stream", StreamName(w.Table))
+		}
+	}
+}
+
+// RunOnce waits for a row, gathers the rows that arrive just after it, inserts them and
+// acknowledges them. It reports whether all of that worked.
+func (w *Worker) RunOnce(ctx context.Context) bool {
+	stream := StreamName(w.Table)
+	first, err := w.Consumer.Next(ctx, w.FetchWait)
+	if ctx.Err() != nil {
+		return true
+	}
+	if err != nil {
+		w.Metrics.failed(w.Table, ErrFetch)
+		w.Logger.Error("Error processing NATS Events", "stream", stream, "error", err.Error())
+		return false
+	}
+	w.Metrics.fetched(w.Table)
+	if first == nil {
+		return true
+	}
+	started := time.Now()
+	messages := []Message{first}
+	for deadline := started.Add(w.Linger); len(messages) < w.BatchSize; {
+		wait := time.Until(deadline)
+		if wait <= 0 {
+			break
+		}
+		next, err := w.Consumer.Next(ctx, wait)
+		if err != nil {
+			// The rows already in hand are good: insert them, and let the next round report it.
+			break
+		}
+		if next == nil {
+			break
+		}
+		messages = append(messages, next)
+	}
+	columns, err := w.columnTypes(ctx)
+	if err != nil {
+		w.Metrics.failed(w.Table, ErrColumns)
+		w.Logger.Error("Could not read the table's columns, nothing inserted", "stream", stream, "error", err.Error())
+		return false
+	}
+	ok := true
+	var lines [][]byte
+	var decoded []Message
+	for _, message := range messages {
+		line, err := Decode(message.Data(), w.Table, columns)
+		if err != nil {
+			// Left unacknowledged: it comes back, and a build that understands it can take it.
+			w.Metrics.failed(w.Table, ErrDecode)
+			w.Logger.Error("Could not read a message, it stays in the stream", "stream", stream, "error", err.Error())
+			ok = false
+			continue
+		}
+		lines = append(lines, line)
+		decoded = append(decoded, message)
+	}
+	done := w.insert(ctx, lines, decoded)
+	inserted := len(done)
+	if inserted != len(decoded) {
+		ok = false
+	}
+	var oldest time.Time
+	for _, message := range done {
+		if published := message.Published(); !published.IsZero() && (oldest.IsZero() || published.Before(oldest)) {
+			oldest = published
+		}
+	}
+	w.Metrics.inserted(w.Table, inserted, oldest)
+	took := time.Since(started)
+	if took > w.StaleAfter || (inserted == 0 && len(decoded) > 0) {
+		// Rows that arrived meanwhile have been waiting too long, or will be by the time ClickHouse
+		// is back. NATS delivers them again once their ack wait is over; taking them from the
+		// buffer as well would insert them twice.
+		w.Consumer.Reset()
+	}
+	w.stateMu.Lock()
+	state := w.state
+	w.stateMu.Unlock()
+	if inserted > 0 || ok {
+		// The text the log collector matches to drop the lines with nothing pending.
+		w.Logger.Info(fmt.Sprintf("Handled %d messages for %s, in %dms. Ack pending: %d, NumRedelivered: %d, num pending: %d",
+			inserted, stream, took.Milliseconds(), state.AckPending, state.Redelivered, state.Pending))
+	}
+	return ok
+}
+
+// insert sends the rows in one statement and acknowledges them. If ClickHouse refuses the
+// statement, each row is tried on its own so that one bad row does not hold back the rest.
+// It returns the messages whose rows went in.
+func (w *Worker) insert(ctx context.Context, lines [][]byte, messages []Message) []Message {
+	if len(lines) == 0 {
+		return nil
+	}
+	started := time.Now()
+	err := w.Database.Insert(ctx, w.Table, bytes.Join(lines, nil))
+	if err == nil {
+		w.Metrics.insertTook(w.Table, time.Since(started))
+		w.ack(messages)
+		return messages
+	}
+	w.Metrics.failed(w.Table, ErrInsert)
+	var refused *chhttp.StatusError
+	if len(lines) == 1 || !errors.As(err, &refused) || refused.Code >= 500 || refused.Code == 401 || refused.Code == 403 {
+		// ClickHouse is down, overloaded or not letting us in: trying row by row would not help.
+		w.Logger.Error("Failure to write to Clickhouse", "table", w.Table, "rows", len(lines), "error", err.Error())
+		return nil
+	}
+	w.columnsRead = time.Time{} // the table may have changed: read its columns again next time
+	var inserted []Message
+	for i, line := range lines {
+		if ctx.Err() != nil {
+			break
+		}
+		if err := w.Database.Insert(ctx, w.Table, line); err != nil {
+			w.Metrics.failed(w.Table, ErrRow)
+			w.Logger.Error("Failure to write a row to Clickhouse, it stays in the stream", "table", w.Table,
+				"row", strings.TrimSpace(string(line)), "error", err.Error())
+			continue
+		}
+		w.ack(messages[i : i+1])
+		inserted = append(inserted, messages[i])
+	}
+	return inserted
+}
+
+func (w *Worker) ack(messages []Message) {
+	for _, message := range messages {
+		if err := message.Ack(); err != nil {
+			// The row is in. If the ack is lost the message comes back and is inserted twice,
+			// as with the .NET service.
+			w.Metrics.failed(w.Table, ErrAck)
+			w.Logger.Warn("Could not acknowledge a message", "table", w.Table, "error", err.Error())
+		}
+	}
+}
+
+func (w *Worker) columnTypes(ctx context.Context) (map[string]string, error) {
+	if w.columns != nil && time.Since(w.columnsRead) < w.SchemaReuse {
+		return w.columns, nil
+	}
+	columns, err := w.Database.ColumnTypes(ctx, w.Table)
+	if err != nil {
+		return nil, err
+	}
+	if len(columns) == 0 {
+		return nil, fmt.Errorf("table %s has no columns here", w.Table)
+	}
+	w.columns, w.columnsRead = columns, time.Now()
+	return columns, nil
+}
+
+var zstdMagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
+
+var zstdReader = func() *zstd.Decoder {
+	decoder, err := zstd.NewReader(nil, zstd.WithDecoderConcurrency(0), zstd.WithDecoderMaxMemory(64<<20))
+	if err != nil {
+		panic(err)
+	}
+	return decoder
+}()
+
+// Decode turns a message into one line of JSONEachRow for its table. Core sends
+// {"TableName": "...", "Data": {column: value, ...}} compressed with zstd.
+//
+// ClickHouse converts the values itself, with one exception it refuses: a number with a fraction
+// for an integer column (yabs_results sends "freq": 2549.998 for a UInt32). Those are rounded
+// here, to the nearest whole number with halves going to the even one, as .NET's Convert did.
+func Decode(data []byte, table string, columns map[string]string) ([]byte, error) {
+	if bytes.HasPrefix(data, zstdMagic) {
+		plain, err := zstdReader.DecodeAll(data, nil)
+		if err != nil {
+			return nil, fmt.Errorf("zstd: %w", err)
+		}
+		data = plain
+	}
+	var envelope struct {
+		TableName string
+		Data      json.RawMessage
+	}
+	if err := json.Unmarshal(data, &envelope); err != nil {
+		return nil, fmt.Errorf("json: %w", err)
+	}
+	if envelope.TableName != table {
+		return nil, fmt.Errorf("message is for table %q, this stream is for %q", envelope.TableName, table)
+	}
+	var row map[string]json.RawMessage
+	if err := json.Unmarshal(envelope.Data, &row); err != nil || row == nil {
+		return nil, errors.New("Data is not an object")
+	}
+	for name, value := range row {
+		if isInteger(columns[name]) {
+			if rounded, changed := roundNumber(value); changed {
+				row[name] = rounded
+			}
+		}
+	}
+	names := make([]string, 0, len(row))
+	for name := range row {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var line bytes.Buffer
+	line.WriteByte('{')
+	for i, name := range names {
+		if i > 0 {
+			line.WriteByte(',')
+		}
+		key, _ := json.Marshal(name)
+		line.Write(key)
+		line.WriteByte(':')
+		line.Write(row[name])
+	}
+	line.WriteString("}\n")
+	return line.Bytes(), nil
+}
+
+// isInteger reports whether a ClickHouse type is an integer, looking through Nullable and
+// LowCardinality.
+func isInteger(columnType string) bool {
+	for _, wrapper := range []string{"Nullable(", "LowCardinality("} {
+		if strings.HasPrefix(columnType, wrapper) {
+			return isInteger(strings.TrimSuffix(strings.TrimPrefix(columnType, wrapper), ")"))
+		}
+	}
+	rest, found := strings.CutPrefix(columnType, "UInt")
+	if !found {
+		rest, found = strings.CutPrefix(columnType, "Int")
+	}
+	if !found {
+		return false
+	}
+	_, err := strconv.Atoi(rest)
+	return err == nil
+}
+
+// roundNumber rewrites a JSON number that has a fraction or an exponent as a whole number.
+func roundNumber(value json.RawMessage) (json.RawMessage, bool) {
+	text := string(bytes.TrimSpace(value))
+	if !strings.ContainsAny(text, ".eE") || strings.HasPrefix(text, `"`) {
+		return value, false
+	}
+	number, err := strconv.ParseFloat(text, 64)
+	if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
+		return value, false
+	}
+	rounded := math.RoundToEven(number)
+	if rounded == 0 {
+		rounded = 0 // not "-0", which an unsigned column refuses
+	}
+	return json.RawMessage(strconv.FormatFloat(rounded, 'f', 0, 64)), true
+}
