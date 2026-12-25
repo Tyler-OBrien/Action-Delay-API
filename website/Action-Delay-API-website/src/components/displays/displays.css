@@ -71,8 +71,8 @@
 .providers li a:hover { text-decoration: underline; }
 .providers li strong { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .providers-bar span { display: block; height: 0.75rem; border-radius: 0 0.25rem 0.25rem 0; background: var(--ink-quiet); }
-.is-home a, .is-home strong { font-weight: 600 !important; }
-.is-home .providers-bar span { background: var(--mark); }
+.is-current a, .is-current strong { font-weight: 600 !important; }
+.is-current .providers-bar span { background: var(--mark); }
 @media (max-width: 34em) { .providers ul { display: block; } .providers li { grid-template-columns: 1fr auto; gap: 0.15rem 0.75rem; } .providers li a { white-space: normal; } .providers-bar { grid-column: 1 / -1; order: 3; } }
 
 @media (prefers-reduced-motion: reduce) { .ring { animation: none; } .probe { transition: none; } }

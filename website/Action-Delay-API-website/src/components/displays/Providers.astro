@@ -1,11 +1,10 @@
 ---
 import { formatDuration } from '../../lib/duration';
-import { SITE } from '../../lib/provider';
 import type { ProviderChange } from '../../lib/providers';
 import './displays.css';
 
-interface Props { changes: ProviderChange[]; heading: string }
-const { changes, heading } = Astro.props;
+interface Props { changes: ProviderChange[]; heading: string; /** The page's own job, highlighted. */ job: string }
+const { changes, heading, job } = Astro.props;
 ---
 
 {changes.length > 0 && (
@@ -20,7 +19,7 @@ const { changes, heading } = Astro.props;
 						<h3>{c.title}</h3>
 						<ul>
 							{c.results.map((r) => (
-								<li class:list={[r.provider === SITE.provider && 'is-home']}>
+								<li class:list={[r.href.endsWith(`/job/${job}/`) && 'is-current']}>
 									<a href={r.href}>{r.provider} <span class="text-gray">{r.what}</span></a>
 									<span class="providers-bar"><span style={`width:${Math.max(0.6, (r.ms / slowest) * 100)}%`}></span></span>
 									<strong>{formatDuration(r.ms)}</strong>

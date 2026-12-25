@@ -63,7 +63,7 @@ const enc = job.internalJobName;
 
 		<div class="wrapper stack gap-6">
 			{propagates && <RunReplay jobName={job.internalJobName} client:only="preact"><div slot="fallback" class="surface replay-space"></div></RunReplay>}
-			<Providers changes={elsewhere} heading="The same change elsewhere" />
+			<Providers changes={elsewhere} heading="The same change elsewhere" job={job.internalJobName} />
 
 			<div class="surface p-4">
 				<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={job.jobName} options={["MedianRunLength", "MinRunLength", "MaxRunLength", "AvgRunLength", "MedianApiResponseLatency", "AvgApiResponseLatency", "MinApiResponseLatency", "MaxApiResponseLatency"]} defaultOption="MedianRunLength" sharedRange fromZero client:only="preact"/>
