@@ -1,0 +1,17 @@
+[Unit]
+Description=pages-banned-domain (Go): custom hostname check behind pages.cloudflare.chaika.me
+Wants=network-online.target
+After=network-online.target
+# Both listen on 127.0.0.1:7583. Starting either stops the other, so rolling back is:
+# systemctl start pages-banned-domain
+Conflicts=pages-banned-domain.service
+
+[Service]
+User=root
+WorkingDirectory=/opt/pages-banned-domain
+ExecStart=/opt/pages-banned-domain/pages-banned-domain
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
