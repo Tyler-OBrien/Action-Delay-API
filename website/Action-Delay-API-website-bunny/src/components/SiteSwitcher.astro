@@ -1,5 +1,5 @@
 ---
-// Tabs above the menu for the three sites. Each tab opens the page that matches this one (data/sites.ts).
+// Tabs above the menu for the sites. Each tab opens the page that matches this one (data/sites.ts).
 // The Bunny site has a copy of this file: keep the two the same.
 import { matchingPath, SITES, type SiteKey } from '../data/sites';
 
@@ -29,7 +29,7 @@ const { current } = Astro.props;
 
 	ul {
 		display: flex;
-		gap: 1.5rem;
+		gap: min(1.5rem, 5vw);
 		max-width: 83rem;
 		margin: 0 auto;
 		padding: 0 1.5rem;
