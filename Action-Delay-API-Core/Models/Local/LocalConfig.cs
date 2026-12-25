@@ -69,6 +69,7 @@ namespace Action_Delay_API_Core.Models.Local
         public GoogleCloudCDNPurgeDelayJobConfig? GoogleCloudCDNPurgeJob { get; set; }
         public AWSDelayConfig? AWSDelay { get; set; }
         public AzureDelayConfig? AzureDelay { get; set; }
+        public VercelDelayConfig? VercelDelay { get; set; }
         public FastlyPurgeDelayJobConfig? FastlyPurgeJob { get; set; }
         public BunnyEdgeScriptDelayJobConfig? BunnyEdgeScriptJob { get; set; }
         public BunnyEdgeRuleDelayJobConfig? BunnyEdgeRuleJob { get; set; }
@@ -527,6 +528,49 @@ namespace Action_Delay_API_Core.Models.Local
 
         // The free plan has 1 million requests a month, see BaseJob.RunEveryMinutes. Null = 30.
         public int? RunEveryMinutes { get; set; }
+    }
+
+    /// <summary>The Vercel delay jobs. They all change one small project, see scripts/vercel-delay.</summary>
+    public class VercelDelayConfig
+    {
+        public string Token { get; set; }
+        public string TeamId { get; set; }
+        public string ProjectId { get; set; }
+        public string Hostname { get; set; }
+
+        // For all but DNS. The free plan has 1 million requests a month, see BaseVercelDelayJob. Null = 60.
+        public int? RunEveryMinutes { get; set; }
+
+        public VercelPurgeDelayJobConfig? Purge { get; set; }
+        public VercelRuleDelayJobConfig? Firewall { get; set; }
+        public VercelRuleDelayJobConfig? Redirect { get; set; }
+        public VercelDNSDelayJobConfig? DNS { get; set; }
+    }
+
+    public class VercelDNSDelayJobConfig : BaseConfig
+    {
+        // Its own: a token limited to the project, which is all the other jobs need, can't reach domains.
+        public string Token { get; set; }
+        public string ZoneName { get; set; }
+
+        // Within the zone: "probe", not "probe.example.com".
+        public string RecordName { get; set; }
+        public string NameServer { get; set; }
+
+        // Lookups don't count as requests, so more often than the others. Null = 5.
+        public int? RunEveryMinutes { get; set; }
+    }
+
+    public class VercelPurgeDelayJobConfig : BaseConfig
+    {
+        public string ServiceAccountJson { get; set; }
+        public string BucketName { get; set; }
+        public string ObjectName { get; set; }
+    }
+
+    public class VercelRuleDelayJobConfig : BaseConfig
+    {
+        public string RuleId { get; set; }
     }
 
     /// <summary>The Azure delay jobs, with the app registration they sign in as. It needs nothing but "DNS Zone Contributor" on the one zone.</summary>

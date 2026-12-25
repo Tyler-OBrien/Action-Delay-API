@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "routes": [
+    {
+      "src": "^/purge$",
+      "dest": "https://storage.googleapis.com/YOUR_BUCKET/vercel-purge-probe",
+      "headers": { "Vercel-Cache-Tag": "purge-probe", "Vercel-CDN-Cache-Control": "max-age=86400" }
+    },
+    { "src": "^/firewall$", "dest": "/index.html" }
+  ]
+}

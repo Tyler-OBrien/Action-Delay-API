@@ -37,7 +37,8 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
             > 120 => 15,
             > 60 => 5,
             > 15 => 2,
-            _ => 1,
+            > 5 => 1,
+            _ => 0.25,
         });
 
         public override Task HandleCompletion()
