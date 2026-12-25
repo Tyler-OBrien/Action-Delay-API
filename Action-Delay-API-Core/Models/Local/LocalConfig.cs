@@ -70,6 +70,7 @@ namespace Action_Delay_API_Core.Models.Local
         public AWSDelayConfig? AWSDelay { get; set; }
         public AzureDelayConfig? AzureDelay { get; set; }
         public VercelDelayConfig? VercelDelay { get; set; }
+        public VultrDelayConfig? VultrDelay { get; set; }
         public FastlyPurgeDelayJobConfig? FastlyPurgeJob { get; set; }
         public BunnyEdgeScriptDelayJobConfig? BunnyEdgeScriptJob { get; set; }
         public BunnyEdgeRuleDelayJobConfig? BunnyEdgeRuleJob { get; set; }
@@ -571,6 +572,27 @@ namespace Action_Delay_API_Core.Models.Local
     public class VercelRuleDelayJobConfig : BaseConfig
     {
         public string RuleId { get; set; }
+    }
+
+    /// <summary>The Vultr delay jobs. The key is a service user's, with DNS as its only permission.</summary>
+    public class VultrDelayConfig
+    {
+        public string ApiKey { get; set; }
+
+        public VultrDNSDelayJobConfig? DNS { get; set; }
+    }
+
+    public class VultrDNSDelayJobConfig : BaseConfig
+    {
+        public string ZoneName { get; set; }
+
+        // Within the zone: "probe", not "probe.example.com". Vultr's API takes the record's ID, the locations ask for its name.
+        public string RecordName { get; set; }
+        public string RecordId { get; set; }
+        public string NameServer { get; set; }
+
+        // Null = 5.
+        public int? RunEveryMinutes { get; set; }
     }
 
     /// <summary>The Azure delay jobs, with the app registration they sign in as. It needs nothing but "DNS Zone Contributor" on the one zone.</summary>

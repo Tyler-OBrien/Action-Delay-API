@@ -12,6 +12,7 @@ using Action_Delay_API_Core.Broker.Bunny;
 using Action_Delay_API_Core.Broker.AWS;
 using Action_Delay_API_Core.Broker.Azure;
 using Action_Delay_API_Core.Broker.Vercel;
+using Action_Delay_API_Core.Broker.Vultr;
 using Action_Delay_API_Core.Broker.Fastly;
 using Action_Delay_API_Core.Broker.Google;
 using Action_Delay_API_Core.Broker.ColoData;
@@ -240,6 +241,11 @@ public class Program
                     .AddPolicyHandler(GetRetryPolicy());
 
                 services.AddHttpClient<IVercelAPIBroker, VercelAPIBroker>()
+                    .SetHandlerLifetime(TimeSpan.FromMinutes(5))
+                    .AddPolicyHandler(GetRetryPolicy());
+
+                services.AddHttpClient<IVultrAPIBroker, VultrAPIBroker>()
+                    .ConfigurePrimaryHttpMessageHandler(VultrAPIBroker.IPv4Handler)
                     .SetHandlerLifetime(TimeSpan.FromMinutes(5))
                     .AddPolicyHandler(GetRetryPolicy());
 
