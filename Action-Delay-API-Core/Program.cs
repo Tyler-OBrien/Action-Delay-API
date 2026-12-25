@@ -10,6 +10,7 @@ using System.Text.Json.Serialization;
 using Action_Delay_API_Core.Broker;
 using Action_Delay_API_Core.Broker.Bunny;
 using Action_Delay_API_Core.Broker.AWS;
+using Action_Delay_API_Core.Broker.Azure;
 using Action_Delay_API_Core.Broker.Fastly;
 using Action_Delay_API_Core.Broker.Google;
 using Action_Delay_API_Core.Broker.ColoData;
@@ -234,6 +235,10 @@ public class Program
                 services.AddSingleton<IGoogleServiceAccountTokenProvider, GoogleServiceAccountTokenProvider>();
 
                 services.AddHttpClient<IFastlyBroker, FastlyBroker>()
+                    .SetHandlerLifetime(TimeSpan.FromMinutes(5))
+                    .AddPolicyHandler(GetRetryPolicy());
+
+                services.AddHttpClient<IAzureAPIBroker, AzureAPIBroker>()
                     .SetHandlerLifetime(TimeSpan.FromMinutes(5))
                     .AddPolicyHandler(GetRetryPolicy());
 

@@ -68,6 +68,7 @@ namespace Action_Delay_API_Core.Models.Local
         public GoogleCloudArmorDelayJobConfig? GoogleCloudArmorJob { get; set; }
         public GoogleCloudCDNPurgeDelayJobConfig? GoogleCloudCDNPurgeJob { get; set; }
         public AWSDelayConfig? AWSDelay { get; set; }
+        public AzureDelayConfig? AzureDelay { get; set; }
         public FastlyPurgeDelayJobConfig? FastlyPurgeJob { get; set; }
         public BunnyEdgeScriptDelayJobConfig? BunnyEdgeScriptJob { get; set; }
         public BunnyEdgeRuleDelayJobConfig? BunnyEdgeRuleJob { get; set; }
@@ -525,6 +526,30 @@ namespace Action_Delay_API_Core.Models.Local
         public string Url { get; set; }
 
         // The free plan has 1 million requests a month, see BaseJob.RunEveryMinutes. Null = 30.
+        public int? RunEveryMinutes { get; set; }
+    }
+
+    /// <summary>The Azure delay jobs, with the app registration they sign in as. It needs nothing but "DNS Zone Contributor" on the one zone.</summary>
+    public class AzureDelayConfig
+    {
+        public string TenantId { get; set; }
+        public string ClientId { get; set; }
+        public string ClientSecret { get; set; }
+        public string SubscriptionId { get; set; }
+        public string ResourceGroup { get; set; }
+
+        public AzureDNSDelayJobConfig? DNS { get; set; }
+    }
+
+    public class AzureDNSDelayJobConfig : BaseConfig
+    {
+        public string ZoneName { get; set; }
+
+        // Within the zone: "probe", not "probe.example.com".
+        public string RecordName { get; set; }
+        public string NameServer { get; set; }
+
+        // Every query is billed, see BaseJob.RunEveryMinutes. Null = 5.
         public int? RunEveryMinutes { get; set; }
     }
 
