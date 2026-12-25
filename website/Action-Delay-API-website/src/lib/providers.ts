@@ -13,8 +13,7 @@ homeOf.set("Fastly", homeOf.get("Cloudflare")!);
 
 export interface ProviderChange {
   title: string;
-  /** `days` is how many full days the figure covers; 0 is a job that started today, so far. */
-  results: { provider: ComparedProvider; what: string; href: string; ms: number; days: number }[];
+  results: { provider: ComparedProvider; what: string; href: string; ms: number }[];
 }
 interface Point { jobName: string; medianRunLength: number | null }
 
@@ -25,7 +24,7 @@ export function compareChanges(week: Point[], today: Point[]): ProviderChange[] 
     title: c.title,
     results: (Object.entries(c.jobs) as [ComparedProvider, { job: string; what: string }][]).flatMap(([provider, { job, what }]) => {
       const days = of(week, job), values = days.length ? days : of(today, job);
-      return values.length ? [{ provider, what, href: `${homeOf.get(provider)}/job/${job}/`, ms: middle(values), days: days.length }] : [];
+      return values.length ? [{ provider, what, href: `${homeOf.get(provider)}/job/${job}/`, ms: middle(values) }] : [];
     }).sort((a, b) => a.ms - b.ms),
   })).filter((c) => c.results.length > 1);
 }
