@@ -64,14 +64,15 @@
 /* ---- providers ---- */
 .providers-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1.5rem 3rem; }
 .providers h3 { margin-bottom: 0.5rem; font-size: 1rem; }
-.providers ul { margin: 0; padding: 0; list-style: none; }
-.providers li { display: grid; grid-template-columns: minmax(9rem, 13rem) 1fr 5rem; align-items: center; gap: 0.75rem; padding: 0.3rem 0; font-size: 0.9375rem; }
-.providers li a { color: var(--gray-100); text-decoration: none; }
+/* The name column is as wide as the longest name, so names stay on one line and the bars line up */
+.providers ul { display: grid; grid-template-columns: max-content minmax(3rem, 1fr) auto; column-gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.providers li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: 0.3rem 0; font-size: 0.9375rem; }
+.providers li a { color: var(--gray-100); text-decoration: none; white-space: nowrap; }
 .providers li a:hover { text-decoration: underline; }
 .providers li strong { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .providers-bar span { display: block; height: 0.75rem; border-radius: 0 0.25rem 0.25rem 0; background: var(--ink-quiet); }
 .is-home a, .is-home strong { font-weight: 600 !important; }
 .is-home .providers-bar span { background: var(--mark); }
-@media (max-width: 34em) { .providers li { grid-template-columns: 1fr auto; gap: 0.15rem 0.75rem; } .providers-bar { grid-column: 1 / -1; order: 3; } }
+@media (max-width: 34em) { .providers ul { display: block; } .providers li { grid-template-columns: 1fr auto; gap: 0.15rem 0.75rem; } .providers li a { white-space: normal; } .providers-bar { grid-column: 1 / -1; order: 3; } }
 
 @media (prefers-reduced-motion: reduce) { .ring { animation: none; } .probe { transition: none; } }
