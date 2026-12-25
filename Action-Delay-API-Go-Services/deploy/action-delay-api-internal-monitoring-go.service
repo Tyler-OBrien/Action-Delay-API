@@ -1,0 +1,17 @@
+[Unit]
+Description=Action Delay API internal monitoring (Go): Slack alert when this core's Postgres or ClickHouse stops getting job runs
+Wants=network-online.target
+After=network-online.target
+# Only one of the two may run, or every alert is posted twice. Starting either stops the other,
+# so rolling back is: systemctl start action-delay-api-internal-monitoring
+Conflicts=action-delay-api-internal-monitoring.service
+
+[Service]
+User=root
+WorkingDirectory=/opt/action-delay-api-internal-monitoring
+ExecStart=/opt/action-delay-api-internal-monitoring/internal-monitoring
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
