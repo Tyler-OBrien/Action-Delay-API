@@ -102,16 +102,7 @@ namespace Action_Delay_API_Core
                             continue;
                         }
 
-                        var currentDateTime = DateTime.UtcNow;
-                        var targetDateTime = new DateTime(currentDateTime.Year, currentDateTime.Month, currentDateTime.Day,
-                                                    currentDateTime.Hour, currentDateTime.Minute, 0, currentDateTime.Kind);
-
-                        if (currentDateTime.Second >= job!.TargetExecutionSecond)
-                        {
-                            targetDateTime = targetDateTime.AddMinutes(1);
-                        }
-
-                        memoryJob.NextExecutionTime = targetDateTime.AddSeconds(job!.TargetExecutionSecond);
+                        memoryJob.NextExecutionTime = job.NextRunAfter(DateTime.UtcNow);
 
                         _logger.LogInformation($"First Start, Scheduling {job.Name} to begin at {memoryJob.NextExecutionTime}, about {(memoryJob.NextExecutionTime.Value - DateTime.UtcNow).TotalSeconds} seconds from now, run instantly? {(DateTime.UtcNow >= memoryJob.NextExecutionTime)}.");
                     }
@@ -121,20 +112,7 @@ namespace Action_Delay_API_Core
                         var jobScope = _scopeFactory.CreateScope();
                         var job = jobScope.ServiceProvider.GetRequiredService(memoryJob.JobType)! as BaseJob;
 
-
-
-                        var currentDateTime = DateTime.UtcNow;
-                        var targetDateTime = new DateTime(currentDateTime.Year, currentDateTime.Month, currentDateTime.Day,
-                            currentDateTime.Hour, currentDateTime.Minute, 0, currentDateTime.Kind);
-
-                        if (currentDateTime.Second >= job!.TargetExecutionSecond)
-                        {
-                            targetDateTime = targetDateTime.AddMinutes(1);
-                        }
-
-                        memoryJob.NextExecutionTime = targetDateTime.AddSeconds(job!.TargetExecutionSecond);
-
-
+                        memoryJob.NextExecutionTime = job!.NextRunAfter(DateTime.UtcNow);
 
                         _logger.LogInformation(
                             $"Running {job.Name} at {DateTime.UtcNow}, next run scheduled at about {(memoryJob.NextExecutionTime.Value - DateTime.UtcNow).TotalSeconds} seconds from now");

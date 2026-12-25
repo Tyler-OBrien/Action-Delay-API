@@ -107,6 +107,18 @@ public abstract class BaseJob
 
 
     public abstract int TargetExecutionSecond { get; }
+
+    /// <summary>Minutes between runs, aligned to the clock: 5 runs at :00, :05, :10. More than 1 for jobs billed per run or per probe.</summary>
+    public virtual int RunEveryMinutes => 1;
+
+    /// <summary>The first slot after <paramref name="nowUtc"/>.</summary>
+    public DateTime NextRunAfter(DateTime nowUtc)
+    {
+        var interval = TimeSpan.FromMinutes(Math.Max(1, RunEveryMinutes));
+        var slot = new DateTime(nowUtc.Ticks - nowUtc.Ticks % interval.Ticks, nowUtc.Kind).AddSeconds(TargetExecutionSecond);
+        return slot > nowUtc ? slot : slot + interval;
+    }
+
     public abstract bool Enabled { get; }
 
     public RateLimitedEventLogger RateLimitedEventLogger { get; } =  new RateLimitedEventLogger();
