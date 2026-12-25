@@ -16,7 +16,7 @@ export const PROVIDER = SITE.name;
 export const DELAY_TYPE = isGoogle ? "GoogleDelay" : "CloudflareDelay";
 /** What a job shows while the provider's API keeps failing. */
 export const API_ERROR = isGoogle ? "API Error" : "CF API Error";
-/** A delay job that runs every minute from every location: stands for "is this location reporting". */
+/** A delay job that runs every few minutes at most from every location: stands for "is this location reporting". */
 export const STEADY_JOB = isGoogle ? { job: "googledns", what: "Cloud DNS updates" } : { job: "worker", what: "Worker deploys" };
 /** Performance tests this site lists and has pages for. */
 export const ownPerfTest = (internalJobName: string) => !isGoogle || internalJobName.toLowerCase().startsWith("googlecloud-");

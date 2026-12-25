@@ -15,7 +15,7 @@ const HEADERS = {
 
 const PAGES = [
   { path: "/", title: "Status", about: `current delay and state of every ${PROVIDER} delay job, status, overview, home` },
-  { path: "/delay/", title: `${PROVIDER} Delay`, about: isGoogle ? "delay jobs, propagation, cloud dns, load balancer, url map, cloud armor, waf, rules" : "delay jobs, propagation, dns, workers, waf, rules, cache purge, certificates, analytics" },
+  { path: "/delay/", title: `${PROVIDER} Delay`, about: isGoogle ? "delay jobs, propagation, cloud dns, load balancer, url map, cloud armor, waf, rules, cloud cdn, cache, purge" : "delay jobs, propagation, dns, workers, waf, rules, cache purge, certificates, analytics" },
   { path: "/perf/", title: "Performance", about: isGoogle ? "performance tests, cloud run, cloud storage, gcs, cloud sql, latency" : "performance tests, compare cloud platforms, storage, r2, kv, d1, s3, latency" },
   { path: "/ai/", title: "AI Models", about: "workers ai models, llm latency, errors, inference" },
   { path: "/routing/", title: "Routing", about: "cloudflare routing, rerouting, served from another continent, plans, colo" },

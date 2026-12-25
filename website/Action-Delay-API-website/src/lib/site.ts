@@ -9,8 +9,8 @@ export const SITE_DESCRIPTION = isGoogle
   ? "Live propagation delay of Google Cloud configuration changes, plus response times of Google Cloud services, measured from probe locations worldwide."
   : "Live propagation delay of Cloudflare configuration changes, plus performance and Workers AI latency, measured from probe locations worldwide.";
 export const SITE_SUMMARY = isGoogle
-  ? "Action-Delay-API makes a real change through the Google Cloud API every minute or few (a Cloud DNS record, a " +
-    "load balancer's URL map, a Cloud Armor rule) and times how long it takes to become visible from probe locations " +
+  ? "Action-Delay-API makes a real change through the Google Cloud API every few minutes (a Cloud DNS record, a " +
+    "load balancer's URL map, a Cloud Armor rule, a Cloud CDN purge) and times how long it takes to become visible from probe locations " +
     "around the world. It also measures response times of Cloud Run, Cloud Storage and Cloud SQL. It is " +
     "independently run and not a Google product."
   : "Action-Delay-API makes a real change through the Cloudflare API about once a minute (a DNS record, a Worker " +

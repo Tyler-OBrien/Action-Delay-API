@@ -9,7 +9,7 @@ import { displayName, jobUrl, latest, type ApiJob, type Catalog, type Overall } 
 
 export const SKILL_NAME = isGoogle ? "action-delay-api-google" : "action-delay-api";
 export const SKILL_DESCRIPTION = isGoogle
-  ? "Look up how long Google Cloud configuration changes (Cloud DNS, load balancer URL maps, Cloud Armor rules) " +
+  ? "Look up how long Google Cloud configuration changes (Cloud DNS, load balancer URL maps, Cloud Armor rules, Cloud CDN purges) " +
     "currently take to go live, and their history, plus response times of Google Cloud services, through the " +
     "Action-Delay-API JSON API, search endpoint or MCP server."
   : "Look up how long Cloudflare configuration changes (DNS, Workers, WAF rules, cache purge and more) currently take " +
@@ -20,7 +20,7 @@ const API_GUIDE = `## The API
 
 Base URL: ${API_URL}. Read-only, JSON, no key or sign-in, and any origin may call it from a browser. Answers are \`{ "data": ... }\` or \`{ "error": { "code", "message", "type" } }\`. All durations are milliseconds and all times are UTC. The OpenAPI description is at ${OPENAPI_URL} and browsable at ${API_DOCS_URL}.
 
-Jobs. A job is one thing measured about once a minute. Its \`internalJobName\` is the name used in every path.
+Jobs. A job is one thing measured again and again, ${isGoogle ? "every 1 to 20 minutes" : "about once a minute"}. Its \`internalJobName\` is the name used in every path.
 
 - \`GET /v2/jobs/type/{type}\`: the jobs of one type. \`CloudflareDelay\` (propagation delay of Cloudflare changes), \`GoogleDelay\` (the same for Google Cloud), \`Perf\` (response time of platforms and storage) or \`AI\` (Workers AI models). Each job has \`jobName\`, \`internalJobName\`, \`jobType\`, \`jobDescription\`, and for the last and the current run \`lastRunTime\`, \`lastRunLengthMs\`, \`lastRunStatus\`, \`currentRunTime\`, \`currentRunLengthMs\`, \`currentRunStatus\`. The Perf and AI lists include retired tests and models; check \`currentRunTime\`.
 - \`GET /v2/jobs/{name}\`: one job. A model name's slashes may be sent as they are or as \`%2F\`. An unknown name answers 404 with type \`job_not_found\`.

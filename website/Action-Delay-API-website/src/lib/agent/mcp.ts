@@ -24,7 +24,7 @@ const TOOLS = [
   {
     name: "get_status",
     title: `Current ${PROVIDER} delays`,
-    description: `The latest propagation delay and state of every delay job: ${isGoogle ? "Cloud DNS records, load balancer URL maps and Cloud Armor rules" : "DNS updates, Worker deploys, WAF and page rules, cache purge, certificates, custom hostnames and the analytics pipelines"}. Durations are milliseconds.`,
+    description: `The latest propagation delay and state of every delay job: ${isGoogle ? "Cloud DNS records, load balancer URL maps, Cloud Armor rules and Cloud CDN purges" : "DNS updates, Worker deploys, WAF and page rules, cache purge, certificates, custom hostnames and the analytics pipelines"}. Durations are milliseconds.`,
     inputSchema: object({}),
   },
   {

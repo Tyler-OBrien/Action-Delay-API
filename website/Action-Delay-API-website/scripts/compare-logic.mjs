@@ -446,7 +446,7 @@ console.log('Location error filters, rollups, counts, zeros and drilldown valida
 const { PROPAGATION_COMPARISONS, PROPAGATION_JOBS } = await import('../src/lib/compare/propagation.ts');
 const propagationPresets = (ids) => buildPresets({delayJobs:ids.map(internalJobName=>({internalJobName,jobName:internalJobName})),perfJobs:[],aiJobs:[],locationsByRegion:new Map()}).filter(p=>p.id.startsWith('propagation-'));
 const crossProvider=propagationPresets(Object.keys(PROPAGATION_JOBS));
-assert.equal(crossProvider.length,4);
+assert.equal(crossProvider.length,5);
 for(const p of crossProvider) {
  assert(validateSpec(p.spec).ok,p.id);
  assert.equal(Date.parse(p.spec.to)-Date.parse(p.spec.from),7*86400000);

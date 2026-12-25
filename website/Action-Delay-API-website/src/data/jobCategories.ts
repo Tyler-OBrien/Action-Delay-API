@@ -36,6 +36,7 @@ const GOOGLE_CATEGORIES: DelayCategory[] = [
   { key: "dns", name: "DNS", items: [{ jobName: "googledns", name: "Cloud DNS Update Delay" }] },
   { key: "networking", name: "Load Balancing", items: [{ jobName: "googlelb", name: "Load Balancer URL Map Update Delay" }] },
   { key: "security", name: "Security", items: [{ jobName: "googlearmor", name: "Cloud Armor Rule Update Delay" }] },
+  { key: "cache", name: "Cache", items: [{ jobName: "googlepurge", name: "Cloud CDN Purge Delay" }] },
 ];
 
 /** Ordered delay-job categories. `jobName` here is the job's internalJobName. */
@@ -102,7 +103,7 @@ export const DELAY_CATEGORIES = isGoogle ? GOOGLE_CATEGORIES : CLOUDFLARE_CATEGO
  */
 export const PROPAGATION_DELAY_JOBS = new Set<string>([
   ...(isGoogle ? [] : ["worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "customhostnames"]),
-  "googledns", "googlearmor", "googlelb",
+  "googledns", "googlearmor", "googlelb", "googlepurge",
 ]);
 
 /** Jobs that exist in the API but should never be shown to users. */
