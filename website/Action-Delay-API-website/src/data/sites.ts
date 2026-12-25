@@ -10,12 +10,16 @@ export const SITES: { key: SiteKey; name: string; provider: Provider; url: strin
   { key: "aws", name: "AWS", provider: "AWS", url: "https://delay.aws.chaika.me" },
 ];
 
+/** Fastly has one job, on the main site, and no site of its own. */
+export type ComparedProvider = Provider | "Fastly";
+
 /** The same kind of change at each provider, measured the same way from the same locations. */
-export const SAME_CHANGE: { title: string; jobs: Partial<Record<Provider, { job: string; what: string }>> }[] = [
+export const SAME_CHANGE: { title: string; jobs: Partial<Record<ComparedProvider, { job: string; what: string }>> }[] = [
   { title: "Update a DNS record", jobs: { Cloudflare: { job: "dns", what: "DNS" }, Bunny: { job: "bunnydns", what: "DNS" }, Google: { job: "googledns", what: "Cloud DNS" }, AWS: { job: "awsdns", what: "Route 53" } } },
-  { title: "Purge a cached file", jobs: { Cloudflare: { job: "purge", what: "Purge by URL" }, Bunny: { job: "bunnypurge", what: "Purge by URL" }, Google: { job: "googlepurge", what: "Cloud CDN invalidation" }, AWS: { job: "awspurge", what: "CloudFront invalidation" } } },
+  { title: "Purge a cached file", jobs: { Cloudflare: { job: "purge", what: "Purge by URL" }, Bunny: { job: "bunnypurge", what: "Purge by URL" }, Google: { job: "googlepurge", what: "Cloud CDN invalidation" }, AWS: { job: "awspurge", what: "CloudFront invalidation" }, Fastly: { job: "fastlypurge", what: "Purge by URL" } } },
   { title: "Change a firewall rule", jobs: { Cloudflare: { job: "waf", what: "WAF custom rule" }, Bunny: { job: "bunnyshieldrule", what: "Shield custom rule" }, Google: { job: "googlearmor", what: "Cloud Armor" }, AWS: { job: "awswaf", what: "WAF rule" } } },
   { title: "Deploy edge code", jobs: { Cloudflare: { job: "worker", what: "Workers" }, Bunny: { job: "bunnyedgescript", what: "Edge Scripting" }, AWS: { job: "awsfunction", what: "CloudFront Functions" } } },
+  { title: "Change a redirect", jobs: { Cloudflare: { job: "pagerule", what: "Page Rule" }, Bunny: { job: "bunnyedgerule", what: "Edge Rule" }, Google: { job: "googlelb", what: "Load balancer URL map" } } },
 ];
 
 /** Pages every site has at the same address. */
