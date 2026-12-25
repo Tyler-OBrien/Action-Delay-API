@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Action_Delay_API_Core.Broker;
 using Action_Delay_API_Core.Broker.Bunny;
+using Action_Delay_API_Core.Broker.AWS;
 using Action_Delay_API_Core.Broker.Google;
 using Action_Delay_API_Core.Broker.ColoData;
 using Action_Delay_API_Core.Jobs.AI;
@@ -230,6 +231,10 @@ public class Program
                     .AddPolicyHandler(GetRetryPolicy());
                 // Singleton so the minted access token is cached across concurrent per-location broker calls.
                 services.AddSingleton<IGoogleServiceAccountTokenProvider, GoogleServiceAccountTokenProvider>();
+
+                services.AddHttpClient<IAWSAPIBroker, AWSAPIBroker>()
+                    .SetHandlerLifetime(TimeSpan.FromMinutes(5))
+                    .AddPolicyHandler(GetRetryPolicy());
 
                 services.AddHttpClient<IColoDataBroker, ColoDataBroker>()
                     .ConfigureHttpClient(httpClient =>

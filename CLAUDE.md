@@ -81,6 +81,9 @@ All monitoring logic lives in `Jobs/`. The class hierarchy is:
 3. **Concrete Jobs** — Each implements either `BaseJob` (for analytics/performance jobs) or `BasePropagationJob` (for propagation delay jobs):
    - `PropagationJobs/`: WorkerDelayJob, DNSDelayJob, WfPDelayJob, CacheDelayJob, CustomRuleUpdateDelayJob, PageRuleDelayJob, CFForSaaSCustomHostnameJob, etc.
    - `PropagationJobs/Bunny/`: Bunny-specific propagation jobs
+   - `PropagationJobs/Google/`, `PropagationJobs/AWS/`: these providers bill every probe, so their jobs run every
+     `RunEveryMinutes` (default 1, slots aligned to the clock) and AWS polls about once a second. `awswaf` blocks every country and
+     then removes the rule, because CloudFront's free plan only takes rules by country or IP
    - `Performance/`: GenericDownloadBaseJob, GenericUploadBaseJob, S3 variants
    - `SimpleJob/`: CertificateDelayJob, LogpushDelayJob, WorkerAnalyticsJob, etc.
    - `AI/`: WorkersAIJob
@@ -117,6 +120,8 @@ All config lives under `"Base"` in `appsettings.json`. Each job type has its own
 `Broker/` contains typed HTTP clients for external APIs:
 - `CloudflareAPIBroker` — split into partial files per API area (DNS, Workers, WAF, SSL, WfP, PageRules, PurgeCache, CustomHostnames, GraphQLAnalytics, AI)
 - `BunnyAPIBroker` — Bunny CDN APIs (DNS, EdgeRules, EdgeScripts, StorageZone)
+- `GoogleCloudAPIBroker` / `GoogleComputeAPIBroker` — Cloud DNS; load balancer, Cloud Armor, Cloud CDN purges
+- `AWSAPIBroker` — Route 53, S3, CloudFront purges and functions, WAF. Signs requests itself (`AWSRequestSigner`), no AWS SDK
 - `ColoDataBroker` — fetches Cloudflare PoP/colo metadata
 
 ### Adding a New Propagation Job

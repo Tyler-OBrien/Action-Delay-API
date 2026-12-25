@@ -67,6 +67,7 @@ namespace Action_Delay_API_Core.Models.Local
         public GoogleCloudLoadBalancerDelayJobConfig? GoogleCloudLoadBalancerJob { get; set; }
         public GoogleCloudArmorDelayJobConfig? GoogleCloudArmorJob { get; set; }
         public GoogleCloudCDNPurgeDelayJobConfig? GoogleCloudCDNPurgeJob { get; set; }
+        public AWSDelayConfig? AWSDelay { get; set; }
         public BunnyEdgeScriptDelayJobConfig? BunnyEdgeScriptJob { get; set; }
         public BunnyEdgeRuleDelayJobConfig? BunnyEdgeRuleJob { get; set; }
         public BunnyUploadReplicationDelayJobConfig? BunnyUploadReplicationJob { get; set; }
@@ -455,6 +456,62 @@ namespace Action_Delay_API_Core.Models.Local
         public string LbHostname { get; set; }
 
         // Every probe is billed, see BaseJob.RunEveryMinutes. Null = 1.
+        public int? RunEveryMinutes { get; set; }
+    }
+
+    /// <summary>The AWS delay jobs. One key for all four; each job is on when its section is there and not disabled.</summary>
+    public class AWSDelayConfig
+    {
+        public string AccessKeyId { get; set; }
+        public string SecretAccessKey { get; set; }
+
+        public AWSDNSDelayJobConfig? DNS { get; set; }
+        public AWSFunctionDelayJobConfig? Function { get; set; }
+        public AWSPurgeDelayJobConfig? Purge { get; set; }
+        public AWSWAFDelayJobConfig? WAF { get; set; }
+    }
+
+    public class AWSDNSDelayJobConfig : BaseConfig
+    {
+        public string HostedZoneId { get; set; }
+        public string RecordName { get; set; }
+        public string NameServer { get; set; }
+
+        // Every query is billed, see BaseJob.RunEveryMinutes. Null = 5.
+        public int? RunEveryMinutes { get; set; }
+    }
+
+    public class AWSFunctionDelayJobConfig : BaseConfig
+    {
+        public string FunctionName { get; set; }
+
+        // Address the function answers on.
+        public string Url { get; set; }
+
+        // Every probe is billed, see BaseJob.RunEveryMinutes. Null = 5.
+        public int? RunEveryMinutes { get; set; }
+    }
+
+    public class AWSPurgeDelayJobConfig : BaseConfig
+    {
+        // Bucket behind the distribution, and the object in it the job rewrites each run.
+        public string BucketName { get; set; }
+        public string ObjectName { get; set; }
+        public string DistributionId { get; set; }
+        public string Hostname { get; set; }
+
+        // Purges after the first 1,000 a month are billed, see BaseJob.RunEveryMinutes. Null = 20.
+        public int? RunEveryMinutes { get; set; }
+    }
+
+    public class AWSWAFDelayJobConfig : BaseConfig
+    {
+        // Web ACL of a distribution used for nothing else: the job blocks everybody on it while it runs.
+        public string WebAclName { get; set; }
+        public string WebAclId { get; set; }
+        public string Url { get; set; }
+
+        // The free plan has 1 million requests a month, see BaseJob.RunEveryMinutes. Null = 30.
         public int? RunEveryMinutes { get; set; }
     }
 
