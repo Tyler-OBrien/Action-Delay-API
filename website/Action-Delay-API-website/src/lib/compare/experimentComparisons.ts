@@ -19,6 +19,14 @@ add('featured-hosted-applications','applications','Hosted applications','How do 
 add('perf-variant-compute-functions-uncached-10kb','compute','Edge code response','How quickly does edge code return a nominal 10 kB response? Includes the HTTP request path; this is not a CPU benchmark.',[
   'cloudflare-worker-uncached-10kb','bunny-scripts-uncached-10kb','fastly-compute-uncached-10kb',
 ],'Providers');
+add('perf-edge-code-with-cloudfront','compute','Edge code response · with CloudFront Functions','The same edge code tests plus CloudFront Functions, which returns a few words instead of about 10 kB; values are descriptive.',[
+  'cloudflare-worker-uncached-10kb','bunny-scripts-uncached-10kb','fastly-compute-uncached-10kb','aws-cloudfront-functions-helloworld',
+],'Providers',{descriptive:true});
+add('perf-workers-languages','compute','Workers · JavaScript and Python','A hello-world response from each, on a fresh connection every time.',[
+  'cloudflare-worker-uncached-hello-world-nokeepalive','cloudflare-python-worker-uncached-hello-world-nokeepalive',
+],'Languages');
+add('perf-workers-plans','compute','Workers by zone plan','The same script on Free, Pro, Business and Enterprise zones. The plan can change which data center answers; see Routing.',[
+  'free-plan','pro-plan','business-plan'].map(p=>`cloudflare-worker-uncached-10kb-${p}`).concat('cloudflare-worker-uncached-10kb'),'Plans',{descriptive:true});
 add('perf-us-applications','applications','Prewarmed applications from US probes','How quickly does an ASP.NET Core hello-world application respond from the same nine US probes? Hosting placement differs.',[
   'cloudflare-containers-uncached-hello-world','googlecloud-run-uncached-hello-world','aws-lambda-uncached-hello-world','azure-containerapp-uncached-hello-world',
 ],'Providers');
@@ -35,6 +43,8 @@ for (const op of ['upload','download']) {
   for (const region of ['enam','wnam']) add(`perf-variant-object-storage-${op}-${region}-10kb`,'storage',`S3 ${op} · ${region.toUpperCase()}`,
     `10,000-byte ${op}s using the S3 API. Filtered to common configured probe locations; backend placements differ.`,
     region === 'enam' ? [`cloudflare-r2-enam-${op}-10kb`,`aws-storage-enam-${op}-10kb`,`googlecloud-storage-enam-${op}-10kb`,`xenyth-os-iad-${op}-10kb`] : [`cloudflare-r2-wnam-${op}-10kb`,`backblaze-b2-wnam-${op}-10kb`], 'Providers');
+  add(`perf-variant-object-storage-${op}-eeur-10kb`,'storage',`S3 ${op} · Europe`,'10,000-byte transfers using the S3 API, from the three probe locations both share. R2 in Eastern Europe, Bunny Storage in Frankfurt.',
+    [`cloudflare-r2-eeur-${op}-10kb`,`bunny-ssdstorage-s3${op}-10kb`],'Providers',{descriptive:true});
   add(`perf-region-r2-${op}`,'storage',`R2 S3 ${op} by configured region`,'Each configured bucket is tested from its own regional probe cohort. Differences combine probe geography and backend placement.',
     ['enam','wnam','weur','eeur','apac','oc'].map(r=>`cloudflare-r2-${r}-${op}-10kb`),'Regions',{regional:true,descriptive:true});
   add(`perf-payload-r2-${op}`,'storage',`R2 S3 ${op} by payload size`,'100 B, 10,000 B and 1,000,000 B objects from the same western European probes. Payload sizes differ; values are descriptive.',
@@ -47,6 +57,11 @@ add('bunny-upload-access','storage','Bunny upload access method','HTTP storage A
 ],'Access method');
 add('perf-payload-kv-read','kv','KV reads by payload size','100 B, 10,000 B and 1,000,000 B values with a 60-second cache TTL. Short TTL does not guarantee a cache miss.',
   ['100b','10kb','1mb'].map(s=>`cloudflare-kv-uncached-${s}`),'Payload sizes',{descriptive:true});
+add('perf-payload-kv-write','kv','KV writes by payload size','100 B, 10,000 B and 1,000,000 B values from the same probes. Each time is until KV answers the write, not until other locations can read it.',
+  ['100b','10kb','1mb'].map(s=>`cloudflare-kv-upload-${s}`),'Payload sizes',{descriptive:true});
+add('perf-kv-providers-read','kv','KV reads · Cloudflare and Fastly','10,000-byte values read through each provider\'s edge code. Caching differs; values are descriptive.',[
+  'cloudflare-kv-cached-10kb','fastly-kv-cached-10kb',
+],'Providers',{descriptive:true});
 add('perf-do-storage','kv','Durable Object storage writes','SQLite-backed versus KV-backed storage writes, including transactions, storage sync, and the Worker-to-object path. Uses their common 15 probes.',[
   'cloudflare-durableobjects-sqlite-upload-10kb','cloudflare-durableobjects-kv-upload-10kb',
 ],'Storage backends');
@@ -55,9 +70,9 @@ add('perf-region-d1','sql','D1 queries by configured region','Each database uses
 add('perf-d1-replicas','sql','D1 replica query preparation','Compare database prewarming with connection-only prewarming, restricted to the same six probes. This does not guarantee cold database requests.',[
   'cloudflare-d1-read-replicas','cloudflare-d1-read-replicas-coldstart',
 ],'Query preparation',{descriptive:true});
-for (const [suffix,title] of [['worker','Reads'],['worker-storageselect','Expensive queries'],['upload-worker-10kb','Writes']]) add(`perf-database-${suffix}`,'sql',`D1 and Turso · ${title}`,
+for (const [suffix,title] of [['worker','Reads'],['worker-storageselect','Expensive queries'],['upload-worker-10kb','Writes']]) add(`perf-database-${suffix}`,'sql',`${suffix === 'worker' ? 'D1, Turso and Bunny Database' : 'D1 and Turso'} · ${title}`,
   'Eastern US database experiments from common probes. Query/result and warmup equivalence are unverified; no automatic ranking.',[
-    `cloudflare-d1-enam-${suffix}`,`turso-db-enam-${suffix}`,
+    `cloudflare-d1-enam-${suffix}`,`turso-db-enam-${suffix}`,...(suffix === 'worker' ? ['bunny-database-enam-script'] : []),
   ],title,{descriptive:true});
 export const EXPERIMENT_COMPARISONS = sets;
 export function experimentSpec(c: ExperimentComparison, available: Set<string> | null, now = Date.now()): CompareSpec | null {

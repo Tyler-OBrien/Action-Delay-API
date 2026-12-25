@@ -1,4 +1,4 @@
-import { PROPAGATION_COMPARISONS, PROPAGATION_JOBS } from './propagation';
+import { PROPAGATION_COMPARISONS, PROPAGATION_JOBS, propagationProvider } from './propagation';
 import { experiment, type Experiment } from './experiments';
 import { EXPERIMENT_COMPARISONS, experimentSpec } from './experimentComparisons';
 import { sourceLabel } from "./labels";
@@ -114,7 +114,7 @@ export function buildPresets(ctx: PresetContext): Preset[] {
   const delayNames = new Set(visible(ctx.delayJobs).map((j) => j.internalJobName));
   for (const comparison of PROPAGATION_COMPARISONS) {
     const jobs = comparison.jobs.filter(id => delayNames.has(id));
-    if (new Set(jobs.map(id => /^(google|aws)/.exec(id)?.[0] ?? 'cloudflare')).size < 2) continue;
+    if (new Set(jobs.map(propagationProvider)).size < 2) continue;
     if (comparison.id === 'propagation-google-cloudflare' && new Set(jobs.map(id=>PROPAGATION_JOBS[id].purpose)).size < 2) continue;
     presets.push({id:comparison.id, topic:'propagation', group:'Propagation', breakdown:comparison.label,
       label:comparison.label, description:comparison.description,

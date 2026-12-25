@@ -189,6 +189,11 @@ the WebSocket comparisons — and adding one is a literal plus nothing else. Cur
 are checked against a cheap discovery query (`maxPoints:1` returns one row per distinct
 source) so a renamed source drops its preset instead of rendering a blank chart.
 
+**Delay jobs across providers** are in `propagation.ts`: a new job that matches one at another provider gets a line in
+`PROPAGATION_JOBS` and its id in a `PROPAGATION_COMPARISONS` entry, and a row in `SAME_CHANGE` (`data/sites.ts`) for the
+job pages and the switcher. `test:compare` fails if the second has a change the first lacks. The Fastly KV write test is left
+out on purpose: it answers as fast as a response without storage, so it isn't comparable.
+
 **Perf presets group by variant, not category.** Category was too coarse: "Object Storage"
 spans 45x because it puts an 8ms cached read next to a 356ms upload. The comparable axis is
 (category, operation, variantLabel) from `perfVariant()` — same operation, payload and

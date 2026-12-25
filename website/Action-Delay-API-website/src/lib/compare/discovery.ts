@@ -8,6 +8,7 @@ export type MetricChoices = {id:string;metrics:{metric:string;op:Op;label?:strin
 export interface DiscoveryEntry {key:string; preset:Preset; group:string; title:string; description:string; metric:string; curated:boolean; sources:string[]; searchText:string}
 export const DISCOVERY_STARTS = [
   {id:'propagation-google-cloudflare',title:'Google vs Cloudflare propagation',description:'Compare DNS updates, blocking rules and redirect changes across both providers.'},
+  {id:'propagation-edge-code',title:'Edge code deploys',description:'How long until new code runs everywhere on Workers, Edge Scripting and CloudFront Functions.'},
   {id:'perf-region-r2-upload',title:'R2 uploads across regions',description:'Compare configured buckets, each tested from its regional probe locations.'},
   {id:'r2-access-enam',title:'R2: S3 versus Worker binding',description:'Upload the same payload through two access paths from eastern North American probes.'},
   {id:'perf-d1-replicas',title:'D1 replica preparation',description:'Compare database prewarming with connection-only prewarming.'},

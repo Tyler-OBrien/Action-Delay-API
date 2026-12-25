@@ -7,6 +7,7 @@ export function delayLabel(id: string) {
   if (id === "dns") return "Cloudflare · DNS propagation · Paid";
   if (id === "dnsfree") return "Cloudflare · DNS propagation · Free";
   if (id === "cron") return "Workers Cron · once-per-minute schedule";
+  if (id === "bunnystoragereplication") return "Bunny Storage · Replication";
   if (PROPAGATION_JOBS[id]) return PROPAGATION_JOBS[id].label;
   return DELAY_CATEGORIES.flatMap(c => c.items).find(j => j.jobName === id)?.name ?? humanize(id);
 }

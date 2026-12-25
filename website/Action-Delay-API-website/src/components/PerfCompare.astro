@@ -29,10 +29,12 @@ async function jobs(type: string): Promise<Job[]> {
 	}
 }
 
-const [cloudflareJobs, googleJobs, awsJobs, allPerfJobs, aiJobs, locResp, medians] = await Promise.all([
+const [cloudflareJobs, bunnyJobs, googleJobs, awsJobs, fastlyJobs, allPerfJobs, aiJobs, locResp, medians] = await Promise.all([
 	jobs("CloudflareDelay"),
+	jobs("BunnyDelay"),
 	jobs("GoogleDelay"),
 	jobs("AWSDelay"),
+	jobs("FastlyDelay"),
 	jobs("Perf"),
 	jobs("ai"),
 	fetch(`${API_BASE}/v2/locations`).catch(() => null),
@@ -42,7 +44,7 @@ const [cloudflareJobs, googleJobs, awsJobs, allPerfJobs, aiJobs, locResp, median
 const perfJobs = allPerfJobs.filter((job) => !isStopped(job));
 const typical = new Map(medians.filter((m) => m.period === "Last 1 Day").map((m) => [m.job_name, Number(m.median_run_length)]));
 
-const delayJobs = [...new Map([...cloudflareJobs, ...googleJobs, ...awsJobs].map(job => [job.internalJobName, job])).values()];
+const delayJobs = [...new Map([...cloudflareJobs, ...bunnyJobs, ...googleJobs, ...awsJobs, ...fastlyJobs].map(job => [job.internalJobName, job])).values()];
 
 let locations: LocationInfo[] = [];
 if (locResp?.ok) {
