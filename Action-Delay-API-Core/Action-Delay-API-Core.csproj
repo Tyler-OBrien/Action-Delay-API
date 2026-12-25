@@ -50,6 +50,8 @@
     <PackageReference Include="GraphQL.Client" Version="6.1.0" />
     <PackageReference Include="GraphQL.Client.Serializer.SystemTextJson" Version="6.1.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
+    <!-- Core compiles against this; without it, projects that use Core get the older one Npgsql asks for and fail to load it. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.1" />
     <!-- EF 11's dotnet-ef needs Design referenced directly by the startup project (migrations run from Core). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
       <PrivateAssets>all</PrivateAssets>
