@@ -32,6 +32,6 @@ const PERF_PREFIX = forSite({ cloudflare: "", google: "googlecloud-", aws: "aws-
 /** Performance tests this site lists and has pages for. */
 export const ownPerfTest = (internalJobName: string) => internalJobName.toLowerCase().startsWith(PERF_PREFIX);
 
-/** Pages and endpoints that only the main site has. */
-const MAIN_ONLY = /^\/(ai|routing|routing-beta|routing-digest|digest|compare)(\/|\.md$|$)|^\/api\/(compare|digest|routing-live|routing-summary|served-from)(\/|$)/;
+/** Pages and endpoints that only the main site has. /api/compare itself is on all of them: job pages draw charts from it. */
+const MAIN_ONLY = /^\/(ai|routing|routing-beta|routing-digest|digest|compare)(\/|\.md$|$)|^\/api\/(compare\/.+|digest|routing-live|routing-summary|served-from)(\/|$)/;
 export const notOnThisSite = (pathname: string) => !isMain && MAIN_ONLY.test(pathname);
