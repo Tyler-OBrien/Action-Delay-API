@@ -1,5 +1,5 @@
 import type { StatusConfig } from "../../models/types";
-import { isGoogle } from "../lib/provider";
+import { forSite } from "../lib/provider";
 
 /**
  * Single source of truth for how jobs are grouped across the site.
@@ -37,6 +37,13 @@ const GOOGLE_CATEGORIES: DelayCategory[] = [
   { key: "networking", name: "Load Balancing", items: [{ jobName: "googlelb", name: "Load Balancer URL Map Update Delay" }] },
   { key: "security", name: "Security", items: [{ jobName: "googlearmor", name: "Cloud Armor Rule Update Delay" }] },
   { key: "cache", name: "Cache", items: [{ jobName: "googlepurge", name: "Cloud CDN Purge Delay" }] },
+];
+
+const AWS_CATEGORIES: DelayCategory[] = [
+  { key: "dns", name: "DNS", items: [{ jobName: "awsdns", name: "Route 53 Update Delay" }] },
+  { key: "compute", name: "Edge Code", items: [{ jobName: "awsfunction", name: "CloudFront Function Deploy Delay" }] },
+  { key: "security", name: "Security", items: [{ jobName: "awswaf", name: "WAF Rule Update Delay" }] },
+  { key: "cache", name: "Cache", items: [{ jobName: "awspurge", name: "CloudFront Purge Delay" }] },
 ];
 
 /** Ordered delay-job categories. `jobName` here is the job's internalJobName. */
@@ -92,7 +99,9 @@ const CLOUDFLARE_CATEGORIES: DelayCategory[] = [
 ];
 
 /** The categories of the provider this site is about. */
-export const DELAY_CATEGORIES = isGoogle ? GOOGLE_CATEGORIES : CLOUDFLARE_CATEGORIES;
+export const DELAY_CATEGORIES = forSite({ cloudflare: CLOUDFLARE_CATEGORIES, google: GOOGLE_CATEGORIES, aws: AWS_CATEGORIES });
+
+const GOOGLE_PROPAGATION = ["googledns", "googlearmor", "googlelb", "googlepurge"];
 
 /**
  * Delay jobs that measure config propagation to the edge: the subclasses of
@@ -101,10 +110,12 @@ export const DELAY_CATEGORIES = isGoogle ? GOOGLE_CATEGORIES : CLOUDFLARE_CATEGO
  * workerlogs/logpush/analytics are log and analytics pipeline lag — so those
  * are kept out of fleet-wide and regional aggregates.
  */
-export const PROPAGATION_DELAY_JOBS = new Set<string>([
-  ...(isGoogle ? [] : ["worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "customhostnames"]),
-  "googledns", "googlearmor", "googlelb", "googlepurge",
-]);
+export const PROPAGATION_DELAY_JOBS = new Set<string>(forSite({
+  // The main site had the Google jobs before they got a site of their own
+  cloudflare: ["worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "customhostnames", ...GOOGLE_PROPAGATION],
+  google: GOOGLE_PROPAGATION,
+  aws: ["awsdns", "awsfunction", "awswaf", "awspurge"],
+}));
 
 /** Jobs that exist in the API but should never be shown to users. */
 export const HIDDEN_JOBS = new Set<string>(["workertesting"]);

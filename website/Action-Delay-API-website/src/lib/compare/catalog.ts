@@ -170,7 +170,7 @@ export const FAMILIES: FamilyDef[] = [
   {
     id: "workersDelay",
     label: "Propagation delay",
-    description: "Propagation delay for Cloudflare and Google configuration changes, per job.",
+    description: "Propagation delay for Cloudflare, Google and AWS configuration changes, per job.",
     rawOnly: false,
     metrics: [RUN_LENGTH, API_LATENCY],
     dimensions: [JOB_NAME],

@@ -13,7 +13,7 @@ import { formatDuration } from '../../lib/duration';
 import { dayLabel } from '../../lib/history';
 import { locationDelays } from '../../lib/locationDelays';
 import { asnLabel, liveStatus, type LiveStatus } from '../../lib/locationStatus';
-import { isGoogle, PROVIDER, STEADY_JOB } from '../../lib/provider';
+import { isMain, PROVIDER, STEADY_JOB } from '../../lib/provider';
 import { API_URL, SITE_NAME, SITE_URL } from '../../lib/site';
 
 const asked = (Astro.params.name ?? '').toLowerCase();
@@ -63,9 +63,9 @@ const facts = loc ? [
 	['Region', region],
 	['Hosted by', known(loc.provider)],
 	['Network', loc.asn > 0 ? asnLabel(loc.asn) : null],
-	['Cloudflare data center', !isGoogle && loc.iata ? `${loc.iata}${loc.coloFriendlyLocationName ? ` · ${loc.coloFriendlyLocationName}` : ''}` : null],
-	['Path to Cloudflare', !isGoogle && known(loc.pathToCf) ? PATHS[loc.pathToCf] ?? loc.pathToCf : null],
-	['Latency to Cloudflare', !isGoogle && loc.cfLatency >= 0 ? `${loc.cfLatency.toFixed(1)} ms` : null],
+	['Cloudflare data center', isMain && loc.iata ? `${loc.iata}${loc.coloFriendlyLocationName ? ` · ${loc.coloFriendlyLocationName}` : ''}` : null],
+	['Path to Cloudflare', isMain && known(loc.pathToCf) ? PATHS[loc.pathToCf] ?? loc.pathToCf : null],
+	['Latency to Cloudflare', isMain && loc.cfLatency >= 0 ? `${loc.cfLatency.toFixed(1)} ms` : null],
 ].filter((fact): fact is [string, string] => !!fact[1]) : [];
 
 const nearby = loc
@@ -81,7 +81,7 @@ const changeText = (change: number | null) => {
 
 const title = loc ? `${loc.locationName} probe, ${place}` : 'Location';
 const description = loc
-	? `How long ${PROVIDER} changes take to show up from ${place}: delay per job against every other location${isGoogle ? '' : ', and which Cloudflare data center serves it'}.`
+	? `How long ${PROVIDER} changes take to show up from ${place}: delay per job against every other location${!isMain ? '' : ', and which Cloudflare data center serves it'}.`
 	: '';
 const url = loc ? `${SITE_URL}/locations/${loc.locationName}/` : '';
 const structured = loc ? [
@@ -146,7 +146,7 @@ const structured = loc ? [
 
 		{delays && <HistoryTable rows={delays.steady} noun="delay" heading={`${STEADY_JOB.what} seen from ${loc!.locationName}, last 7 days`} open />}
 
-		{loc && !isGoogle && (
+		{loc && isMain && (
 			<details id="served-from" class="surface p-4" open>
 				<summary class="cursor-pointer font-semibold text-lg mb-3">Where it's served from</summary>
 				<ServedFromPanel detailsId="served-from" location={loc.locationName} client:only="preact" />

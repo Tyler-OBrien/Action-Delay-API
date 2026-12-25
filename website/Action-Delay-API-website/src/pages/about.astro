@@ -2,11 +2,11 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 
 import Hero from '../components/Hero.astro';
-import { isGoogle, PROVIDER } from '../lib/provider';
+import { forSite, isMain, PROVIDER } from '../lib/provider';
 import { absolute, SITE_NAME } from '../lib/site';
 ---
 
-<BaseLayout title="About | Action-Delay-API" description={isGoogle ? "What Action-Delay-API measures on Google Cloud, how delay and performance jobs work, and who runs it." : "What Action-Delay-API measures, how delay, performance and Workers AI jobs work, and who runs it."} structured={[{ "@type": "AboutPage", name: `About ${SITE_NAME}`, url: absolute("/about/") }]}>
+<BaseLayout title="About | Action-Delay-API" description={isMain ? "What Action-Delay-API measures, how delay, performance and Workers AI jobs work, and who runs it." : `What Action-Delay-API measures on ${PROVIDER}, how delay and performance jobs work, and who runs it.`} structured={[{ "@type": "AboutPage", name: `About ${SITE_NAME}`, url: absolute("/about/") }]}>
 	<div class="stack gap-20">
 		<main id="main-content" tabindex="-1" class="wrapper about">
 			<Hero
@@ -19,7 +19,7 @@ import { absolute, SITE_NAME } from '../lib/site';
 				<h2 class="section-title">Overview</h2>
 				<div class="content">
 					<p>
-						This project monitors delay of various {PROVIDER} updates/operations, and has also expanded into {isGoogle ? '' : 'AI and '}generic performance monitoring, using distributed <a href="/locations/">monitoring locations</a>.
+						This project monitors delay of various {PROVIDER} updates/operations, and has also expanded into {!isMain ? '' : 'AI and '}generic performance monitoring, using distributed <a href="/locations/">monitoring locations</a>.
 					</p>
 				</div>
 			</section>
@@ -27,9 +27,9 @@ import { absolute, SITE_NAME } from '../lib/site';
 				<h2 class="section-title">Job Types</h2>
 				<div class="content">
 					<p>
-						For various delay jobs, such as updating a DNS Record, or updating a {isGoogle ? 'Cloud Armor rule' : 'Worker'}, we perform the update via the {PROVIDER} API and then check from the configured probe locations to measure when the change becomes visible at the edge.
+						For various delay jobs, such as updating a DNS Record, or updating a {forSite({ cloudflare: 'Worker', google: 'Cloud Armor rule', aws: 'CloudFront function' })}, we perform the update via the {PROVIDER} API and then check from the configured probe locations to measure when the change becomes visible at the edge.
 						<br><br>
-						{!isGoogle && <Fragment>Workers AI Performance is also measured from a more limited subset of locations, mostly focused on performance comparison and errors.<br><br></Fragment>}
+						{isMain && <Fragment>Workers AI Performance is also measured from a more limited subset of locations, mostly focused on performance comparison and errors.<br><br></Fragment>}
 						Lastly, there is various performance jobs comparing different cloud platforms and services.
 						<br><br>
 						Please note that none of these are designed to be perfect benchmarks. Delay Jobs focus on showing issues with update propagation and relative delay if you had done the same action at the same time, how long it'd take for you to see the update on edge.
@@ -68,8 +68,8 @@ import { absolute, SITE_NAME } from '../lib/site';
 				<h2 class="section-title">Explore the data</h2>
 				<div class="content">
 					<p>
-						{isGoogle
-							? <Fragment><a href="/delay/">Google Cloud Delay</a> covers Cloud DNS, load balancers, Cloud Armor and cache purges; <a href="/perf/">Performance</a> covers Cloud Run, Cloud Storage and Cloud SQL.</Fragment>
+						{!isMain
+							? <Fragment><a href="/delay/">{PROVIDER} Delay</a> covers {forSite({ cloudflare: '', google: 'Cloud DNS, load balancers, Cloud Armor and cache purges', aws: 'Route 53, CloudFront functions, WAF rules and cache purges' })}; <a href="/perf/">Performance</a> covers {forSite({ cloudflare: '', google: 'Cloud Run, Cloud Storage and Cloud SQL', aws: 'Lambda, S3 and CloudFront Functions' })}.</Fragment>
 							: <Fragment>Explore <a href="/perf/">Performance</a> for service comparisons, WebSocket connection lifetimes and CI runner benchmarks. <a href="/delay/">Cloudflare Delay</a> covers propagation and cron timing; <a href="/routing/">Routing</a> shows which Cloudflare locations the probes reach.</Fragment>}
 					</p>
 				</div>

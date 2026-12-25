@@ -1,26 +1,37 @@
-// Which site this build is. The same code makes delay.chaika.me (Cloudflare) and delay.gcp.chaika.me (Google Cloud):
-// astro.config.mjs sets __SITE__ from CLOUDFLARE_ENV, which also picks the Worker in wrangler.toml. The Google site
-// has the pages that make sense for any provider; Workers AI, routing and the comparison tool stay on the main one.
+// Which site this build is. The same code makes delay.chaika.me (Cloudflare), delay.gcp.chaika.me (Google Cloud) and
+// delay.aws.chaika.me (AWS): astro.config.mjs sets __SITE__ from CLOUDFLARE_ENV, which also picks the Worker in
+// wrangler.toml. The Google and AWS sites have the pages that make sense for any provider; Workers AI, routing and the
+// comparison tool stay on the main one.
 
 import { SITES, type SiteKey } from "../data/sites";
 
-declare const __SITE__: string | undefined;
+/** The sites built from this code. Bunny's is a separate copy. */
+type BuildKey = Exclude<SiteKey, "bunny">;
+declare const __SITE__: BuildKey | undefined;
 
 /** Undefined in the Node test scripts, which test the main site. */
-export const SITE_KEY: SiteKey = typeof __SITE__ !== "undefined" && __SITE__ === "google" ? "google" : "cloudflare";
-export const isGoogle = SITE_KEY === "google";
+export const SITE_KEY: BuildKey = typeof __SITE__ !== "undefined" ? __SITE__ : "cloudflare";
+/** The main site has every page; the others are about one provider. */
+export const isMain = SITE_KEY === "cloudflare";
+/** The one of these that belongs to this site. */
+export const forSite = <T>(values: Record<BuildKey, T>): T => values[SITE_KEY];
 export const SITE = SITES.find((site) => site.key === SITE_KEY)!;
 /** The provider as the pages write it. */
 export const PROVIDER = SITE.name;
 /** The API's type for this provider's delay jobs. */
-export const DELAY_TYPE = isGoogle ? "GoogleDelay" : "CloudflareDelay";
+export const DELAY_TYPE = `${SITE.provider}Delay`;
 /** What a job shows while the provider's API keeps failing. */
-export const API_ERROR = isGoogle ? "API Error" : "CF API Error";
+export const API_ERROR = isMain ? "CF API Error" : "API Error";
 /** A delay job that runs every few minutes at most from every location: stands for "is this location reporting". */
-export const STEADY_JOB = isGoogle ? { job: "googledns", what: "Cloud DNS updates" } : { job: "worker", what: "Worker deploys" };
+export const STEADY_JOB = forSite({
+  cloudflare: { job: "worker", what: "Worker deploys" },
+  google: { job: "googledns", what: "Cloud DNS updates" },
+  aws: { job: "awsdns", what: "Route 53 updates" },
+});
+const PERF_PREFIX = forSite({ cloudflare: "", google: "googlecloud-", aws: "aws-" });
 /** Performance tests this site lists and has pages for. */
-export const ownPerfTest = (internalJobName: string) => !isGoogle || internalJobName.toLowerCase().startsWith("googlecloud-");
+export const ownPerfTest = (internalJobName: string) => internalJobName.toLowerCase().startsWith(PERF_PREFIX);
 
 /** Pages and endpoints that only the main site has. */
 const MAIN_ONLY = /^\/(ai|routing|routing-beta|routing-digest|digest|compare)(\/|\.md$|$)|^\/api\/(compare|digest|routing-live|routing-summary|served-from)(\/|$)/;
-export const notOnThisSite = (pathname: string) => isGoogle && MAIN_ONLY.test(pathname);
+export const notOnThisSite = (pathname: string) => !isMain && MAIN_ONLY.test(pathname);

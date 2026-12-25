@@ -2,8 +2,9 @@ import { defineConfig } from 'astro/config';
 import preact from "@astrojs/preact";
 import cloudflare from "@astrojs/cloudflare";
 import tailwindcss from "@tailwindcss/vite";
-// CLOUDFLARE_ENV=google builds the Google Cloud site (delay.gcp.chaika.me) from the same code: see src/lib/provider.ts.
-const site = process.env.CLOUDFLARE_ENV === "google" ? "google" : "cloudflare";
+// CLOUDFLARE_ENV builds another provider's site from the same code: google (delay.gcp.chaika.me) or aws
+// (delay.aws.chaika.me). See src/lib/provider.ts.
+const site = ["google", "aws"].includes(process.env.CLOUDFLARE_ENV) ? process.env.CLOUDFLARE_ENV : "cloudflare";
 
 // https://astro.build/config
 export default defineConfig({

@@ -1,6 +1,6 @@
 ---
 import Icon from './Icon.astro';
-import { isGoogle } from '../lib/provider';
+import { isMain, SITE } from '../lib/provider';
 const currentYear = new Date().getFullYear();
 ---
 
@@ -10,7 +10,7 @@ const currentYear = new Date().getFullYear();
 			Made With <a href="https://astro.build/">Astro</a>
 			<Icon icon="rocket-launch" size="1.2em" />
 		</p>
-		{isGoogle && <p>Independent, not a Google product</p>}
+		{!isMain && <p>Independent, not affiliated with {SITE.provider}</p>}
 	</div>
 	<p class="socials">
 		<a href="https://github.com/Tyler-OBrien/Action-Delay-API"> GitHub</a>

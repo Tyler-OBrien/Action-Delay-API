@@ -1,4 +1,4 @@
-// The same kind of change at Cloudflare, Bunny and Google, measured the same way from the same locations.
+// The same kind of change at each provider, measured the same way from the same locations.
 
 import { SAME_CHANGE, SITES, type Provider } from "../data/sites";
 import { graphql, timeArgs } from "./graphql";

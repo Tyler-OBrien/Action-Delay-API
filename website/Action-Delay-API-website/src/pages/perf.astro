@@ -1,8 +1,8 @@
 ---
-// The main site compares providers; the Google Cloud site lists its own tests.
+// The main site compares providers; the others list their own tests.
 import PerfCompare from "../components/PerfCompare.astro";
 import PerfOwn from "../components/PerfOwn.astro";
-import { isGoogle } from "../lib/provider";
+import { isMain } from "../lib/provider";
 ---
 
-{isGoogle ? <PerfOwn /> : <PerfCompare />}
+{!isMain ? <PerfOwn /> : <PerfCompare />}

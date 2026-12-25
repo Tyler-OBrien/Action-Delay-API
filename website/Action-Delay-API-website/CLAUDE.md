@@ -15,6 +15,7 @@ pnpm install          # Install dependencies
 pnpm dev              # Dev server at localhost:4321
 pnpm build            # Type-check + build to ./dist (delay.chaika.me)
 pnpm build:google     # The same for the Google Cloud site (delay.gcp.chaika.me)
+pnpm build:aws        # The same for the AWS site (delay.aws.chaika.me)
 pnpm preview          # Preview production build locally
 pnpm pagespreview     # Preview via Wrangler (simulates CF Pages environment)
 ```
@@ -31,14 +32,15 @@ pnpm pagespreview     # Preview via Wrangler (simulates CF Pages environment)
 - `plotly.js-basic-dist-min` is bundled inline (not external) due to SSR/Vite requirements — configured in `astro.config.mjs` under `vite.ssr.noExternal`
 - All Preact graph components must use `client:only="preact"` directive
 
-**Two sites from this code:** delay.chaika.me (Cloudflare) and delay.gcp.chaika.me (Google Cloud, Worker `action-delay-api-website-google`).
-`CLOUDFLARE_ENV=google` at build time picks `[env.google]` in `wrangler.toml` and sets `__SITE__`; `src/lib/provider.ts` turns that into
-`isGoogle`, `PROVIDER`, `DELAY_TYPE` etc. Use those rather than writing "Cloudflare" or `CloudflareDelay` in a shared page. The Google site
-has status, delay, performance (`PerfOwn.astro`, its own `googlecloud-` tests), locations (no PoP or routing columns) and about; `notOnThisSite`
-lists what it answers with a 404. Its texts for agents, sitemap and icons follow the same switch. Bunny's site is a separate copy
-(`../Action-Delay-API-website-bunny`).
+**Three sites from this code:** delay.chaika.me (Cloudflare), delay.gcp.chaika.me (Google Cloud, Worker `action-delay-api-website-google`) and
+delay.aws.chaika.me (AWS, Worker `action-delay-api-website-aws`). `CLOUDFLARE_ENV=google` or `aws` at build time picks `[env.*]` in
+`wrangler.toml` and sets `__SITE__`; `src/lib/provider.ts` turns that into `isMain`, `forSite({ cloudflare, google, aws })`, `PROVIDER`,
+`DELAY_TYPE` etc. Use those rather than writing "Cloudflare" or `CloudflareDelay` in a shared page. The Google and AWS sites have status, delay,
+performance (`PerfOwn.astro`, their own `googlecloud-` or `aws-` tests), locations (no PoP or routing columns) and about; `notOnThisSite`
+lists what they answer with a 404. Texts for agents, sitemap and icons (`public/og-*.png`, `public/*.webmanifest`) follow the same switch.
+Bunny's site is a separate copy (`../Action-Delay-API-website-bunny`).
 
-**Switcher:** `SiteSwitcher.astro` (Cloudflare | Bunny | Google Cloud, above the menu) links each page to the matching one on the other sites
+**Switcher:** `SiteSwitcher.astro` (Cloudflare | Bunny | Google Cloud | AWS, above the menu) links each page to the matching one on the other sites
 (`matchingPath` in `src/data/sites.ts`; a job goes to the same change's job, see `SAME_CHANGE`). Both files are copied as they are into the Bunny
 site: change them together. Checks: `pnpm test:sites`.
 
@@ -249,7 +251,7 @@ within ~0.5s of each other, while hour of day swings ~60% on /delay. The table i
 ### Displays (`components/displays/`, styles in `displays.css`)
 Keep these few and plain: absolute times, no percent changes, and "late" only when it's seconds, since far-away locations are always a little slower.
 - `RunReplay.jsx` — job pages: one run on a map, from `/api/run?job=&at=` (`lib/run.ts`). `?run=<time>` on the page links to a past run. Land dots: `data/landMask.ts`.
-- `Providers.astro` — some job pages: the same change at Cloudflare, Bunny and Google (`lib/providers.ts`).
+- `Providers.astro` — some job pages: the same change at each provider (`lib/providers.ts`).
 - Data comes from adp-proxy through `lib/graphql.ts` (fixed, server-written queries only). `workersDelayRuns` and `workersDelayProbes` include failed runs: filter `runStatus:["Deployed"]` for timings.
 
 ### Live Updates via SignalR
@@ -293,8 +295,8 @@ All requests go to `https://delay.cloudflare.chaika.me`. Key endpoints:
 ## Deployment
 
 - Deploys to Cloudflare Workers (not Pages) via `wrangler.toml`
-- **`pnpm exec wrangler deploy` deploys whichever site was built last.** Google: `pnpm build:google && pnpm exec wrangler deploy`, then `pnpm build`
-  to put `dist` back. A change to shared code needs both deploys
+- **`pnpm exec wrangler deploy` deploys whichever site was built last.** Google: `pnpm build:google && pnpm exec wrangler deploy`, AWS the same with
+  `build:aws`, then `pnpm build` to put `dist` back. A change to shared code needs all three deploys
 - Bindings: `AI` (Workers AI) and the `ADP_GRAPHQL_URL` var, both used only by
   `/api/compare*`. Reach them with `import { env } from "cloudflare:workers"` —
   `Astro.locals.runtime.env` was removed in Astro v6 / `@astrojs/cloudflare` v13

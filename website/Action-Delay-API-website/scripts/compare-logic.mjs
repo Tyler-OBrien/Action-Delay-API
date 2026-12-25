@@ -457,6 +457,7 @@ for(const p of crossProvider) {
 }
 assert.equal(propagationPresets(['dns','dnsfree','waf','pagerule']).length,0);
 assert.equal(propagationPresets(['googledns','googlearmor','googlelb']).length,0);
+assert.equal(propagationPresets(['awsdns','dns']).length,1);
 assert(!propagationPresets(['googledns','dns','waf']).some(p=>p.id==='propagation-blocking-rules'));
 const propagationEntries=resolveDiscovery(crossProvider,[]);
 const propagationOverview=crossProvider.find(p=>p.id==='propagation-google-cloudflare');

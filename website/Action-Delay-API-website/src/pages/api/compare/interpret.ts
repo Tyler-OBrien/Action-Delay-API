@@ -213,14 +213,15 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ error: err instanceof Error ? err.message : "not configured" }, 503);
   }
 
-  const [cloudflare, google, perf, aiJobs, byRegion] = await Promise.all([
+  const [cloudflare, google, aws, perf, aiJobs, byRegion] = await Promise.all([
     jobNames("CloudflareDelay"),
     jobNames("GoogleDelay"),
+    jobNames("AWSDelay"),
     jobNames("Perf"),
     jobNames("ai"),
     locationsByRegion(),
   ]);
-  const delay = { names: [...new Set([...cloudflare.names, ...google.names])], truncated: cloudflare.truncated + google.truncated };
+  const delay = { names: [...new Set([...cloudflare.names, ...google.names, ...aws.names])], truncated: cloudflare.truncated + google.truncated + aws.truncated };
   const dropped = delay.truncated + perf.truncated + aiJobs.truncated;
   if (dropped > 0) {
     // Not fatal, but the model is now choosing from an incomplete list and the

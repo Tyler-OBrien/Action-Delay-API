@@ -6,7 +6,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { performanceLabel } from '../lib/compare/labels';
 import { formatDuration } from '../lib/duration';
 import { typicalTimes } from '../lib/history';
-import { ownPerfTest, PROVIDER } from '../lib/provider';
+import { forSite, ownPerfTest, PROVIDER } from '../lib/provider';
 import { API_URL } from '../lib/site';
 import { isStopped } from '../lib/stopped';
 import Sparkline from './graph/Sparkline.jsx';
@@ -36,7 +36,7 @@ const tests = jobs
 const compare = `${SITES[0].url}/perf/`;
 ---
 
-<BaseLayout title={`${PROVIDER} Performance`} description={`Response times of ${PROVIDER} services (Cloud Run, Cloud Storage and Cloud SQL), measured every minute from probe locations.`}>
+<BaseLayout title={`${PROVIDER} Performance`} description={`Response times of ${PROVIDER} services (${forSite({ cloudflare: '', google: 'Cloud Run, Cloud Storage and Cloud SQL', aws: 'Lambda, S3 and CloudFront Functions' })}), measured every minute from probe locations.`}>
 	<main id="main-content" tabindex="-1" class="wrapper stack gap-8">
 		<Hero title={`${PROVIDER} Performance`} tagline={`How long ${PROVIDER} services take to answer our probe locations.`} align="start">
 			<a href={compare}>Compare with other providers</a>

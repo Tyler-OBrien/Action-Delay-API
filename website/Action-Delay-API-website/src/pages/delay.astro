@@ -13,7 +13,7 @@ import type { Incident } from "../../models/types";
 import { PROPAGATION_DELAY_JOBS, groupJobs } from "../data/jobCategories";
 import ListingOverview from "../components/overview/ListingOverview";
 import { toRow } from "../lib/overviewRows";
-import { DELAY_TYPE, isGoogle, PROVIDER } from "../lib/provider";
+import { DELAY_TYPE, forSite, PROVIDER } from "../lib/provider";
 
 const getJobs = async () => {
   return (
@@ -69,15 +69,20 @@ const facts = overall ? [
   { label: "Location-runs (24h)", value: (overall.normalJobPerLocationRunsLast24H ?? 0).toLocaleString(), sub: "individual edge checks" },
 ] : [];
 
-const words = isGoogle
-  ? {
-      description: "How long Google Cloud changes take to go live right now: Cloud DNS records, load balancer URL maps, Cloud Armor rules and cache purges, with medians and trends.",
-      tagline: "How long a Google Cloud change (a DNS record, a load balancer redirect, a Cloud Armor rule, a cache purge) takes to be live, measured from probe locations worldwide.",
-    }
-  : {
-      description: "How long Cloudflare changes take to reach the edge right now: DNS updates, Worker deploys, WAF and page rules, cache purge, certificates and more, with medians and trends.",
-      tagline: "See the delay between an action being performed (DNS Update, Worker Update, etc) and it being visible on edge from distributed probe locations worldwide.",
-    };
+const words = forSite({
+  google: {
+    description: "How long Google Cloud changes take to go live right now: Cloud DNS records, load balancer URL maps, Cloud Armor rules and cache purges, with medians and trends.",
+    tagline: "How long a Google Cloud change (a DNS record, a load balancer redirect, a Cloud Armor rule, a cache purge) takes to be live, measured from probe locations worldwide.",
+  },
+  aws: {
+    description: "How long AWS changes take to go live right now: Route 53 records, CloudFront functions, WAF rules and cache purges, with medians and trends.",
+    tagline: "How long an AWS change (a Route 53 record, a CloudFront function, a WAF rule, a cache purge) takes to be live, measured from probe locations worldwide.",
+  },
+  cloudflare: {
+    description: "How long Cloudflare changes take to reach the edge right now: DNS updates, Worker deploys, WAF and page rules, cache purge, certificates and more, with medians and trends.",
+    tagline: "See the delay between an action being performed (DNS Update, Worker Update, etc) and it being visible on edge from distributed probe locations worldwide.",
+  },
+});
 
 // A delay category is "degraded" if any member has an active incident,
 // an API error, or is currently marked delayed.

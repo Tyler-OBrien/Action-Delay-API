@@ -1,7 +1,7 @@
 // The files programs look for under /.well-known/, and the MCP server's card. Answered from the middleware, since
 // none of them is a page.
 
-import { isGoogle, PROVIDER } from "../provider";
+import { forSite, isMain, PROVIDER } from "../provider";
 import { API_DOCS_URL, API_URL, MCP_URL, OPENAPI_URL, SITE_NAME, SITE_URL } from "../site";
 import { SKILL_DESCRIPTION, SKILL_MD, SKILL_NAME } from "./docs";
 import { MCP_VERSION, mcpResponse } from "./mcp";
@@ -20,12 +20,12 @@ const HOST = new URL(SITE_URL).host;
 
 const SERVER_CARD = {
   $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
-  name: isGoogle ? "me.chaika.gcp.delay/action-delay-api" : "me.chaika.delay/action-delay-api",
+  name: `${HOST.split(".").reverse().join(".")}/action-delay-api`,
   version: MCP_VERSION,
   title: SITE_NAME,
-  description: isGoogle
-    ? "How long Google Cloud configuration changes take to go live, with history, plus response times of Google Cloud services. Read-only, no sign-in."
-    : "How long Cloudflare configuration changes take to reach the edge, with history, plus response times of cloud platforms and Workers AI models. Read-only, no sign-in.",
+  description: isMain
+    ? "How long Cloudflare configuration changes take to reach the edge, with history, plus response times of cloud platforms and Workers AI models. Read-only, no sign-in."
+    : `How long ${PROVIDER} configuration changes take to go live, with history, plus response times of ${PROVIDER} services. Read-only, no sign-in.`,
   websiteUrl: SITE_URL,
   remotes: [{ type: "streamable-http", url: MCP_URL }],
 };
@@ -39,18 +39,24 @@ const AI_CATALOG = {
       displayName: `${SITE_NAME} MCP server`,
       type: "application/mcp-server-card+json",
       url: `${MCP_URL}/server-card`,
-      representativeQueries: isGoogle
-        ? [
-            "how long does a Google Cloud DNS update take to propagate right now",
-            "how long does a Google Cloud load balancer change take to go live",
-            "how has Cloud Armor rule delay changed over the last month",
-          ]
-        : [
-            "how long does a Cloudflare DNS update take to propagate right now",
-            "is Cloudflare Workers deployment slower than usual today",
-            "how has Cloudflare cache purge delay changed over the last month",
-            "which Workers AI models answer fastest",
-          ],
+      representativeQueries: forSite({
+        cloudflare: [
+          "how long does a Cloudflare DNS update take to propagate right now",
+          "is Cloudflare Workers deployment slower than usual today",
+          "how has Cloudflare cache purge delay changed over the last month",
+          "which Workers AI models answer fastest",
+        ],
+        google: [
+          "how long does a Google Cloud DNS update take to propagate right now",
+          "how long does a Google Cloud load balancer change take to go live",
+          "how has Cloud Armor rule delay changed over the last month",
+        ],
+        aws: [
+          "how long does a Route 53 update take to propagate right now",
+          "how long does a CloudFront invalidation take",
+          "how has AWS WAF rule delay changed over the last month",
+        ],
+      }),
     },
     {
       identifier: `urn:air:${HOST}:action-delay-api:api`,

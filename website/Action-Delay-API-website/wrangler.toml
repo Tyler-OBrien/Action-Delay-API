@@ -43,3 +43,12 @@ routes = [ { pattern = "delay.gcp.chaika.me", custom_domain = true } ]
 
 [env.google.vars]
 ADP_GRAPHQL_URL = "https://delay.cloudflare.chaika.me/api/internal/graphql"
+
+# The AWS site, the same way (pnpm build:aws). chaika.me has all of its 100 Workers custom domains in use, so this one
+# is a route: its proxied DNS record and its certificate were added by hand.
+[env.aws]
+name = "action-delay-api-website-aws"
+routes = [ { pattern = "delay.aws.chaika.me/*", zone_name = "chaika.me" } ]
+
+[env.aws.vars]
+ADP_GRAPHQL_URL = "https://delay.cloudflare.chaika.me/api/internal/graphql"
