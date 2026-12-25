@@ -32,6 +32,15 @@ interface DelayCategory {
   items: { jobName: string; name: string }[];
 }
 
+const BUNNY_CATEGORIES: DelayCategory[] = [
+  { key: "dns", name: "DNS", items: [{ jobName: "bunnydns", name: "DNS Update Delay" }] },
+  { key: "edge", name: "Edge", items: [{ jobName: "bunnyedgerule", name: "Edge Rule Update Delay" }, { jobName: "bunnyedgescript", name: "Edge Script Delay" }] },
+  { key: "cache", name: "Cache", items: [{ jobName: "bunnypurge", name: "Single URL Purge Delay" }] },
+  { key: "storage", name: "Storage", items: [{ jobName: "bunnystoragereplication", name: "Storage Replication Delay" }] },
+  { key: "security", name: "Security", items: [{ jobName: "bunnyshieldrule", name: "Shield WAF Rule Update Delay" }] },
+  { key: "logging", name: "Logging", items: [{ jobName: "bunnylogforwarder", name: "Log Forwarder Delay" }] },
+];
+
 const GOOGLE_CATEGORIES: DelayCategory[] = [
   { key: "dns", name: "DNS", items: [{ jobName: "googledns", name: "Cloud DNS Update Delay" }] },
   { key: "networking", name: "Load Balancing", items: [{ jobName: "googlelb", name: "Load Balancer URL Map Update Delay" }] },
@@ -99,7 +108,7 @@ const CLOUDFLARE_CATEGORIES: DelayCategory[] = [
 ];
 
 /** The categories of the provider this site is about. */
-export const DELAY_CATEGORIES = forSite({ cloudflare: CLOUDFLARE_CATEGORIES, google: GOOGLE_CATEGORIES, aws: AWS_CATEGORIES });
+export const DELAY_CATEGORIES = forSite({ cloudflare: CLOUDFLARE_CATEGORIES, bunny: BUNNY_CATEGORIES, google: GOOGLE_CATEGORIES, aws: AWS_CATEGORIES });
 
 const GOOGLE_PROPAGATION = ["googledns", "googlearmor", "googlelb", "googlepurge"];
 
@@ -113,6 +122,7 @@ const GOOGLE_PROPAGATION = ["googledns", "googlearmor", "googlelb", "googlepurge
 export const PROPAGATION_DELAY_JOBS = new Set<string>(forSite({
   // The main site had the Google jobs before they got a site of their own
   cloudflare: ["worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "customhostnames", ...GOOGLE_PROPAGATION],
+  bunny: ["bunnydns", "bunnyedgerule", "bunnyedgescript", "bunnypurge", "bunnystoragereplication", "bunnyshieldrule"],
   google: GOOGLE_PROPAGATION,
   aws: ["awsdns", "awsfunction", "awswaf", "awspurge"],
 }));

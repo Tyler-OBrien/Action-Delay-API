@@ -27,7 +27,7 @@ import { absolute, SITE_NAME } from '../lib/site';
 				<h2 class="section-title">Job Types</h2>
 				<div class="content">
 					<p>
-						For various delay jobs, such as updating a DNS Record, or updating a {forSite({ cloudflare: 'Worker', google: 'Cloud Armor rule', aws: 'CloudFront function' })}, we perform the update via the {PROVIDER} API and then check from the configured probe locations to measure when the change becomes visible at the edge.
+						For various delay jobs, such as updating a DNS Record, or updating {forSite({ cloudflare: 'a Worker', bunny: 'an edge script', google: 'a Cloud Armor rule', aws: 'a CloudFront function' })}, we perform the update via the {PROVIDER} API and then check from the configured probe locations to measure when the change becomes visible at the edge.
 						<br><br>
 						{isMain && <Fragment>Workers AI Performance is also measured from a more limited subset of locations, mostly focused on performance comparison and errors.<br><br></Fragment>}
 						Lastly, there is various performance jobs comparing different cloud platforms and services.
@@ -69,7 +69,7 @@ import { absolute, SITE_NAME } from '../lib/site';
 				<div class="content">
 					<p>
 						{!isMain
-							? <Fragment><a href="/delay/">{PROVIDER} Delay</a> covers {forSite({ cloudflare: '', google: 'Cloud DNS, load balancers, Cloud Armor and cache purges', aws: 'Route 53, CloudFront functions, WAF rules and cache purges' })}; <a href="/perf/">Performance</a> covers {forSite({ cloudflare: '', google: 'Cloud Run, Cloud Storage and Cloud SQL', aws: 'Lambda, S3 and CloudFront Functions' })}.</Fragment>
+							? <Fragment><a href="/delay/">{PROVIDER} Delay</a> covers {forSite({ cloudflare: '', bunny: 'DNS, edge scripts, edge rules, Shield WAF rules, cache purges, storage replication and log forwarding', google: 'Cloud DNS, load balancers, Cloud Armor and cache purges', aws: 'Route 53, CloudFront functions, WAF rules and cache purges' })}; <a href="/perf/">Performance</a> covers {forSite({ cloudflare: '', bunny: 'Edge Scripting, Storage and Database', google: 'Cloud Run, Cloud Storage and Cloud SQL', aws: 'Lambda, S3 and CloudFront Functions' })}.</Fragment>
 							: <Fragment>Explore <a href="/perf/">Performance</a> for service comparisons, WebSocket connection lifetimes and CI runner benchmarks. <a href="/delay/">Cloudflare Delay</a> covers propagation and cron timing; <a href="/routing/">Routing</a> shows which Cloudflare locations the probes reach.</Fragment>}
 					</p>
 				</div>

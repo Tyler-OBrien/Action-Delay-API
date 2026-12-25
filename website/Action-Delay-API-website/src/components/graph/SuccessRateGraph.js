@@ -3,6 +3,7 @@ import Plotly from 'plotly.js-basic-dist-min'
 import { isDarkMode, themeColors, baseLayout, axis, themeRelayout } from './chartTheme';
 import { completeBuckets } from './analytics';
 import { ALL_DATA_START, initialGraphState, useSharedRangeSync } from '../../lib/timeRange';
+import { API_URL } from '../../lib/provider';
 
 // Success-rate-over-time graph for a single job (used on AI job detail pages).
 // Fetches the /successrate endpoint and plots % successful runs per bucket on a
@@ -33,7 +34,7 @@ async function fetchSuccessRate(jobName, start, end) {
   if (new Date(end) > datetimeNow) endParam = datetimeNow.toISOString();
 
   const encJob = jobName.replaceAll('/', '%2F');
-  const url = `https://delay.cloudflare.chaika.me/v2/jobs/${encJob}/successrate` +
+  const url = `${API_URL}/v2/jobs/${encJob}/successrate` +
     `?StartDateTime=${startParam}&EndDateTime=${endParam}`;
   {
     const resp = await fetch(url);

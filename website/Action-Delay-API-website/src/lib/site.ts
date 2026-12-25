@@ -1,7 +1,7 @@
 // What the site is called and where it and its API live, for everything that has to write a full URL:
 // canonical links, the sitemap, llms.txt and the files agents discover the site through.
 
-import { forSite, isMain, SITE } from "./provider";
+import { API_URL, forSite, isMain, SITE } from "./provider";
 
 export const SITE_URL = SITE.url;
 export const SITE_NAME = isMain ? "Action-Delay-API" : `Action-Delay-API for ${SITE.name}`;
@@ -13,6 +13,10 @@ export const SITE_SUMMARY = forSite({
     "deploy, a WAF rule, a cache purge and more) and times how long it takes to become visible at the edge from " +
     "probe locations around the world. It also measures response times of cloud platforms and storage services, " +
     "and the latency and errors of Workers AI models. It is independently run and not a Cloudflare product.",
+  bunny: "Action-Delay-API makes a real change through the Bunny (bunny.net) API about once a minute (a DNS record, an " +
+    "edge script, an edge rule, a Shield WAF rule, a cache purge, a storage upload) and times how long it takes to " +
+    "become visible at the edge from probe locations around the world. It also measures response times of Bunny's Edge " +
+    "Scripting, storage and database. It is independently run and not a Bunny product.",
   google: "Action-Delay-API makes a real change through the Google Cloud API every few minutes (a Cloud DNS record, a " +
     "load balancer's URL map, a Cloud Armor rule, a Cloud CDN purge) and times how long it takes to become visible from probe locations " +
     "around the world. It also measures response times of Cloud Run, Cloud Storage and Cloud SQL. It is " +
@@ -24,7 +28,7 @@ export const SITE_SUMMARY = forSite({
 });
 
 /** The public API. It is read-only, needs no key and answers JSON. */
-export const API_URL = "https://delay.cloudflare.chaika.me";
+export { API_URL };
 export const OPENAPI_URL = `${API_URL}/swagger/v1/swagger.json`;
 export const API_DOCS_URL = `${API_URL}/swagger/index.html`;
 export const SOURCE_URL = "https://github.com/Tyler-OBrien/Action-Delay-API";

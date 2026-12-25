@@ -1,8 +1,8 @@
 import { inProgressAfterMs } from '../data/jobHealth';
 import { statusDuration as runLengthDisplayFormat } from '../lib/duration';
-import { DELAY_TYPE, PROVIDER } from '../lib/provider';
+import { API_URL, DELAY_TYPE, PROVIDER } from '../lib/provider';
 const connection = new signalR.HubConnectionBuilder()
-  .withUrl("https://delay.cloudflare.chaika.me/v2/jobs/signalr", {
+  .withUrl(`${API_URL}/v2/jobs/signalr`, {
     transport: signalR.HttpTransportType.WebSockets,
     skipNegotiation: true,
   })
@@ -78,7 +78,7 @@ setInterval(async () => {
   try {
     const getJobs = await (
       await fetch(
-        `https://delay.cloudflare.chaika.me/v2/jobs/type/${DELAY_TYPE}`
+        `${API_URL}/v2/jobs/type/${DELAY_TYPE}`
       )
     ).json();
     for (const newJobData of getJobs.data) {
@@ -109,7 +109,7 @@ setInterval(async () => {
       return (
         await (
           await fetch(
-            `https://delay.cloudflare.chaika.me/v2/incidents/type/${DELAY_TYPE}`
+            `${API_URL}/v2/incidents/type/${DELAY_TYPE}`
           )
         ).json()
       ).data;

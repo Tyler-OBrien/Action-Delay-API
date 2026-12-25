@@ -1,5 +1,5 @@
 // One time range shared by every graph on a job detail page, driven by the
-// selector in the job info strip. Kept in sync with the Bunny site's copy.
+// selector in the job info strip.
 //
 // Islands can be bundled separately, so the state lives on `window` and changes
 // are broadcast with a DOM event rather than held in a module variable. The URL

@@ -3,6 +3,7 @@ import { useEffect, useState, useRef } from 'react';
 import Plotly from 'plotly.js-basic-dist-min'
 import { isDarkMode, themeColors, baseLayout, axis, themeRelayout } from './chartTheme';
 import { seriesFromResponse } from './analytics';
+import { API_URL } from '../../lib/provider';
 
 // Per-location multi-line latency graph. Like RegionGraph, but one line per edge
 // location (PoP) instead of per region — used on AI job detail pages, where a job
@@ -37,7 +38,7 @@ const LOCATION_COLORS = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', 
 async function fetchLocations(jobName) {
   const encJob = jobName.replaceAll('/', '%2F');
   {
-    const resp = await fetch(`https://delay.cloudflare.chaika.me/v2/jobs/${encJob}/locations`);
+    const resp = await fetch(`${API_URL}/v2/jobs/${encJob}/locations`);
     if (!resp.ok) throw new Error(`Chart request failed (${resp.status})`);
     const json = await resp.json();
     return (json.data ?? []).map(l => l.locationName).filter(Boolean);
@@ -51,7 +52,7 @@ async function fetchLocationData(jobName, location, start, end, metric) {
   if (new Date(end) > datetimeNow) endParam = datetimeNow.toISOString();
 
   const encJob = jobName.replaceAll('/', '%2F');
-  const url = `https://delay.cloudflare.chaika.me/v2/jobs/${encJob}/locations/${location}/analytics` +
+  const url = `${API_URL}/v2/jobs/${encJob}/locations/${location}/analytics` +
     `?StartDateTime=${startParam}&EndDateTime=${endParam}&Metrics=${metric}`;
   {
     const resp = await fetch(url);

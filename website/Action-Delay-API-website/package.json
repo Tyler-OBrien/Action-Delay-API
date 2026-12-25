@@ -8,6 +8,8 @@
     "build": "astro check && astro build",
     "build:google": "CLOUDFLARE_ENV=google pnpm build",
     "build:aws": "CLOUDFLARE_ENV=aws pnpm build",
+    "build:bunny": "CLOUDFLARE_ENV=bunny pnpm build && node scripts/bunny.mjs bundle",
+    "deploy:bunny": "node scripts/bunny.mjs deploy",
     "preview": "astro preview",
     "astro": "astro",
     "pagespreview": "wrangler pages dev ./dist",
@@ -15,7 +17,7 @@
     "test:overview": "node --loader ./scripts/compare-loader.mjs scripts/overview-logic.mjs",
     "test:routing": "node --loader ./scripts/compare-loader.mjs scripts/routing-logic.mjs",
     "test:digest": "node --loader ./scripts/compare-loader.mjs scripts/digest-logic.mjs",
-    "test:sites": "node --loader ./scripts/compare-loader.mjs scripts/sites-logic.mjs",
+    "test:sites": "node --loader ./scripts/compare-loader.mjs scripts/sites-logic.mjs && node --loader ./scripts/compare-loader.mjs scripts/bunny-logic.mjs",
     "test:markdown": "node --loader ./scripts/compare-loader.mjs scripts/markdown-logic.mjs",
     "probe:compare": "node --loader ./scripts/compare-loader.mjs scripts/compare-live.mjs",
     "test:compare:mutations": "node scripts/compare-mutations.mjs",
@@ -29,6 +31,7 @@
     "@astrojs/check": "^0.9.12",
     "@astrojs/cloudflare": "^14.4.11",
     "@astrojs/preact": "^6.1.7",
+    "@deno/astro-adapter": "0.5.2",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.5.2",
     "plotly.js-basic-dist-min": "^3.0.1",
@@ -42,6 +45,7 @@
     "react-dom": "npm:@preact/compat@latest"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "vite-bundle-analyzer": "^0.10.6",
     "wrangler": "^4.175.0"
   },

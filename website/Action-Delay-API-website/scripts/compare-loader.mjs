@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { readFile } from 'node:fs/promises';
 export async function resolve(specifier, context, nextResolve) {
+  if (specifier === 'cloudflare:workers') return nextResolve(new URL('../src/lib/bunnyEnv.ts', import.meta.url).href, context);
   try { return await nextResolve(specifier, context); } catch (error) {
     if (specifier.startsWith('.')) return nextResolve(specifier + '.ts', context);
     throw error;

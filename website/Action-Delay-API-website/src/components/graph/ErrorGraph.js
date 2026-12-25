@@ -3,6 +3,7 @@ import * as Plotly from 'plotly.js-basic-dist-min'
 import { isDarkMode, themeColors, baseLayout, axis, ERROR_COLORS } from './chartTheme';
 import { completeBuckets } from './analytics';
 import { initialGraphState, setSharedRange, useSharedRangeSync } from '../../lib/timeRange';
+import { API_URL } from '../../lib/provider';
 
 const SELECT_OPTIONS = [
   { value: 30 * 60 * 1000, label: 'Last 30 minutes' },
@@ -211,7 +212,7 @@ const ErrorGraph = ({ endpoint = 'api/errors', label = 'Error Graph', fullscreen
         (timeRange === Number.MAX_VALUE ? new Date(2023, 8).getTime() : endDateFetch - timeRange);
 
       const response = await fetch(
-        `https://delay.cloudflare.chaika.me/${endpoint}?` +
+        `${API_URL}/${endpoint}?` +
         `StartDateTime=${new Date(startDateFetch).toISOString()}&` +
         `EndDateTime=${new Date(Math.min(endDateFetch, Date.now())).toISOString()}&` +
         `Metrics=AvgRunLength`

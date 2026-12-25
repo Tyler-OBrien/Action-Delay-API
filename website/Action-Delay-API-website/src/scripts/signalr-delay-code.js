@@ -1,6 +1,6 @@
 import { inProgressAfterMs } from '../data/jobHealth';
 import { formatDuration as formatTime, durationParts as formatTimeReturnUnit, rawDuration } from '../lib/duration';
-import { API_ERROR, DELAY_TYPE } from '../lib/provider';
+import { API_ERROR, API_URL, DELAY_TYPE } from '../lib/provider';
 // Strip any stale value-good|elevated|bad class — the value text is no longer color-coded.
 function applyHealthClass(el) {
   if (!el) return;
@@ -8,7 +8,7 @@ function applyHealthClass(el) {
 }
 
 const connection = new signalR.HubConnectionBuilder()
-  .withUrl("https://delay.cloudflare.chaika.me/v2/jobs/signalr", {
+  .withUrl(`${API_URL}/v2/jobs/signalr`, {
     transport: signalR.HttpTransportType.WebSockets,
     skipNegotiation: true,
   })
@@ -88,7 +88,7 @@ setInterval(async () => {
   try {
     const getJobs = await (
       await fetch(
-        `https://delay.cloudflare.chaika.me/v2/jobs/type/${DELAY_TYPE}`
+        `${API_URL}/v2/jobs/type/${DELAY_TYPE}`
       )
     ).json();
     for (const newJobData of getJobs.data) {
@@ -118,7 +118,7 @@ setInterval(async () => {
   try {
     const getAnalytics = await (
       await fetch(
-        `https://delay.cloudflare.chaika.me/v1/quick/QuickAnalytics/type/${DELAY_TYPE}`
+        `${API_URL}/v1/quick/QuickAnalytics/type/${DELAY_TYPE}`
       )
     ).json();
     globalThis.jobStats = getAnalytics;

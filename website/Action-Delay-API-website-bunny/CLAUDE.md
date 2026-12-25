@@ -1,5 +1,7 @@
 # CLAUDE.md — Bunny site
 
+**Not in use since 2026-12-25.** delay.bunny.chaika.me is now a build of `../Action-Delay-API-website` (`pnpm build:bunny`). Make changes there.
+
 Guidance for Claude Code when working in `website/Action-Delay-API-website-bunny`.
 
 This is the **Bunny-focused fork** of the main website (`website/Action-Delay-API-website`). The shared

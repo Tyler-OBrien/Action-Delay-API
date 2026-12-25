@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@deno/astro-adapter@0.5.2': 43b731d01aac63b1cd80efb70c23860fa7573c517c3cbf4fd8c4171892f49161
+
 importers:
 
   .:
@@ -17,6 +20,9 @@ importers:
       '@astrojs/preact':
         specifier: ^6.1.7
         version: 6.1.7(@babel/core@7.29.20(supports-color@10.2.2))(preact@10.29.8)(supports-color@10.2.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      '@deno/astro-adapter':
+        specifier: 0.5.2
+        version: 0.5.2(patch_hash=43b731d01aac63b1cd80efb70c23860fa7573c517c3cbf4fd8c4171892f49161)(astro@7.5.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -39,6 +45,9 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
     devDependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       vite-bundle-analyzer:
         specifier: ^0.10.6
         version: 0.10.6
@@ -414,6 +423,15 @@ packages:
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
     engines: {node: '>=12'}
+
+  '@deno/astro-adapter@0.5.2':
+    resolution: {integrity: sha512-6lcgjHOvKeqFi7AKXJ6y34lXWHFy7Ech2Y2be4I8GYg/VSPHFfrz7nIxjqLhNfZ6BT+fcxUp+rqCgKghD7R/bQ==}
+    peerDependencies:
+      '@opentelemetry/api': ^1
+      astro: ^6.0.0
+    peerDependenciesMeta:
+      '@opentelemetry/api':
+        optional: true
 
   '@emmetio/abbreviation@2.3.3':
     resolution: {integrity: sha512-mgv58UrU3rh4YgbE/TzgLQwJ3pFsHHhCLqY20aJq+9comytTXUDNGG/SMtSeMJdkpxgXSXunBGLD8Boka3JyVA==}
@@ -3214,6 +3232,10 @@ snapshots:
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.9
+
+  '@deno/astro-adapter@0.5.2(patch_hash=43b731d01aac63b1cd80efb70c23860fa7573c517c3cbf4fd8c4171892f49161)(astro@7.5.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))':
+    dependencies:
+      astro: 7.5.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
 
   '@emmetio/abbreviation@2.3.3':
     dependencies:

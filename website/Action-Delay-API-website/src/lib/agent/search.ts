@@ -15,8 +15,8 @@ const HEADERS = {
 
 const PAGES = [
   { path: "/", title: "Status", about: `current delay and state of every ${PROVIDER} delay job, status, overview, home` },
-  { path: "/delay/", title: `${PROVIDER} Delay`, about: forSite({ cloudflare: "delay jobs, propagation, dns, workers, waf, rules, cache purge, certificates, analytics", google: "delay jobs, propagation, cloud dns, load balancer, url map, cloud armor, waf, rules, cloud cdn, cache, purge", aws: "delay jobs, propagation, route 53, dns, cloudfront, functions, waf, rules, cache, purge, invalidation" }) },
-  { path: "/perf/", title: "Performance", about: forSite({ cloudflare: "performance tests, compare cloud platforms, storage, r2, kv, d1, s3, latency", google: "performance tests, cloud run, cloud storage, gcs, cloud sql, latency", aws: "performance tests, lambda, s3, storage, cloudfront functions, latency" }) },
+  { path: "/delay/", title: `${PROVIDER} Delay`, about: forSite({ cloudflare: "delay jobs, propagation, dns, workers, waf, rules, cache purge, certificates, analytics", bunny: "delay jobs, propagation, dns, edge script, edge rule, shield, waf, cache purge, storage replication, log forwarding", google: "delay jobs, propagation, cloud dns, load balancer, url map, cloud armor, waf, rules, cloud cdn, cache, purge", aws: "delay jobs, propagation, route 53, dns, cloudfront, functions, waf, rules, cache, purge, invalidation" }) },
+  { path: "/perf/", title: "Performance", about: forSite({ cloudflare: "performance tests, compare cloud platforms, storage, r2, kv, d1, s3, latency", bunny: "performance tests, edge scripting, bunny storage, s3, database, latency", google: "performance tests, cloud run, cloud storage, gcs, cloud sql, latency", aws: "performance tests, lambda, s3, storage, cloudfront functions, latency" }) },
   { path: "/ai/", title: "AI Models", about: "workers ai models, llm latency, errors, inference" },
   { path: "/routing/", title: "Routing", about: "cloudflare routing, rerouting, served from another continent, plans, colo" },
   { path: "/locations/", title: "Locations", about: "probe locations, agents, data centers, providers" },
@@ -67,7 +67,7 @@ export async function searchMarkdown(query: string): Promise<string> {
     found += foundPages.length;
     lines.push("", "## Pages", "", ...foundPages.map((page) => `- [${page.title}](${SITE_URL}${page.path})`));
   }
-  if (!found) lines.push("", `Nothing matched. Names are matched word by word: try ${forSite({ google: "a product (dns, armor, run, storage)", aws: "a product (dns, waf, lambda, storage)", cloudflare: "a product (dns, worker, r2, kv), a provider (bunny, aws), a model name" })} or an airport code.`);
+  if (!found) lines.push("", `Nothing matched. Names are matched word by word: try ${forSite({ bunny: "a product (dns, storage, edge script, purge)", google: "a product (dns, armor, run, storage)", aws: "a product (dns, waf, lambda, storage)", cloudflare: "a product (dns, worker, r2, kv), a provider (bunny, aws), a model name" })} or an airport code.`);
   return `${lines.join("\n")}\n`;
 }
 

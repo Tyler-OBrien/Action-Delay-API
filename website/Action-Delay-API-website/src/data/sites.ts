@@ -1,5 +1,4 @@
-// The sites, one per provider, and which page of another site matches the one being read. Plain data and no
-// imports: the Bunny site has a copy of this file, so keep the two the same.
+// The sites, one per provider, and which page of another site matches the one being read.
 
 export type SiteKey = "cloudflare" | "bunny" | "google" | "aws";
 export type Provider = "Cloudflare" | "Bunny" | "Google" | "AWS";

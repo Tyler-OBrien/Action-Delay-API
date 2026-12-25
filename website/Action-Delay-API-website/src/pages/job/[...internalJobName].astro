@@ -17,7 +17,7 @@ import RunReplay from '../../components/displays/RunReplay.jsx';
 import Providers from '../../components/displays/Providers.astro';
 import { PROPAGATION_DELAY_JOBS } from '../../data/jobCategories';
 import { providerChanges } from '../../lib/providers';
-import { DELAY_TYPE, isMain, PROVIDER } from '../../lib/provider';
+import { API_URL, DELAY_TYPE, isMain, PROVIDER } from '../../lib/provider';
 
 interface Props {
 	internalJobName: string;
@@ -25,7 +25,7 @@ interface Props {
 
 const { internalJobName } = Astro.params;
 
-const jobResp = await fetch("https://delay.cloudflare.chaika.me/v2/jobs/" + internalJobName);
+const jobResp = await fetch(`${API_URL}/v2/jobs/` + internalJobName);
 // A name the API doesn't know is a missing page, not an empty one
 if (jobResp.status === 404) return Astro.rewrite("/404");
 let job: Job = (await jobResp.json()).data;
@@ -38,7 +38,7 @@ if (!isMain && job.jobType && job.jobType !== DELAY_TYPE) return Astro.rewrite("
 
 const propagates = PROPAGATION_DELAY_JOBS.has(job.internalJobName);
 const [quickAnalyticsResponse, history, elsewhere] = await Promise.all([
-	fetch('https://delay.cloudflare.chaika.me/v1/quick/QuickAnalytics/' + (job?.internalJobName ?? job?.jobName)),
+	fetch(`${API_URL}/v1/quick/QuickAnalytics/` + (job?.internalJobName ?? job?.jobName)),
 	dailyHistory(job.internalJobName, 'job'),
 	propagates ? providerChanges(job.internalJobName) : [],
 ]);

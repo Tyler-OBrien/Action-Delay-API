@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import SuccessRateGraph from '../graph/SuccessRateGraph';
 import { specWindow, successShare, useReliability, useSharedRange } from '../../lib/jobInsights';
+import { API_URL } from '../../lib/provider';
 
-const API = 'https://delay.cloudflare.chaika.me';
 const MAX_LABEL = 90;
 
 /**
@@ -42,7 +42,7 @@ export default function ErrorBreakdown({ jobName, kind = 'ai', label }) {
     setErrors(undefined);
     const { from, to } = specWindow(range);
     const enc = encodeURIComponent(jobName);
-    fetch(`${API}/v2/jobs/${enc}/erroranalytics?StartDateTime=${from}&EndDateTime=${to}&Metrics=AvgRunLength`)
+    fetch(`${API_URL}/v2/jobs/${enc}/erroranalytics?StartDateTime=${from}&EndDateTime=${to}&Metrics=AvgRunLength`)
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => {
         if (!alive) return;

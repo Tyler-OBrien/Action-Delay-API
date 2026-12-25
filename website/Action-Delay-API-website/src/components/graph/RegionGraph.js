@@ -4,6 +4,7 @@ import Plotly from 'plotly.js-basic-dist-min'
 import { isDarkMode, themeColors, baseLayout, axis, themeRelayout, REGION_COLORS } from './chartTheme';
 import { seriesFromResponse } from './analytics';
 import { initialGraphState, setSharedRange, useSharedRangeSync } from '../../lib/timeRange';
+import { API_URL } from '../../lib/provider';
 
 const SELECT_OPTIONS = [
   { value: 30 * 60 * 1000, label: 'Last 30 minutes' },
@@ -43,7 +44,7 @@ async function fetchRegionData(jobName, region, start, end, metric) {
   let endParam = end ? new Date(end).toISOString() : datetimeNow.toISOString();
   if (new Date(end) > datetimeNow) endParam = datetimeNow.toISOString();
 
-  const url = `https://delay.cloudflare.chaika.me/v2/jobs/${jobName}/locations/region/${region}/analytics` +
+  const url = `${API_URL}/v2/jobs/${jobName}/locations/region/${region}/analytics` +
     `?StartDateTime=${startParam}&EndDateTime=${endParam}&Metrics=${metric}`;
   {
     const resp = await fetch(url);

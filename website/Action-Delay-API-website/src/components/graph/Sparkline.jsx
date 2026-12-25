@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { completeBuckets, seriesFromResponse } from "./analytics";
+import { API_URL } from '../../lib/provider';
 
 // A tiny, dependency-free inline-SVG sparkline for the job cards. Deliberately
 // NOT Plotly (one Plotly instance per card would be far too heavy). Mounted with
@@ -50,7 +51,7 @@ async function fetchSeries(endpoint, metric, days) {
   const end = Date.now();
   const start = end - days * 24 * 60 * 60 * 1000;
   const url =
-    `https://delay.cloudflare.chaika.me/${endpoint}` +
+    `${API_URL}/${endpoint}` +
     `?StartDateTime=${new Date(start).toISOString()}` +
     `&EndDateTime=${new Date(end).toISOString()}` +
     `&Metrics=${metric}`;
@@ -64,7 +65,7 @@ async function fetchErrors(errorEndpoint, days) {
   const end = Date.now();
   const start = end - days * 24 * 60 * 60 * 1000;
   const url =
-    `https://delay.cloudflare.chaika.me/${errorEndpoint}` +
+    `${API_URL}/${errorEndpoint}` +
     `?StartDateTime=${new Date(start).toISOString()}` +
     `&EndDateTime=${new Date(end).toISOString()}` +
     `&Metrics=AvgRunLength`;

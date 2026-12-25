@@ -8,16 +8,16 @@ import type { APIRoute } from "astro";
 import { PROPAGATION_DELAY_JOBS, groupJobs } from "../../../data/jobCategories";
 import { buildOverview, isOverviewKind, type OverviewContext, type OverviewKind } from "../../../lib/compare/overview";
 import { graphqlEndpoint, json } from "../../../lib/compare/runtime";
-import { DELAY_TYPE } from "../../../lib/provider";
+import { API_URL, DELAY_TYPE } from "../../../lib/provider";
+import { edgeCache } from "../../../lib/servedFromServer";
 import type { Job } from "../../../../models/cloudflare/job";
 
 export const prerender = false;
 
-const API_BASE = "https://delay.cloudflare.chaika.me";
 const CACHE_SECONDS = 300;
 
 async function restData<T>(path: string): Promise<T[]> {
-  const resp = await fetch(`${API_BASE}${path}`);
+  const resp = await fetch(`${API_URL}${path}`);
   if (!resp.ok) throw new Error(`${path} returned HTTP ${resp.status}`);
   return ((await resp.json()).data ?? []) as T[];
 }
@@ -33,14 +33,6 @@ async function context(kind: OverviewKind): Promise<OverviewContext> {
     // cron cadence or logpush lag in a "fleet propagation" median is nonsense.
     aggregateJobs: listed && listed.filter((n) => PROPAGATION_DELAY_JOBS.has(n)),
   };
-}
-
-function edgeCache(): Cache | null {
-  try {
-    return (globalThis as any).caches?.default ?? null;
-  } catch {
-    return null;
-  }
 }
 
 export const GET: APIRoute = async ({ params, request }) => {

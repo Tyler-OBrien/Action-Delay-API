@@ -4,6 +4,7 @@ import { json } from "./compare/runtime";
 import { ROUTING_PLANS, abroadShares, queryRoutingCounts, type AbroadShare } from "./servedFrom";
 import type { ColoInfo } from "../../models/cloudflare/colo";
 import type { LocationInfo } from "../../models/cloudflare/locationinfo";
+import { SITE_KEY } from "./provider";
 
 const API_BASE = "https://delay.cloudflare.chaika.me";
 
@@ -38,7 +39,28 @@ export async function loadPlaces(): Promise<Places> {
   };
 }
 
-export function edgeCache(): Cache | null {
+/**
+ * Bunny's scripts have no cache of their own, so that build keeps the last answers in memory: a visit only waits for
+ * the database when this copy of the script hasn't answered the same question within its s-maxage.
+ */
+const KEPT = 200;
+const kept = new Map<string, { until: number; body: string; headers: [string, string][] }>();
+const memoryCache = {
+  async match(key: Request) {
+    const hit = kept.get(key.url);
+    return hit && hit.until > Date.now() ? new Response(hit.body, { headers: hit.headers }) : undefined;
+  },
+  async put(key: Request, response: Response) {
+    const seconds = Number(/s-maxage=(\d+)/.exec(response.headers.get("cache-control") ?? "")?.[1] ?? 0);
+    const body = await response.text();
+    kept.delete(key.url);
+    kept.set(key.url, { until: Date.now() + seconds * 1000, body, headers: [...response.headers] });
+    if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
+  },
+};
+
+export function edgeCache(): Pick<Cache, "match" | "put"> | null {
+  if (SITE_KEY === "bunny") return memoryCache as Pick<Cache, "match" | "put">;
   try {
     return (globalThis as any).caches?.default ?? null;
   } catch {

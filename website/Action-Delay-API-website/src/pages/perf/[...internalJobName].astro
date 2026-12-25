@@ -17,7 +17,8 @@ import MoreCharts from '../../components/MoreCharts.astro';
 import StoppedNotice from '../../components/StoppedNotice.astro';
 import { performanceLabel } from '../../lib/compare/labels';
 import { isStopped } from '../../lib/stopped';
-import { ownPerfTest } from '../../lib/provider';
+import { SITES } from '../../data/sites';
+import { API_URL, ownPerfTest, SITE_KEY } from '../../lib/provider';
 import JobLocationsTable from '../../components/JobLocationsTable.astro';
 
 interface Props {
@@ -26,7 +27,9 @@ interface Props {
 
 const { internalJobName } = Astro.params;
 
-const jobResp = await fetch("https://delay.cloudflare.chaika.me/v2/jobs/" + internalJobName);
+const jobResp = await fetch(`${API_URL}/v2/jobs/` + internalJobName);
+// Until December 2026 Bunny's site had a page for every provider's tests; the main site has them
+if (SITE_KEY === "bunny" && jobResp.ok && !ownPerfTest(internalJobName ?? "")) return Astro.redirect(`${SITES[0].url}/perf/${internalJobName}/`, 301);
 // A name the API doesn't know is a missing page, not an empty one
 if (jobResp.status === 404 || !ownPerfTest(internalJobName ?? "")) return Astro.rewrite("/404");
 const job: Job = (await jobResp.json()).data;

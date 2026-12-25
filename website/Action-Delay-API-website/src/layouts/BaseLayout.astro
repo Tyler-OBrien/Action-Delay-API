@@ -33,7 +33,7 @@ const { title, description, noindex, structured } = Astro.props;
 		</div>
 
 		<script>
-			import { DELAY_TYPE, forSite, isMain, PROVIDER } from '../lib/provider';
+			import { API_URL, DELAY_TYPE, forSite, isMain, PROVIDER } from '../lib/provider';
 			document.querySelectorAll('iframe[data-src]').forEach((frame) => {
                 const details = frame.closest('details');
                 const load = () => {
@@ -46,7 +46,6 @@ const { title, description, noindex, structured } = Astro.props;
                 load();
             });
 			// WebMCP: an agent driving this browser can call these directly. All of them read the site's public data
-			const API = 'https://delay.cloudflare.chaika.me';
 			const jobSummary = (job: any) => ({
 				name: job.internalJobName, title: job.jobName, description: job.jobDescription,
 				currentRunStatus: job.currentRunStatus, currentRunLengthMs: job.currentRunLengthMs,
@@ -56,20 +55,20 @@ const { title, description, noindex, structured } = Astro.props;
 				{
 					name: 'get_status',
 					title: `Current ${PROVIDER} delays`,
-					description: `The latest propagation delay (milliseconds) and state of every ${PROVIDER} delay job monitored by Action-Delay-API: ${forSite({ cloudflare: 'DNS, Workers, WAF rules, cache purge and more', google: 'Cloud DNS, load balancers, Cloud Armor and cache purges', aws: 'Route 53, CloudFront functions, WAF rules and cache purges' })}.`,
+					description: `The latest propagation delay (milliseconds) and state of every ${PROVIDER} delay job monitored by Action-Delay-API: ${forSite({ cloudflare: 'DNS, Workers, WAF rules, cache purge and more', bunny: 'DNS, edge scripts, edge rules, Shield WAF rules, cache purge and storage replication', google: 'Cloud DNS, load balancers, Cloud Armor and cache purges', aws: 'Route 53, CloudFront functions, WAF rules and cache purges' })}.`,
 					inputSchema: { type: 'object', properties: {} },
 					execute: async () => {
-						const body = await (await fetch(`${API}/v2/jobs/type/${DELAY_TYPE}`)).json();
+						const body = await (await fetch(`${API_URL}/v2/jobs/type/${DELAY_TYPE}`)).json();
 						return { jobs: (body.data ?? []).filter((job: any) => job.internalJobName !== 'workertesting').map((job: any) => ({ ...jobSummary(job), url: `${location.origin}/job/${job.internalJobName}/` })) };
 					},
 				},
 				{
 					name: 'get_job',
 					title: 'Get a job',
-					description: `One monitored job by its internal name (such as ${forSite({ cloudflare: 'dns, worker, purge', google: 'googledns, googlearmor', aws: 'awsdns, awspurge' })}): what it measures and its last and current run in milliseconds.`,
+					description: `One monitored job by its internal name (such as ${forSite({ cloudflare: 'dns, worker, purge', bunny: 'bunnydns, bunnyedgescript, bunnypurge', google: 'googledns, googlearmor', aws: 'awsdns, awspurge' })}): what it measures and its last and current run in milliseconds.`,
 					inputSchema: { type: 'object', properties: { name: { type: 'string', description: 'The internal job name, as returned by get_status.' } }, required: ['name'] },
 					execute: async (input: { name?: string }) => {
-						const response = await fetch(`${API}/v2/jobs/${encodeURIComponent(String(input?.name ?? ''))}`);
+						const response = await fetch(`${API_URL}/v2/jobs/${encodeURIComponent(String(input?.name ?? ''))}`);
 						const body = await response.json();
 						if (!response.ok || !body.data) throw new Error(body.error?.message ?? 'No such job.');
 						return jobSummary(body.data);

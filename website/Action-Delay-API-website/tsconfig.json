@@ -1,4 +1,5 @@
 {
+  "exclude": ["dist", "dist-bunny"],
   "extends": "astro/tsconfigs/strict",
   "compilerOptions": {
     "jsx": "react-jsx",

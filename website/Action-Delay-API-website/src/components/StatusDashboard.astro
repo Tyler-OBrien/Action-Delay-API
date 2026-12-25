@@ -5,7 +5,7 @@ import type { Incident } from "../../models/types";
 import Sparkline from "./graph/Sparkline.jsx";
 import { statusConfig as config } from "../data/jobCategories";
 import { jobHealth, dotClass, shownRun, type Health } from "../data/jobHealth";
-import { DELAY_TYPE, PROVIDER } from "../lib/provider";
+import { API_URL, DELAY_TYPE, PROVIDER } from "../lib/provider";
 
 /**
  * Self-contained status dashboard. Rendered on `/`; `/status` redirects here.
@@ -18,7 +18,7 @@ import { DELAY_TYPE, PROVIDER } from "../lib/provider";
 const getJobs = async () => {
   return (
     await (
-      await fetch(`https://delay.cloudflare.chaika.me/v2/jobs/type/${DELAY_TYPE}`)
+      await fetch(`${API_URL}/v2/jobs/type/${DELAY_TYPE}`)
     ).json()
   ).data;
 };
@@ -26,7 +26,7 @@ const getJobs = async () => {
 const getIncidentsData = async () => {
   return (
     await (
-      await fetch(`https://delay.cloudflare.chaika.me/v2/incidents/type/${DELAY_TYPE}`)
+      await fetch(`${API_URL}/v2/incidents/type/${DELAY_TYPE}`)
     ).json()
   ).data;
 };

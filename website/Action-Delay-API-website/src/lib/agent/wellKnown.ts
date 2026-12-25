@@ -46,6 +46,11 @@ const AI_CATALOG = {
           "how has Cloudflare cache purge delay changed over the last month",
           "which Workers AI models answer fastest",
         ],
+        bunny: [
+          "how long does a Bunny DNS update take to propagate right now",
+          "is Bunny edge script deployment slower than usual today",
+          "how has Bunny cache purge delay changed over the last month",
+        ],
         google: [
           "how long does a Google Cloud DNS update take to propagate right now",
           "how long does a Google Cloud load balancer change take to go live",

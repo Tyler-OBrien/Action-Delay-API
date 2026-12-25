@@ -13,13 +13,13 @@ import type { Incident } from "../../models/types";
 import { PROPAGATION_DELAY_JOBS, groupJobs } from "../data/jobCategories";
 import ListingOverview from "../components/overview/ListingOverview";
 import { toRow } from "../lib/overviewRows";
-import { DELAY_TYPE, forSite, PROVIDER } from "../lib/provider";
+import { API_URL, DELAY_TYPE, forSite, PROVIDER } from "../lib/provider";
 
 const getJobs = async () => {
   return (
     await (
       await fetch(
-        `https://delay.cloudflare.chaika.me/v2/jobs/type/${DELAY_TYPE}`
+        `${API_URL}/v2/jobs/type/${DELAY_TYPE}`
       )
     ).json()
   ).data;
@@ -28,14 +28,14 @@ const getJobs = async () => {
 const getAnalytics = async () => {
   return await (
     await fetch(
-      `https://delay.cloudflare.chaika.me/v1/quick/QuickAnalytics/type/${DELAY_TYPE}`
+      `${API_URL}/v1/quick/QuickAnalytics/type/${DELAY_TYPE}`
     )
   ).json();
 };
 
 const getOverallAnalytics = async (): Promise<OverallAnalytics | null> => {
   try {
-    const r = await fetch("https://delay.cloudflare.chaika.me/v2/jobs/OverallAnalytics");
+    const r = await fetch(`${API_URL}/v2/jobs/OverallAnalytics`);
     if (!r.ok) return null;
     const json = await r.json();
     return json.data ?? json;
@@ -44,7 +44,7 @@ const getOverallAnalytics = async (): Promise<OverallAnalytics | null> => {
 
 const getIncidents = async (): Promise<Incident[]> => {
   try {
-    const r = await fetch(`https://delay.cloudflare.chaika.me/v2/incidents/type/${DELAY_TYPE}`);
+    const r = await fetch(`${API_URL}/v2/incidents/type/${DELAY_TYPE}`);
     return r.ok ? ((await r.json()).data ?? []) : [];
   } catch { return []; }
 };
@@ -70,6 +70,10 @@ const facts = overall ? [
 ] : [];
 
 const words = forSite({
+  bunny: {
+    description: "How long Bunny changes take to reach the edge right now: DNS records, edge scripts, edge rules, Shield WAF rules, cache purges and storage uploads, with medians and trends.",
+    tagline: "How long a Bunny change (a DNS record, an edge script, an edge rule, a cache purge) takes to be live, measured from probe locations worldwide.",
+  },
   google: {
     description: "How long Google Cloud changes take to go live right now: Cloud DNS records, load balancer URL maps, Cloud Armor rules and cache purges, with medians and trends.",
     tagline: "How long a Google Cloud change (a DNS record, a load balancer redirect, a Cloud Armor rule, a cache purge) takes to be live, measured from probe locations worldwide.",

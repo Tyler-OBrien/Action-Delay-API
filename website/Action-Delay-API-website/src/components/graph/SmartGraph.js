@@ -4,6 +4,7 @@ import Plotly from 'plotly.js-basic-dist-min'
 import { isDarkMode, themeColors, baseLayout, axis, seriesColor, themeRelayout } from './chartTheme';
 import { seriesFromResponse } from './analytics';
 import { initialGraphState, setSharedRange, useSharedRangeSync } from '../../lib/timeRange';
+import { API_URL } from '../../lib/provider';
 
 const SELECT_OPTIONS = [
   { value: 30 * 60 * 1000, label: 'Last 30 minutes' },
@@ -325,7 +326,7 @@ async function fetchData(endpoint, start, end, displayOption) {
     endParam = datetimeNow.toISOString();
   }
 
-  const response = await fetch(`https://delay.cloudflare.chaika.me/${endpoint}?StartDateTime=${startParam}&EndDateTime=${endParam}&Metrics=${displayOption}`);
+  const response = await fetch(`${API_URL}/${endpoint}?StartDateTime=${startParam}&EndDateTime=${endParam}&Metrics=${displayOption}`);
   if (!response.ok) throw new Error(`Chart request failed (${response.status})`);
   const json = await response.json();
 
