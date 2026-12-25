@@ -1,6 +1,6 @@
 // The same kind of change at each provider, measured the same way from the same locations.
 
-import { SAME_CHANGE, SITES, type ComparedProvider } from "../data/sites";
+import { GUESTS, SAME_CHANGE, SITES, type ComparedProvider } from "../data/sites";
 import { graphql, timeArgs } from "./graphql";
 import { cached, utcMidnight } from "./history";
 import { middle } from "./middle";
@@ -9,7 +9,7 @@ import { SITE } from "./provider";
 const DAY = 24 * 60 * 60 * 1000;
 const HOME = SITE.provider;
 const homeOf = new Map<ComparedProvider, string>(SITES.map((site) => [site.provider, site.key === SITE.key ? "" : site.url]));
-homeOf.set("Fastly", homeOf.get("Cloudflare")!);
+for (const guest of GUESTS) homeOf.set(guest, homeOf.get("Cloudflare")!);
 
 export interface ProviderChange {
   title: string;
@@ -40,6 +40,6 @@ export async function providerChanges(onlyJob?: string): Promise<ProviderChange[
     const changes = compareChanges(data.week.points, data.today.points);
     return changes.length ? changes : null;
   }, 1800);
-  const wanted = onlyJob && SAME_CHANGE.find((c) => c.jobs[HOME]?.job === onlyJob || c.jobs.Fastly?.job === onlyJob)?.title;
+  const wanted = onlyJob && SAME_CHANGE.find((c) => [HOME, ...GUESTS].some((p) => c.jobs[p]?.job === onlyJob))?.title;
   return (all ?? []).filter((c) => !onlyJob || c.title === wanted);
 }

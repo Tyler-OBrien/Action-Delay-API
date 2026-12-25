@@ -6,12 +6,13 @@ import { CURATED, discoveryQuery, discoveryResult } from '../src/lib/compare/cur
 import { resolveStories } from '../src/lib/compare/stories.ts';
 import { validateSpec } from '../src/lib/compare/spec.ts';
 import { buildQuery, runCompare } from '../src/lib/compare/gql.ts';
+import { DELAY_TYPES } from '../src/data/sites.ts';
 import { computeFacts, highlights } from '../src/lib/compare/facts.ts';
 const base = process.env.ADP_API_URL ?? 'https://delay.cloudflare.chaika.me';
 const endpoint = process.env.ADP_GRAPHQL_URL ?? `${base}/api/internal/graphql`;
 const get = async path => { const r = await fetch(base + path); assert(r.ok, `${path}: ${r.status}`); return (await r.json()).data; };
-const [cloudflareJobs, bunnyJobs, googleJobs, awsJobs, fastlyJobs, perfJobs, aiJobs, locations] = await Promise.all(['CloudflareDelay', 'BunnyDelay', 'GoogleDelay', 'AWSDelay', 'FastlyDelay', 'Perf', 'ai'].map(t => get(`/v2/jobs/type/${t}`)).concat(get('/v2/locations')));
-const delayJobs = [...new Map([...cloudflareJobs, ...bunnyJobs, ...googleJobs, ...awsJobs, ...fastlyJobs].map(job=>[job.internalJobName,job])).values()];
+const [perfJobs, aiJobs, locations, ...changeJobs] = await Promise.all(['Perf', 'ai'].map(t => get(`/v2/jobs/type/${t}`)).concat(get('/v2/locations'), DELAY_TYPES.map(t => get(`/v2/jobs/type/${t}`))));
+const delayJobs = [...new Map(changeJobs.flat().map(job=>[job.internalJobName,job])).values()];
 const discovery = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: discoveryQuery(CURATED) }) }).then(r => r.json());
 assert(!discovery.errors, JSON.stringify(discovery.errors));
 const presets = [...buildPresets({ delayJobs, perfJobs, aiJobs, locationsByRegion: groupLocationsByRegion(locations) }), ...buildCuratedPresets(discoveryResult(discovery.data, CURATED))];

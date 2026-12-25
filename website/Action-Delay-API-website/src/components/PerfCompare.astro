@@ -10,6 +10,7 @@ import { graphqlEndpoint } from "../lib/compare/runtime";
 import { resolveDiscovery } from "../lib/compare/discovery";
 import { typicalTimes } from "../lib/history";
 import { isStopped } from "../lib/stopped";
+import { DELAY_TYPES } from "../data/sites";
 import type { Job } from "../../models/cloudflare/job";
 import type { LocationInfo } from "../../models/cloudflare/locationinfo";
 
@@ -29,12 +30,8 @@ async function jobs(type: string): Promise<Job[]> {
 	}
 }
 
-const [cloudflareJobs, bunnyJobs, googleJobs, awsJobs, fastlyJobs, allPerfJobs, aiJobs, locResp, medians] = await Promise.all([
-	jobs("CloudflareDelay"),
-	jobs("BunnyDelay"),
-	jobs("GoogleDelay"),
-	jobs("AWSDelay"),
-	jobs("FastlyDelay"),
+const [changeJobs, allPerfJobs, aiJobs, locResp, medians] = await Promise.all([
+	Promise.all(DELAY_TYPES.map(jobs)),
 	jobs("Perf"),
 	jobs("ai"),
 	fetch(`${API_BASE}/v2/locations`).catch(() => null),
@@ -44,7 +41,7 @@ const [cloudflareJobs, bunnyJobs, googleJobs, awsJobs, fastlyJobs, allPerfJobs, 
 const perfJobs = allPerfJobs.filter((job) => !isStopped(job));
 const typical = new Map(medians.filter((m) => m.period === "Last 1 Day").map((m) => [m.job_name, Number(m.median_run_length)]));
 
-const delayJobs = [...new Map([...cloudflareJobs, ...bunnyJobs, ...googleJobs, ...awsJobs, ...fastlyJobs].map(job => [job.internalJobName, job])).values()];
+const delayJobs = [...new Map(changeJobs.flat().map(job => [job.internalJobName, job])).values()];
 
 let locations: LocationInfo[] = [];
 if (locResp?.ok) {

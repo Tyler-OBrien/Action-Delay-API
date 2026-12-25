@@ -120,8 +120,8 @@ const GOOGLE_PROPAGATION = ["googledns", "googlearmor", "googlelb", "googlepurge
  * are kept out of fleet-wide and regional aggregates.
  */
 export const PROPAGATION_DELAY_JOBS = new Set<string>(forSite({
-  // The main site had the Google jobs before they got a site of their own, and Fastly's one job has no other
-  cloudflare: ["worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "customhostnames", "fastlypurge", ...GOOGLE_PROPAGATION],
+  // The main site had the Google jobs before they got a site of their own, and the providers without a site have no other
+  cloudflare: ["worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "customhostnames", "fastlypurge", "azuredns", ...GOOGLE_PROPAGATION],
   bunny: ["bunnydns", "bunnyedgerule", "bunnyedgescript", "bunnypurge", "bunnystoragereplication", "bunnyshieldrule"],
   google: GOOGLE_PROPAGATION,
   aws: ["awsdns", "awsfunction", "awswaf", "awspurge"],
