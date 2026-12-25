@@ -477,7 +477,7 @@ namespace Action_Delay_API_Core.Models.Local
         public string RecordName { get; set; }
         public string NameServer { get; set; }
 
-        // Every query is billed, see BaseJob.RunEveryMinutes. Null = 5.
+        // Every query is billed, see BaseJob.RunEveryMinutes. Null = 2.
         public int? RunEveryMinutes { get; set; }
     }
 

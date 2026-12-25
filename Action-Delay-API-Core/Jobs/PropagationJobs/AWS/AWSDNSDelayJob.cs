@@ -22,7 +22,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.AWS
 
         protected override BaseConfig? Section => JobConfig;
         public override int TargetExecutionSecond => 32;
-        public override int RunEveryMinutes => JobConfig?.RunEveryMinutes ?? 5;
+        public override int RunEveryMinutes => JobConfig?.RunEveryMinutes ?? 2;
 
         public override string Name => "AWS Route 53 DNS Delay Job";
         public override string InternalName => "awsdns";
