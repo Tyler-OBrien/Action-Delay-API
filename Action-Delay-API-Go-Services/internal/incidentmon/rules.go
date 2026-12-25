@@ -140,7 +140,7 @@ func monitored(job Job) bool {
 	return strings.EqualFold(job.Type, "CloudflareDelay") || strings.EqualFold(job.Type, "BunnyDelay")
 }
 
-// occasional jobs run every 2 to 60 minutes, because their providers bill or limit every probe. The
+// occasional jobs run every 2 to 30 minutes, because their providers bill or limit every probe. The
 // windows of a few minutes the other rules look at hold one of their runs at most.
 func occasional(job Job) bool {
 	for _, provider := range []string{"GoogleDelay", "AWSDelay", "FastlyDelay", "AzureDelay", "VercelDelay", "VultrDelay"} {

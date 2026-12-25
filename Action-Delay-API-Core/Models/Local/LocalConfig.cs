@@ -540,7 +540,7 @@ namespace Action_Delay_API_Core.Models.Local
         public string ProjectId { get; set; }
         public string Hostname { get; set; }
 
-        // For all but DNS. The free plan has 1 million requests a month, see BaseVercelDelayJob. Null = 60.
+        // For all but DNS. The free plan has 1 million requests a month, see BaseVercelDelayJob. Null = 30.
         public int? RunEveryMinutes { get; set; }
 
         public VercelPurgeDelayJobConfig? Purge { get; set; }

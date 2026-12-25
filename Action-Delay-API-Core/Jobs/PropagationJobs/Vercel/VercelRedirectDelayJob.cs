@@ -19,8 +19,8 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Vercel
         protected override BaseConfig? Section => _config.VercelDelay?.Redirect;
         protected override string Path => "/redirect";
 
-        // The Vercel jobs run 20 minutes apart: together they look like an attack to Vercel.
-        public override int TargetExecutionSecond => 20 * 60 + 32;
+        // The Vercel jobs run 10 minutes apart: together they look like an attack to Vercel.
+        public override int TargetExecutionSecond => 10 * 60 + 32;
 
         public override string Name => "Vercel Redirect Delay Job";
         public override string InternalName => "vercelredirect";

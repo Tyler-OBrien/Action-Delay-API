@@ -23,11 +23,15 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Vercel
         protected override BaseConfig? Section => _config.VercelDelay?.Purge;
         protected override string Path => "/purge";
 
-        public override int TargetExecutionSecond => 40 * 60 + 52;
+        public override int TargetExecutionSecond => 20 * 60 + 52;
 
         public override string Name => "Vercel Purge Delay Job";
         public override string InternalName => "vercelpurge";
         public override string JobDescription => "Warm up a file until all locations see it cached, replace its text, purge its cache tag from Vercel and check until the new text is being served on edge";
+
+        // Done in under a second at most locations
+        public override TimeSpan CalculateBackoff(double totalWaitTimeInSeconds) =>
+            totalWaitTimeInSeconds > 2 ? base.CalculateBackoff(totalWaitTimeInSeconds) : TimeSpan.FromSeconds(0.5);
 
         private const int WarmTries = 4;
         public TimeSpan WarmRetryDelay { get; set; } = TimeSpan.FromSeconds(1);

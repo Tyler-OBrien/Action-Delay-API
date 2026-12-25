@@ -246,7 +246,7 @@ optionally `Base.BunnySlackWebhookUrl` for incidents on Bunny jobs.
 | `cicd_monitoring_staleness` | `githubactions`, `pages`, `workersbuilds`, `cfcontainers` in `yabs_results` | newest row older than 2 hours |
 | `cicd_monitoring_staleness` | `blacksmith` in `yabs_results` | newest row older than 24 hours |
 
-Google, AWS, Fastly, Azure, Vercel and Vultr jobs run every 2 to 60 minutes, so the rules that look at the last few
+Google, AWS, Fastly, Azure, Vercel and Vultr jobs run every 2 to 30 minutes, so the rules that look at the last few
 minutes don't suit them. They are judged run by run, and an incident stays open until a run
 shows it is over: up to half an hour for the slowest job. Replayed over 30 days of Google runs,
 their limits open 6 incidents, all Cloud Armor runs of 6 minutes or more.

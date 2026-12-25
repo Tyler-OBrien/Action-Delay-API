@@ -38,17 +38,17 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Vercel
         public override string JobType => "VercelDelay";
 
         // The free plan pauses the whole account when all tests together pass 1 million requests a month.
-        public override int RunEveryMinutes => _config.VercelDelay?.RunEveryMinutes ?? 60;
+        public override int RunEveryMinutes => _config.VercelDelay?.RunEveryMinutes ?? 30;
 
-        // Changes take about a second. Asking four times a second got the locations of a slow region challenged for 10 minutes.
+        // Every question counts towards that. Asking four times a second also got the locations of a slow region challenged
+        // for 10 minutes.
         public override TimeSpan CalculateBackoff(double totalWaitTimeInSeconds) => TimeSpan.FromSeconds(totalWaitTimeInSeconds switch
         {
             > 600 => 30,
             > 120 => 15,
             > 60 => 5,
             > 15 => 2,
-            > 2 => 1,
-            _ => 0.5,
+            _ => 1,
         });
 
         public override Task HandleCompletion()
@@ -57,7 +57,8 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Vercel
             return Task.CompletedTask;
         }
 
-        public override Task PreWarmRunLocation(Location location) => Get(location, CancellationToken.None);
+        // The first question after the change always comes too early to see it, so that one opens the connections.
+        public override Task PreWarmRunLocation(Location location) => Task.CompletedTask;
 
         protected T ThrowIfFailed<T>(Result<T> result, string action)
         {

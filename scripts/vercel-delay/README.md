@@ -10,4 +10,4 @@ To set it up, put the bucket in `vercel.json`, run `vercel deploy --prod`, turn 
 
 Give Core an access token limited to this one project (Account Settings, Tokens, then pick the project under Scope). It can purge and edit the firewall, and reaches nothing else in the account.
 
-The free plan has 1 million requests a month for the whole account and pauses the account past that, so the jobs run once an hour. They are 20 minutes apart and ask at most twice a second, because Vercel challenges an address for 10 minutes when it asks a lot in a short time.
+The free plan has 1 million requests a month for the whole account and pauses the account past that, so the jobs run every 30 minutes, and the two firewall ones ask once a second. They are 10 minutes apart, because Vercel challenges an address for 10 minutes when it asks a lot in a short time.
