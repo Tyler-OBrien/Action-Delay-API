@@ -1,0 +1,17 @@
+[Unit]
+Description=Action Delay API incident monitoring (Go): opens and closes rows in the Incident table, posts them to Slack
+Wants=network-online.target
+After=network-online.target
+# Only one of the two may run, or they open and close each other's incidents. Starting either
+# stops the other, so rolling back is: systemctl start action-delay-api-incident-monitoring-v2
+Conflicts=action-delay-api-incident-monitoring-v2.service
+
+[Service]
+User=root
+WorkingDirectory=/opt/action-delay-api-incidient-monitoring-v2
+ExecStart=/opt/action-delay-api-incidient-monitoring-v2/incident-monitoring
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
