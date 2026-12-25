@@ -13,7 +13,7 @@ export const SITES: { key: SiteKey; name: string; provider: Provider; url: strin
 /** The same kind of change at each provider, measured the same way from the same locations. */
 export const SAME_CHANGE: { title: string; jobs: Partial<Record<Provider, { job: string; what: string }>> }[] = [
   { title: "Update a DNS record", jobs: { Cloudflare: { job: "dns", what: "DNS" }, Bunny: { job: "bunnydns", what: "DNS" }, Google: { job: "googledns", what: "Cloud DNS" } } },
-  { title: "Purge a cached file", jobs: { Cloudflare: { job: "purge", what: "Purge by URL" }, Bunny: { job: "bunnypurge", what: "Purge by URL" } } },
+  { title: "Purge a cached file", jobs: { Cloudflare: { job: "purge", what: "Purge by URL" }, Bunny: { job: "bunnypurge", what: "Purge by URL" }, Google: { job: "googlepurge", what: "Cloud CDN invalidation" } } },
   { title: "Change a firewall rule", jobs: { Cloudflare: { job: "waf", what: "WAF custom rule" }, Bunny: { job: "bunnyshieldrule", what: "Shield custom rule" }, Google: { job: "googlearmor", what: "Cloud Armor" } } },
   { title: "Deploy edge code", jobs: { Cloudflare: { job: "worker", what: "Workers" }, Bunny: { job: "bunnyedgescript", what: "Edge Scripting" } } },
 ];
