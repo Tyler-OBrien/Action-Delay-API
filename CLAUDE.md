@@ -45,7 +45,7 @@ dotnet ef migrations add <MigrationName> --project Action-Delay-API-Core.csproj 
 dotnet ef database update --project Action-Delay-API-Core.csproj --context ActionDelayDatabaseContext
 ```
 
-The solution targets `net11.0` (currently the 11.0 RC2 SDK, pinned in `global.json` with `rollForward: latestFeature`; move the `11.0.0-rc.2` package versions to GA when it ships). Use `dotnet-ef` 11 for migrations; the project has two DbContexts, hence `--context`.
+The solution targets `net11.0` (SDK 11.0.101 or later, pinned in `global.json` with `rollForward: latestFeature`). The runtime ships inside the published files, so a .NET security release only reaches the hosts with a rebuild and redeploy. Use `dotnet-ef` 11 for migrations; the project has two DbContexts, hence `--context`.
 
 Release builds of Core and the REST API publish a single self-contained `linux-x64` file (`PublishSingleFile`): hosts run just that binary with no .NET installed, so copy the file, not a folder of DLLs. Debug builds are portable.
 
