@@ -1,8 +1,6 @@
 import type { LocationInfo } from '../../models/cloudflare/locationinfo';
 import type { JobLocation } from '../../models/cloudflare/location';
 
-// Kept in sync with website/Action-Delay-API-website-bunny/src/lib/locationStatus.ts
-
 export const OUR_ASN = 205398;
 
 export const STATUS_URL = 'https://status.delay.chaika.me';

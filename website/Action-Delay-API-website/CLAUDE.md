@@ -41,7 +41,6 @@ delay.aws.chaika.me (AWS, Worker `action-delay-api-website-aws`) and delay.bunny
 `DELAY_TYPE` etc. Use those rather than writing "Cloudflare", `CloudflareDelay` or the API's address in a shared page. The three others have status, delay,
 performance (`PerfOwn.astro`, their own `googlecloud-`, `aws-` or `bunny-` tests), locations (no PoP or routing columns) and about; `notOnThisSite`
 lists what they answer with a 404. Texts for agents, sitemap and icons (`public/og-*.png`, `public/*.webmanifest`) follow the same switch.
-`../Action-Delay-API-website-bunny` is the Bunny site's old copy, unused since 2026-12-25.
 
 **Switcher:** `SiteSwitcher.astro` (Cloudflare | Bunny | Google Cloud | AWS, above the menu) links each page to the matching one on the other sites
 (`matchingPath` in `src/data/sites.ts`; a job goes to the same change's job, see `SAME_CHANGE`). Checks: `pnpm test:sites`.
@@ -299,16 +298,8 @@ All requests go to `https://delay.cloudflare.chaika.me`. Key endpoints:
 - Deploys to Cloudflare Workers (not Pages) via `wrangler.toml`
 - **`pnpm exec wrangler deploy` deploys whichever site was built last.** Google: `pnpm build:google && pnpm exec wrangler deploy`, AWS the same with
   `build:aws`, then `pnpm build` to put `dist` back. A change to shared code needs all four deploys
-- **Bunny:** `pnpm build:bunny && pnpm deploy:bunny`. The site runs on Bunny Edge Scripting (Deno): script `24523`, files in storage zone
-  `astro-action-delay-api` (`1031552`). `scripts/bunny.mjs` bundles the server into one file, uploads the files, then publishes the script.
-  To go back, publish an earlier one from `bunny scripts deployments`
-  - An empty 400 on every page means the script failed to load, usually an unsupported import: that runtime has no `node:child_process`
-    (which Astro's `sharp` needs, hence the no-op image service) and no `cloudflare:workers` (`src/lib/bunnyEnv.ts` stands in)
-  - `patches/@deno__astro-adapter` removes the adapter's own file serving and starts it with `Bunny.v1.serve`
-  - There is no edge cache, so `edgeCache()` keeps answers in the script's memory there
-  - The pull zone sends a path without a dot to the script, and one with a dot to storage unless its second edge rule names it
-    (robots, sitemaps, llms, `/.well-known/*`, `*.md`). A new route with a dot needs adding there. POST has to stay allowed (`/mcp`, `/api/compare`)
-  - Browsers may call `api.bunny.chaika.me` only from the site itself, so charts stay empty on localhost
+- **Bunny:** `pnpm build:bunny && pnpm deploy:bunny`. How that build differs, its edge rules, rollback and troubleshooting are in
+  `README.md`. It has no edge cache, so `edgeCache()` keeps answers in the script's memory there
 - Bindings: `AI` (Workers AI) and the `ADP_GRAPHQL_URL` var, both used only by
   `/api/compare*`. Reach them with `import { env } from "cloudflare:workers"` —
   `Astro.locals.runtime.env` was removed in Astro v6 / `@astrojs/cloudflare` v13
