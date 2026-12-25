@@ -1,0 +1,17 @@
+[Unit]
+Description=http-request-every-second (Go): steady traffic to a Cloudflare Worker and a Bunny zone
+Wants=network-online.target
+After=network-online.target
+# Only one of the two may run, or the traffic doubles. Starting either stops the other, so
+# rolling back is: systemctl start http-request-every-second
+Conflicts=http-request-every-second.service
+
+[Service]
+User=root
+WorkingDirectory=/opt/http-request-every-second
+ExecStart=/opt/http-request-every-second/http-request-every-second
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
