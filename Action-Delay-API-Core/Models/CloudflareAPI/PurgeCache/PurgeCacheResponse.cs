@@ -2,16 +2,16 @@
 
 namespace Action_Delay_API_Core.Models.CloudflareAPI.PurgeCache
 {
-    public partial class PurgeCacheByURLResponse
+    public partial class PurgeCacheResponse
     {
         [JsonPropertyName("result")]
-        public PurgeCacheByURLResponseResult Result { get; set; }
+        public PurgeCacheResponseResult Result { get; set; }
 
         [JsonPropertyName("success")]
         public bool Success { get; set; }
     }
 
-    public partial class PurgeCacheByURLResponseResult
+    public partial class PurgeCacheResponseResult
     {
         [JsonPropertyName("id")]
         public string Id { get; set; }

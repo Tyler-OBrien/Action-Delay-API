@@ -34,6 +34,10 @@ namespace Action_Delay_API_Core.Jobs
 
 
 
+        protected virtual CacheDelayJobConfig? JobConfig => _config.CacheJob;
+
+        protected virtual PurgeCacheRequest PurgeRequest => new() { Files = [JobConfig!.URL] };
+
         public override string Name => "Single URL Purge Delay Job";
 
         public override string InternalName => "purge";
@@ -44,8 +48,8 @@ namespace Action_Delay_API_Core.Jobs
 
         public override int TargetExecutionSecond => 40;
 
-        public override bool Enabled => _config.CacheJob != null && (_config.CacheJob.Enabled.HasValue == false || _config.CacheJob is { Enabled: true });
-        public override bool OverlapProbes => _config.CacheJob?.OverlapProbes ?? false;
+        public override bool Enabled => JobConfig != null && (JobConfig.Enabled.HasValue == false || JobConfig is { Enabled: true });
+        public override bool OverlapProbes => JobConfig?.OverlapProbes ?? false;
 
 
         public override async Task HandleCompletion()
@@ -96,7 +100,7 @@ namespace Action_Delay_API_Core.Jobs
                     var result = tryGetResult.Value;
 
                     var tryGetCacheStatusHeader = result.Headers.FirstOrDefault(header => header.Key.Equals(
-                        String.IsNullOrEmpty(_config.CacheJob.ProxyURL) == false
+                        String.IsNullOrEmpty(JobConfig.ProxyURL) == false
                             ? "Proxy-CF-Cache-Status"
                             : "CF-Cache-Status", StringComparison.OrdinalIgnoreCase));
 
@@ -106,7 +110,7 @@ namespace Action_Delay_API_Core.Jobs
                     }
 
                     var tryGetCacheAgeHeader = result.Headers.FirstOrDefault(header => header.Key.Equals(
-                        String.IsNullOrEmpty(_config.CacheJob.ProxyURL) == false
+                        String.IsNullOrEmpty(JobConfig.ProxyURL) == false
                             ? "Proxy-Age"
                             : "Age", StringComparison.OrdinalIgnoreCase));
 
@@ -192,14 +196,7 @@ namespace Action_Delay_API_Core.Jobs
 
         public override async Task RunRepeatableAction()
         {
-            var newUpdateRequest = new PurgeCacheByURLRequest()
-            {
-                Files = new[]
-                {
-                    _config.CacheJob.URL
-                }
-            };
-            var tryPutAPI = await _apiBroker.PurgeSingleURLCache(_config.CacheJob.ZoneId, newUpdateRequest, _config.CacheJob.API_Key, CancellationToken.None);
+            var tryPutAPI = await _apiBroker.PurgeCache(JobConfig.ZoneId, PurgeRequest, JobConfig.API_Key, CancellationToken.None);
             if (tryPutAPI.IsFailed)
             {
                 _logger.LogCritical($"Failure purging cache, logs: {tryPutAPI.Errors?.FirstOrDefault()?.Message}");
@@ -220,12 +217,12 @@ namespace Action_Delay_API_Core.Jobs
                 {
                     { "User-Agent", $"Action-Delay-API {Name} {Program.VERSION}"},
                 }, 
-                URL = String.IsNullOrEmpty(_config.CacheJob.ProxyURL) ? _config.CacheJob.URL : $"{_config.CacheJob.ProxyURL}/{location.Name}?url={_config.CacheJob.URL}", // very specific proxy format, see Action-Delay-API-Durable-Object-Proxy for implementation
+                URL = String.IsNullOrEmpty(JobConfig.ProxyURL) ? JobConfig.URL : $"{JobConfig.ProxyURL}/{location.Name}?url={JobConfig.URL}", // very specific proxy format, see Action-Delay-API-Durable-Object-Proxy for implementation
                 TimeoutMs = 10_000,
                 EnableConnectionReuse = true,
             };
 
-            if (String.IsNullOrEmpty(_config.CacheJob.ProxyURL))
+            if (String.IsNullOrEmpty(JobConfig.ProxyURL))
             {
                 newRequest.ResponseHeaders = new List<string>()
                 {
@@ -243,10 +240,10 @@ namespace Action_Delay_API_Core.Jobs
             }
             newRequest.SetDefaultsFromLocation(location);
 
-            if (String.IsNullOrEmpty(_config.CacheJob.ProxyURL) == false &&
-                String.IsNullOrEmpty(_config.CacheJob.ProxyAPIKey) == false)
+            if (String.IsNullOrEmpty(JobConfig.ProxyURL) == false &&
+                String.IsNullOrEmpty(JobConfig.ProxyAPIKey) == false)
             {
-                newRequest.Headers.Add("APIKEY", _config.CacheJob.ProxyAPIKey);
+                newRequest.Headers.Add("APIKEY", JobConfig.ProxyAPIKey);
             }
             return  _queue.HTTP(newRequest, location, token);
         }

@@ -6,8 +6,8 @@ namespace Action_Delay_API_Core.Broker
 {
     public partial interface ICloudflareAPIBroker
     {
-        public Task<Result<ApiResponse<PurgeCacheByURLResponse>>> PurgeSingleURLCache(string zoneId,
-            PurgeCacheByURLRequest newUpdateRequest, string apiToken, CancellationToken token);
+        public Task<Result<ApiResponse<PurgeCacheResponse>>> PurgeCache(string zoneId,
+            PurgeCacheRequest newUpdateRequest, string apiToken, CancellationToken token);
 
     }
 }

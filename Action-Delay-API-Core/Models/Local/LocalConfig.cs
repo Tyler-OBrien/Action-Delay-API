@@ -81,6 +81,7 @@ namespace Action_Delay_API_Core.Models.Local
 
         public CustomRuleUpdateConfig? WAFJob { get; set; }
         public CacheDelayJobConfig? CacheJob { get; set; }
+        public CacheTagDelayJobConfig? CacheTagJob { get; set; }
         public ZoneAnalyticDelayJob? ZoneAnalyticsDelayJob { get; set; }
         public PageRuleUpdateConfig? PageRuleJob { get; set; }
         public AIConfig? AI { get; set; }
@@ -662,6 +663,12 @@ namespace Action_Delay_API_Core.Models.Local
 
         public string ProxyAPIKey { get; set; }
 
+    }
+
+    public class CacheTagDelayJobConfig : CacheDelayJobConfig
+    {
+        // What the URL answers with in its Cache-Tag header
+        public string Tag { get; set; }
     }
 
     public class BunnyCacheDelayJobConfig : BaseConfig
