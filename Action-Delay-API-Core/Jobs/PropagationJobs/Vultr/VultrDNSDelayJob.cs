@@ -23,14 +23,6 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Vultr
         protected override string NameServer => JobConfig!.NameServer;
         protected override Task<Result<double>> UpdateRecord(string value, CancellationToken token) => _apiBroker.SetTxtRecord(_config.VultrDelay!, value, token);
 
-        // Vultr's name servers get changes once a minute, so always starting at the same second would always wait as long.
-        // The run's clock starts after this.
-        public override async Task RunAction()
-        {
-            await Task.Delay(TimeSpan.FromSeconds(Random.Shared.NextDouble() * 60));
-            await base.RunAction();
-        }
-
         public override int TargetExecutionSecond => 48;
         public override int RunEveryMinutes => JobConfig?.RunEveryMinutes ?? 5;
 
