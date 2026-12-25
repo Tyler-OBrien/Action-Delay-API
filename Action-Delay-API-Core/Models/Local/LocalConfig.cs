@@ -68,6 +68,7 @@ namespace Action_Delay_API_Core.Models.Local
         public GoogleCloudArmorDelayJobConfig? GoogleCloudArmorJob { get; set; }
         public GoogleCloudCDNPurgeDelayJobConfig? GoogleCloudCDNPurgeJob { get; set; }
         public AWSDelayConfig? AWSDelay { get; set; }
+        public FastlyPurgeDelayJobConfig? FastlyPurgeJob { get; set; }
         public BunnyEdgeScriptDelayJobConfig? BunnyEdgeScriptJob { get; set; }
         public BunnyEdgeRuleDelayJobConfig? BunnyEdgeRuleJob { get; set; }
         public BunnyUploadReplicationDelayJobConfig? BunnyUploadReplicationJob { get; set; }
@@ -456,6 +457,18 @@ namespace Action_Delay_API_Core.Models.Local
         public string LbHostname { get; set; }
 
         // Every probe is billed, see BaseJob.RunEveryMinutes. Null = 1.
+        public int? RunEveryMinutes { get; set; }
+    }
+
+    public class FastlyPurgeDelayJobConfig : BaseConfig
+    {
+        // Service-account JSON key (inline) and the public Cloud Storage bucket and object behind the Fastly service.
+        public string ServiceAccountJson { get; set; }
+        public string BucketName { get; set; }
+        public string ObjectName { get; set; }
+        public string Hostname { get; set; }
+
+        // Every probe is billed, see BaseJob.RunEveryMinutes. Null = 5.
         public int? RunEveryMinutes { get; set; }
     }
 
