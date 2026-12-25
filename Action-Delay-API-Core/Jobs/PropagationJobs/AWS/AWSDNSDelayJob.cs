@@ -24,6 +24,10 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.AWS
         public override int TargetExecutionSecond => 32;
         public override int RunEveryMinutes => JobConfig?.RunEveryMinutes ?? 2;
 
+        // Closer together than the other AWS jobs, to compare with the other DNS providers. Lookups are billed, so no closer.
+        public override TimeSpan CalculateBackoff(double totalWaitTimeInSeconds) =>
+            totalWaitTimeInSeconds > 15 ? base.CalculateBackoff(totalWaitTimeInSeconds) : TimeSpan.FromSeconds(0.5);
+
         public override string Name => "AWS Route 53 DNS Delay Job";
         public override string InternalName => "awsdns";
         public override string JobDescription => "Delay of an updated DNS Record being reflected globally, updating a simple TXT Record via Route 53";
