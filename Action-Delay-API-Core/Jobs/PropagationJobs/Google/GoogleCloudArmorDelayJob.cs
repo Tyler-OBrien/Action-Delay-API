@@ -33,6 +33,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Google
         }
 
         public override int TargetExecutionSecond => 24;
+        public override int RunEveryMinutes => _jobConfig?.RunEveryMinutes ?? 1;
         public override bool Enabled => _jobConfig != null && (_jobConfig.Enabled.HasValue == false || _jobConfig is { Enabled: true });
 
         public override string Name => "Google Cloud Armor Delay Job";

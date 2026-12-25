@@ -4,7 +4,7 @@ using FluentResults;
 namespace Action_Delay_API_Core.Broker.Google
 {
     /// <summary>
-    /// Compute Engine APIs (load balancing, Cloud Armor). Separate from <see cref="GoogleCloudAPIBroker"/>
+    /// Compute Engine APIs (load balancing, Cloud Armor, Cloud CDN and the bucket behind it). Separate from <see cref="GoogleCloudAPIBroker"/>
     /// only because that one pins its base address to the Cloud DNS host; the token provider, response
     /// envelope and HTTP pipeline are shared.
     /// </summary>
@@ -29,21 +29,22 @@ namespace Action_Delay_API_Core.Broker.Google
         }
 
         /// <summary>
-        /// Mints a Compute-scoped bearer token, surfacing any failure as a <see cref="CustomAPIError"/> so
+        /// Mints a bearer token, Compute-scoped unless told otherwise, surfacing any failure as a <see cref="CustomAPIError"/> so
         /// jobs classify it as an API error rather than a job error.
         /// </summary>
-        private async Task<Result<string>> TryGetAccessToken(string serviceAccountJson, CancellationToken token)
+        private async Task<Result<string>> TryGetAccessToken(string serviceAccountJson, CancellationToken token,
+            string scope = GoogleComputeScope)
         {
             try
             {
-                return Result.Ok(await _tokenProvider.GetAccessTokenAsync(serviceAccountJson, GoogleComputeScope, token));
+                return Result.Ok(await _tokenProvider.GetAccessTokenAsync(serviceAccountJson, scope, token));
             }
             catch (Exception ex)
             {
-                _logger.LogCritical(ex, "Failed to obtain Google Compute access token");
+                _logger.LogCritical(ex, "Failed to obtain Google access token");
                 return Result.Fail(ex is CustomAPIError apiError
                     ? apiError
-                    : new CustomAPIError($"Failed to obtain Google Compute access token: {ex.Message}"));
+                    : new CustomAPIError($"Failed to obtain Google access token: {ex.Message}"));
             }
         }
     }

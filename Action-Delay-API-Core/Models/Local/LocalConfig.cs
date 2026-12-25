@@ -66,6 +66,7 @@ namespace Action_Delay_API_Core.Models.Local
         public GoogleCloudDNSDelayJobConfig? GoogleCloudDNSJob { get; set; }
         public GoogleCloudLoadBalancerDelayJobConfig? GoogleCloudLoadBalancerJob { get; set; }
         public GoogleCloudArmorDelayJobConfig? GoogleCloudArmorJob { get; set; }
+        public GoogleCloudCDNPurgeDelayJobConfig? GoogleCloudCDNPurgeJob { get; set; }
         public BunnyEdgeScriptDelayJobConfig? BunnyEdgeScriptJob { get; set; }
         public BunnyEdgeRuleDelayJobConfig? BunnyEdgeRuleJob { get; set; }
         public BunnyUploadReplicationDelayJobConfig? BunnyUploadReplicationJob { get; set; }
@@ -407,6 +408,9 @@ namespace Action_Delay_API_Core.Models.Local
         public string ZoneName { get; set; }
         public string RecordName { get; set; }
         public string NameServers { get; set; }
+
+        // Every query is billed, see BaseJob.RunEveryMinutes. Null = 1.
+        public int? RunEveryMinutes { get; set; }
     }
 
     public class GoogleCloudLoadBalancerDelayJobConfig : BaseConfig
@@ -449,6 +453,29 @@ namespace Action_Delay_API_Core.Models.Local
 
         // Hostname resolving to the load balancer's anycast VIP.
         public string LbHostname { get; set; }
+
+        // Every probe is billed, see BaseJob.RunEveryMinutes. Null = 1.
+        public int? RunEveryMinutes { get; set; }
+    }
+
+    public class GoogleCloudCDNPurgeDelayJobConfig : BaseConfig
+    {
+        // Service-account JSON key (inline). Used to mint OAuth2 bearer tokens for storage and compute writes.
+        public string ServiceAccountJson { get; set; }
+        public string ProjectId { get; set; }
+
+        // Must not be the map GoogleCloudLoadBalancerJob patches: an invalidation is an operation on the map.
+        public string UrlMapName { get; set; }
+
+        // Bucket behind the map's CDN-enabled backend bucket, and the object in it the job rewrites each run.
+        public string BucketName { get; set; }
+        public string ObjectName { get; set; }
+
+        // Hostname the map serves the object on.
+        public string Hostname { get; set; }
+
+        // Every probe is billed, see BaseJob.RunEveryMinutes. Null = 20.
+        public int? RunEveryMinutes { get; set; }
     }
 
     public class CustomRuleUpdateConfig : BaseConfig

@@ -28,6 +28,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Google
         }
 
         public override int TargetExecutionSecond => 20;
+        public override int RunEveryMinutes => _jobConfig?.RunEveryMinutes ?? 1;
         public override bool Enabled => _config.GoogleCloudDNSJob != null && (_config.GoogleCloudDNSJob.Enabled.HasValue == false || _config.GoogleCloudDNSJob is { Enabled: true });
 
         public override string Name => "Google Cloud DNS Delay Job";
