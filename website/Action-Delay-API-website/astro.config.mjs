@@ -4,8 +4,8 @@ import cloudflare from "@astrojs/cloudflare";
 import deno from "@deno/astro-adapter";
 import tailwindcss from "@tailwindcss/vite";
 // CLOUDFLARE_ENV builds another provider's site from the same code: google (delay.gcp.chaika.me), aws
-// (delay.aws.chaika.me) or bunny (delay.bunny.chaika.me). See src/lib/provider.ts.
-const site = ["google", "aws", "bunny"].includes(process.env.CLOUDFLARE_ENV) ? process.env.CLOUDFLARE_ENV : "cloudflare";
+// (delay.aws.chaika.me), vercel (delay.vercel.chaika.me) or bunny (delay.bunny.chaika.me). See src/lib/provider.ts.
+const site = ["google", "aws", "vercel", "bunny"].includes(process.env.CLOUDFLARE_ENV) ? process.env.CLOUDFLARE_ENV : "cloudflare";
 
 // https://astro.build/config
 // Bunny's site runs on Bunny Edge Scripting (Deno) and is built into dist-bunny; scripts/bunny.mjs bundles and deploys it.

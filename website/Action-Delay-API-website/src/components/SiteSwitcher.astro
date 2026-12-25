@@ -28,11 +28,17 @@ const { current } = Astro.props;
 
 	ul {
 		display: flex;
-		gap: min(1.5rem, 5vw);
+		gap: min(1.5rem, 3.2vw);
 		max-width: 83rem;
 		margin: 0 auto;
 		padding: 0 1.5rem;
 		list-style: none;
+	}
+
+	@media (max-width: 22em) {
+		ul {
+			gap: 0.4rem;
+		}
 	}
 
 	a {

@@ -1,6 +1,6 @@
 // Which site this build is. The same code makes delay.chaika.me (Cloudflare), delay.gcp.chaika.me (Google Cloud),
-// delay.aws.chaika.me (AWS) and delay.bunny.chaika.me (Bunny): astro.config.mjs sets __SITE__ from CLOUDFLARE_ENV, which
-// also picks the Worker in wrangler.toml. Bunny's runs on Bunny Edge Scripting instead. The others have the pages that
+// delay.aws.chaika.me (AWS), delay.vercel.chaika.me (Vercel) and delay.bunny.chaika.me (Bunny): astro.config.mjs sets
+// __SITE__ from CLOUDFLARE_ENV, which also picks the Worker in wrangler.toml. Bunny's runs on Bunny Edge Scripting instead. The others have the pages that
 // make sense for any provider; Workers AI, routing and the comparison tool stay on the main one.
 
 import { SITES, type SiteKey } from "../data/sites";
@@ -28,11 +28,15 @@ export const STEADY_JOB = forSite({
   bunny: { job: "bunnyedgerule", what: "Edge rule updates" },
   google: { job: "googledns", what: "Cloud DNS updates" },
   aws: { job: "awsdns", what: "Route 53 updates" },
+  vercel: { job: "verceldns", what: "DNS updates" },
 });
-const PERF_PREFIX = forSite({ cloudflare: "", bunny: "bunny-", google: "googlecloud-", aws: "aws-" });
+const PERF_PREFIX = forSite({ cloudflare: "", bunny: "bunny-", google: "googlecloud-", aws: "aws-", vercel: "vercel-" });
+/** Whether there are any performance tests of this provider. */
+export const HAS_PERF = SITE.perf !== false;
 /** Performance tests this site lists and has pages for. */
 export const ownPerfTest = (internalJobName: string) => internalJobName.toLowerCase().startsWith(PERF_PREFIX);
 
 /** Pages and endpoints that only the main site has. /api/compare itself is on all of them: job pages draw charts from it. */
 const MAIN_ONLY = /^\/(ai|routing|routing-beta|routing-digest|digest|compare)(\/|\.md$|$)|^\/api\/(compare\/.+|digest|routing-live|routing-summary|served-from)(\/|$)/;
-export const notOnThisSite = (pathname: string) => !isMain && MAIN_ONLY.test(pathname);
+const PERF = /^\/perf(\/|\.md$|$)/;
+export const notOnThisSite = (pathname: string) => (!isMain && MAIN_ONLY.test(pathname)) || (!HAS_PERF && PERF.test(pathname));

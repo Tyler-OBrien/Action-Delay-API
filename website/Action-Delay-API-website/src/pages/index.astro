@@ -3,19 +3,21 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 import Hero from "../components/Hero.astro";
 import StatusDashboard from "../components/StatusDashboard.astro";
 import { API_URL, SITE_DESCRIPTION, SITE_NAME, SITE_SUMMARY, SITE_URL } from "../lib/site";
-import { DELAY_TYPE, forSite, isMain, PROVIDER } from "../lib/provider";
+import { DELAY_TYPE, forSite, notOnThisSite, PROVIDER } from "../lib/provider";
 
 const sections = [
   { label: "Delay Jobs", href: "/delay/" },
   { label: "Performance", href: "/perf/" },
-  ...(isMain ? [{ label: "AI Models", href: "/ai/" }, { label: "Routing", href: "/routing/" }] : []),
+  { label: "AI Models", href: "/ai/" },
+  { label: "Routing", href: "/routing/" },
   { label: "Locations", href: "/locations/" },
-];
+].filter((section) => !notOnThisSite(section.href));
 const changes = forSite({
   cloudflare: "DNS, Workers, WAF rules and more",
   bunny: "DNS, edge rules, edge scripts, cache purges and more",
   google: "Cloud DNS, load balancers, Cloud Armor and cache purges",
   aws: "Route 53, CloudFront functions, WAF rules and cache purges",
+  vercel: "DNS, cache purges, firewall rules and redirects",
 });
 ---
 
@@ -24,7 +26,7 @@ const changes = forSite({
   description={`Live propagation-delay status for ${PROVIDER} configuration changes, measured from distributed probe locations worldwide.`}
   structured={[
     { "@type": "WebSite", name: SITE_NAME, url: `${SITE_URL}/`, description: SITE_DESCRIPTION },
-    { "@type": "Dataset", name: `${PROVIDER} configuration propagation delay`, description: SITE_SUMMARY, url: `${SITE_URL}/`, isAccessibleForFree: true, temporalCoverage: forSite({ cloudflare: "2023-07/..", bunny: "2024-11/..", google: "2026-07/..", aws: "2026-12/.." }), distribution: [{ "@type": "DataDownload", encodingFormat: "application/json", contentUrl: `${API_URL}/v2/jobs/type/${DELAY_TYPE}` }] },
+    { "@type": "Dataset", name: `${PROVIDER} configuration propagation delay`, description: SITE_SUMMARY, url: `${SITE_URL}/`, isAccessibleForFree: true, temporalCoverage: forSite({ cloudflare: "2023-07/..", bunny: "2024-11/..", google: "2026-07/..", aws: "2026-12/..", vercel: "2026-12/.." }), distribution: [{ "@type": "DataDownload", encodingFormat: "application/json", contentUrl: `${API_URL}/v2/jobs/type/${DELAY_TYPE}` }] },
   ]}
 >
   <div class="stack gap-20">

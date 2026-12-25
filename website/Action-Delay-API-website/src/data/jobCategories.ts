@@ -55,6 +55,12 @@ const AWS_CATEGORIES: DelayCategory[] = [
   { key: "cache", name: "Cache", items: [{ jobName: "awspurge", name: "CloudFront Purge Delay" }] },
 ];
 
+const VERCEL_CATEGORIES: DelayCategory[] = [
+  { key: "dns", name: "DNS", items: [{ jobName: "verceldns", name: "DNS Update Delay" }] },
+  { key: "cache", name: "Cache", items: [{ jobName: "vercelpurge", name: "Cache Purge by Tag Delay" }] },
+  { key: "rules", name: "Firewall", items: [{ jobName: "vercelfirewall", name: "Firewall Rule Update Delay" }, { jobName: "vercelredirect", name: "Firewall Redirect Update Delay" }] },
+];
+
 /** Ordered delay-job categories. `jobName` here is the job's internalJobName. */
 const CLOUDFLARE_CATEGORIES: DelayCategory[] = [
   {
@@ -86,7 +92,10 @@ const CLOUDFLARE_CATEGORIES: DelayCategory[] = [
   {
     key: "cache",
     name: "Cache",
-    items: [{ jobName: "purge", name: "Single URL Cache Purge Delay" }],
+    items: [
+      { jobName: "purge", name: "Single URL Cache Purge Delay" },
+      { jobName: "purgetag", name: "Cache Purge by Tag Delay" },
+    ],
   },
   {
     key: "ssl",
@@ -108,7 +117,7 @@ const CLOUDFLARE_CATEGORIES: DelayCategory[] = [
 ];
 
 /** The categories of the provider this site is about. */
-export const DELAY_CATEGORIES = forSite({ cloudflare: CLOUDFLARE_CATEGORIES, bunny: BUNNY_CATEGORIES, google: GOOGLE_CATEGORIES, aws: AWS_CATEGORIES });
+export const DELAY_CATEGORIES = forSite({ cloudflare: CLOUDFLARE_CATEGORIES, bunny: BUNNY_CATEGORIES, google: GOOGLE_CATEGORIES, aws: AWS_CATEGORIES, vercel: VERCEL_CATEGORIES });
 
 const GOOGLE_PROPAGATION = ["googledns", "googlearmor", "googlelb", "googlepurge"];
 
@@ -121,10 +130,11 @@ const GOOGLE_PROPAGATION = ["googledns", "googlearmor", "googlelb", "googlepurge
  */
 export const PROPAGATION_DELAY_JOBS = new Set<string>(forSite({
   // The main site had the Google jobs before they got a site of their own, and the providers without a site have no other
-  cloudflare: ["worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "customhostnames", "fastlypurge", "azuredns", "verceldns", "vercelpurge", "vercelfirewall", "vercelredirect", "vultrdns", ...GOOGLE_PROPAGATION],
+  cloudflare: ["worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "purgetag", "customhostnames", "fastlypurge", "azuredns", "vultrdns", ...GOOGLE_PROPAGATION],
   bunny: ["bunnydns", "bunnyedgerule", "bunnyedgescript", "bunnypurge", "bunnystoragereplication", "bunnyshieldrule"],
   google: GOOGLE_PROPAGATION,
   aws: ["awsdns", "awsfunction", "awswaf", "awspurge"],
+  vercel: ["verceldns", "vercelpurge", "vercelfirewall", "vercelredirect"],
 }));
 
 /** Jobs that exist in the API but should never be shown to users. */

@@ -1,13 +1,13 @@
 // What the site is called and where it and its API live, for everything that has to write a full URL:
 // canonical links, the sitemap, llms.txt and the files agents discover the site through.
 
-import { API_URL, forSite, isMain, SITE } from "./provider";
+import { API_URL, forSite, HAS_PERF, isMain, SITE } from "./provider";
 
 export const SITE_URL = SITE.url;
 export const SITE_NAME = isMain ? "Action-Delay-API" : `Action-Delay-API for ${SITE.name}`;
 export const SITE_DESCRIPTION = isMain
   ? "Live propagation delay of Cloudflare configuration changes, plus performance and Workers AI latency, measured from probe locations worldwide."
-  : `Live propagation delay of ${SITE.name} configuration changes, plus response times of ${SITE.name} services, measured from probe locations worldwide.`;
+  : `Live propagation delay of ${SITE.name} configuration changes${HAS_PERF ? `, plus response times of ${SITE.name} services` : ""}, measured from probe locations worldwide.`;
 export const SITE_SUMMARY = forSite({
   cloudflare: "Action-Delay-API makes a real change through the Cloudflare API about once a minute (a DNS record, a Worker " +
     "deploy, a WAF rule, a cache purge and more) and times how long it takes to become visible at the edge from " +
@@ -25,6 +25,9 @@ export const SITE_SUMMARY = forSite({
     "CloudFront function, a CloudFront purge, an AWS WAF rule) and times how long it takes to become visible from probe locations " +
     "around the world. It also measures response times of Lambda, S3 and CloudFront Functions. It is " +
     "independently run and not an AWS product.",
+  vercel: "Action-Delay-API makes a real change through the Vercel API every few minutes (a DNS record, a cache purge by tag, a " +
+    "firewall rule, a firewall redirect) and times how long it takes to become visible from probe locations around the " +
+    "world. It is independently run and not a Vercel product.",
 });
 
 /** The public API. It is read-only, needs no key and answers JSON. */
@@ -35,7 +38,7 @@ export const SOURCE_URL = "https://github.com/Tyler-OBrien/Action-Delay-API";
 
 export const SEARCH_ENDPOINT = `${SITE_URL}/.well-known/search?q={query}`;
 export const SEARCH_INSTRUCTIONS =
-  `Use this search API to find delay jobs, performance tests${isMain ? ", Workers AI models" : ""} and probe locations on this site ` +
+  `Use this search API to find delay jobs${HAS_PERF ? ", performance tests" : ""}${isMain ? ", Workers AI models" : ""} and probe locations on this site ` +
   "by name, instead of crawling individual pages. Results are returned in Markdown.";
 export const MCP_URL = `${SITE_URL}/mcp`;
 

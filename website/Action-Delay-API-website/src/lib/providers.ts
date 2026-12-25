@@ -7,7 +7,6 @@ import { middle } from "./middle";
 import { SITE } from "./provider";
 
 const DAY = 24 * 60 * 60 * 1000;
-const HOME = SITE.provider;
 const homeOf = new Map<ComparedProvider, string>(SITES.map((site) => [site.provider, site.key === SITE.key ? "" : site.url]));
 for (const guest of GUESTS) homeOf.set(guest, homeOf.get("Cloudflare")!);
 
@@ -22,7 +21,7 @@ export function compareChanges(week: Point[], today: Point[]): ProviderChange[] 
   const of = (points: Point[], job: string) => points.filter((p) => p.jobName === job && p.medianRunLength != null).map((p) => p.medianRunLength!);
   return SAME_CHANGE.map((c) => ({
     title: c.title,
-    results: (Object.entries(c.jobs) as [ComparedProvider, { job: string; what: string }][]).flatMap(([provider, { job, what }]) => {
+    results: c.jobs.flatMap(({ provider, job, what }) => {
       const days = of(week, job), values = days.length ? days : of(today, job);
       return values.length ? [{ provider, what, href: `${homeOf.get(provider)}/job/${job}/`, ms: middle(values) }] : [];
     }).sort((a, b) => a.ms - b.ms),
@@ -33,13 +32,13 @@ export function compareChanges(week: Point[], today: Point[]): ProviderChange[] 
 export async function providerChanges(onlyJob?: string): Promise<ProviderChange[]> {
   const to = utcMidnight();
   const all = await cached<ProviderChange[]>(`same-change/${SITE.key}/${to}`, async () => {
-    const jobs = JSON.stringify(SAME_CHANGE.flatMap((c) => Object.values(c.jobs).map((j) => j.job)));
+    const jobs = JSON.stringify(SAME_CHANGE.flatMap((c) => c.jobs.map((j) => j.job)));
     const read = (from: number, until: number, points: number) => `workersDelay(${timeArgs(from, until)}, maxPoints:${points}, jobName:${jobs}) { points { time jobName medianRunLength } }`;
     const data = await graphql<Record<"week" | "today", { points: Point[] }>>(
       `{ week: ${read(to - 7 * DAY, to - 1000, 7)} today: ${read(to, to + DAY - 1000, 1)} }`);
     const changes = compareChanges(data.week.points, data.today.points);
     return changes.length ? changes : null;
   }, 1800);
-  const wanted = onlyJob && SAME_CHANGE.find((c) => [HOME, ...GUESTS].some((p) => c.jobs[p]?.job === onlyJob))?.title;
+  const wanted = onlyJob && SAME_CHANGE.find((c) => c.jobs.some((j) => j.job === onlyJob))?.title;
   return (all ?? []).filter((c) => !onlyJob || c.title === wanted);
 }

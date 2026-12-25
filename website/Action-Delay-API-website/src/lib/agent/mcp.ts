@@ -1,7 +1,7 @@
 // A small Model Context Protocol server over Streamable HTTP, at /mcp. It is stateless: every POST is one JSON-RPC
 // message answered with JSON, there are no sessions and no stream. The tools read the same public API the site does.
 
-import { DELAY_TYPE, forSite, isMain, PROVIDER, SITE_KEY } from "../provider";
+import { DELAY_TYPE, forSite, HAS_PERF, isMain, PROVIDER, SITE_KEY } from "../provider";
 import { SITE_NAME, SITE_URL } from "../site";
 import { api, catalog, displayName, jobSegment, jobUrl, kindOf, locations, type ApiJob, type JobKind } from "./data";
 
@@ -15,7 +15,7 @@ const CORS = {
 
 const RANGES: Record<string, number> = { "6h": 6, "24h": 24, "3d": 72, "7d": 168, "30d": 720, "90d": 2160, "1y": 8760 };
 const REGIONS = ["NA", "EU", "AS", "SA", "OC", "AF", "ME"];
-const KINDS: JobKind[] = isMain ? ["delay", "perf", "ai"] : ["delay", "perf"];
+const KINDS: JobKind[] = isMain ? ["delay", "perf", "ai"] : HAS_PERF ? ["delay", "perf"] : ["delay"];
 const STATS = ["Median", "Avg", "Min", "Max"];
 
 const object = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties, required, additionalProperties: false });
@@ -24,13 +24,13 @@ const TOOLS = [
   {
     name: "get_status",
     title: `Current ${PROVIDER} delays`,
-    description: `The latest propagation delay and state of every delay job: ${forSite({ cloudflare: "DNS updates, Worker deploys, WAF and page rules, cache purge, certificates, custom hostnames and the analytics pipelines", bunny: "DNS updates, edge scripts, edge rules, Shield WAF rules, cache purge, storage replication and log forwarding", google: "Cloud DNS records, load balancer URL maps, Cloud Armor rules and Cloud CDN purges", aws: "Route 53 records, CloudFront functions, CloudFront purges and AWS WAF rules" })}. Durations are milliseconds.`,
+    description: `The latest propagation delay and state of every delay job: ${forSite({ cloudflare: "DNS updates, Worker deploys, WAF and page rules, cache purge, certificates, custom hostnames and the analytics pipelines", bunny: "DNS updates, edge scripts, edge rules, Shield WAF rules, cache purge, storage replication and log forwarding", google: "Cloud DNS records, load balancer URL maps, Cloud Armor rules and Cloud CDN purges", aws: "Route 53 records, CloudFront functions, CloudFront purges and AWS WAF rules", vercel: "DNS records, cache purges by tag, firewall rules and firewall redirects" })}. Durations are milliseconds.`,
     inputSchema: object({}),
   },
   {
     name: "list_jobs",
     title: "List jobs",
-    description: `The jobs of one kind with their latest run: delay (propagation of configuration changes)${isMain ? ", perf (response time of cloud platforms and storage services) or ai (Workers AI models)" : ` or perf (response time of ${PROVIDER} services)`}. Only jobs that ran in the last week.`,
+    description: `The jobs of one kind with their latest run: delay (propagation of configuration changes)${isMain ? ", perf (response time of cloud platforms and storage services) or ai (Workers AI models)" : HAS_PERF ? ` or perf (response time of ${PROVIDER} services)` : ""}. Only jobs that ran in the last week.`,
     inputSchema: object({
       kind: { type: "string", enum: KINDS, default: "delay" },
       query: { type: "string", description: "Words that must all be in the job's name or description." },
@@ -40,12 +40,12 @@ const TOOLS = [
     name: "get_job",
     title: "Get a job",
     description: "One job by name: what it measures, its last and current run, the last day's success rate, and for delay jobs the medians over 1, 30 and 90 days and the latest run at each probe location.",
-    inputSchema: object({ name: { type: "string", description: `The job's internalJobName, as returned by get_status or list_jobs, such as ${forSite({ cloudflare: "dns, worker or @cf/meta/llama-3.3-70b-instruct-fp8-fast", bunny: "bunnydns or bunny-scripts-uncached-10kb", google: "googledns or googlecloud-run-uncached-hello-world", aws: "awsdns or aws-lambda-uncached-hello-world" })}.` } }, ["name"]),
+    inputSchema: object({ name: { type: "string", description: `The job's internalJobName, as returned by get_status or list_jobs, such as ${forSite({ cloudflare: "dns, worker or @cf/meta/llama-3.3-70b-instruct-fp8-fast", bunny: "bunnydns or bunny-scripts-uncached-10kb", google: "googledns or googlecloud-run-uncached-hello-world", aws: "awsdns or aws-lambda-uncached-hello-world", vercel: "verceldns or vercelpurge" })}.` } }, ["name"]),
   },
   {
     name: "get_history",
     title: "History of a job",
-    description: `A job's measurement over time, about 48 points across the range, in milliseconds. For delay jobs this is the propagation delay (run length); for ${isMain ? "perf and ai" : "perf"} jobs the response time. Delay jobs can be narrowed to one region or one probe location.`,
+    description: `A job's measurement over time, about 48 points across the range, in milliseconds. For delay jobs this is the propagation delay (run length)${HAS_PERF ? `; for ${isMain ? "perf and ai" : "perf"} jobs the response time` : ""}. Delay jobs can be narrowed to one region or one probe location.`,
     inputSchema: object({
       name: { type: "string", description: "The job's internalJobName." },
       range: { type: "string", enum: Object.keys(RANGES), default: "24h" },
@@ -189,7 +189,7 @@ async function answer(message: Message): Promise<object | null> {
         protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: isMain ? "action-delay-api" : `action-delay-api-${SITE_KEY}`, title: SITE_NAME, version: MCP_VERSION },
-        instructions: `${isMain ? "How long Cloudflare configuration changes take to reach the edge, plus response times of cloud platforms and Workers AI models. Start with get_status; list_jobs finds performance tests and models" : `How long ${PROVIDER} configuration changes take to go live, plus response times of ${PROVIDER} services. Start with get_status; list_jobs finds performance tests`}; get_job and get_history read one job. All durations are milliseconds. All data is public and read-only.`,
+        instructions: `${isMain ? "How long Cloudflare configuration changes take to reach the edge, plus response times of cloud platforms and Workers AI models. Start with get_status; list_jobs finds performance tests and models" : `How long ${PROVIDER} configuration changes take to go live${HAS_PERF ? `, plus response times of ${PROVIDER} services` : ""}. Start with get_status; list_jobs finds ${HAS_PERF ? "performance tests" : "jobs by name"}`}; get_job and get_history read one job. All durations are milliseconds. All data is public and read-only.`,
       });
     }
     case "ping":

@@ -1,10 +1,11 @@
 ---
 import Hero from '../components/Hero.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { HAS_PERF, PROVIDER } from '../lib/provider';
 ---
 <BaseLayout title="Page Not Found | Action-Delay-API" description="This page may have moved or no longer exists." noindex>
     <main id="main-content" tabindex="-1" class="wrapper stack gap-6">
         <Hero title="Page not found" tagline="This page may have moved or no longer exists." />
-        <p>Go to <a href="/">Status</a> or explore <a href="/perf/">Performance</a>.</p>
+        <p>Go to <a href="/">Status</a> or explore {HAS_PERF ? <a href="/perf/">Performance</a> : <a href="/delay/">{PROVIDER} Delay</a>}.</p>
     </main>
 </BaseLayout>

@@ -449,7 +449,7 @@ const crossProvider=propagationPresets(Object.keys(PROPAGATION_JOBS));
 assert.equal(crossProvider.length,7);
 // A change shown side by side on job pages can be charted side by side too
 const { SAME_CHANGE } = await import('../src/data/sites.ts');
-for(const {title,jobs} of SAME_CHANGE) assert(PROPAGATION_COMPARISONS.some(c=>Object.values(jobs).every(j=>c.jobs.includes(j.job))),title);
+for(const {title,jobs} of SAME_CHANGE) assert(PROPAGATION_COMPARISONS.some(c=>jobs.every(j=>c.jobs.includes(j.job))),title);
 for(const p of crossProvider) {
  assert(validateSpec(p.spec).ok,p.id);
  assert.equal(Date.parse(p.spec.to)-Date.parse(p.spec.from),7*86400000);
