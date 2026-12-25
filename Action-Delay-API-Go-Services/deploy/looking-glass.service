@@ -1,0 +1,27 @@
+[Unit]
+Description=Looking glass: the public probe site, probe.chaika.me
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# Strangers talk to this one, so unlike the other services it does not run as root.
+DynamicUser=yes
+WorkingDirectory=/opt/looking-glass
+ExecStart=/opt/looking-glass/looking-glass -metrics :9482
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+# Results take at most about 128 MB; the rest is room for Go's collector.
+Environment=GOMEMLIMIT=400MiB
+MemoryMax=512M
+CPUQuota=100%
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

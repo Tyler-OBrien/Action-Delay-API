@@ -1,0 +1,77 @@
+{{template "top" .}}
+<main>
+<h1>See a site from <span id="place-count">around the world</span></h1>
+{{if .Off}}<p class="notice">Checks are turned off at the moment. Earlier results can still be opened.</p>{{end}}
+<noscript><p class="notice">This page needs JavaScript. The <a href="/api">API</a> does not.</p></noscript>
+
+<form id="probe" autocomplete="off">
+<fieldset class="tabs">
+<legend class="hidden">Kind of check</legend>
+<label><input type="radio" name="type" value="http" checked><span>HTTP</span></label>
+<label><input type="radio" name="type" value="dns"><span>DNS</span></label>
+<label><input type="radio" name="type" value="ping"><span>Ping</span></label>
+</fieldset>
+<div class="ask">
+<label class="hidden" for="target" id="target-label">URL</label>
+<input id="target" name="target" type="text" inputmode="url" maxlength="2048" required spellcheck="false" autocapitalize="off" placeholder="https://example.com/">
+<button class="primary" type="submit">Run check</button>
+</div>
+<p id="message" role="alert"></p>
+<div class="options">
+<label data-for="http">Method
+<select name="method">{{range .Methods}}<option>{{.}}</option>{{end}}</select></label>
+<label data-for="dns" hidden>Record
+<select name="record">{{range .Records}}<option>{{.}}</option>{{end}}</select></label>
+<label data-for="dns" hidden>Resolver
+<select name="resolver">{{range .Resolvers}}<option>{{.}}</option>{{end}}</select></label>
+<label data-for="ping" hidden>Packets
+<input name="packets" type="number" min="1" max="{{.MaxPackets}}" value="{{.DefaultPackets}}"></label>
+<label data-for="http ping">Connect over
+<select name="ipVersion"><option value="0">IPv4 or IPv6</option><option value="4">IPv4</option><option value="6">IPv6</option></select></label>
+<label>From
+<select name="from"><option value="all">Everywhere</option><option value="spread">{{.SpreadSize}} places far apart</option><option value="choose">Places I choose</option></select></label>
+</div>
+</form>
+{{if not .Shared}}<p id="hint">You get the status, headers and timings from each place as it answers, and a link that works for an hour. <a href="/about">Limits and privacy</a></p>{{else}}<p id="hint" hidden></p>{{end}}
+
+<section class="run" id="run" hidden aria-labelledby="run-title">
+<div class="run-head">
+<h2 id="run-title"></h2>
+<div class="actions">
+<button type="button" id="copy-link">Copy link</button>
+<button type="button" id="copy-curl">Copy curl</button>
+</div>
+</div>
+<p id="progress" role="status"></p>
+<dl id="summary"></dl>
+</section>
+
+<figure id="map">
+<div class="plot"><div class="land"></div><svg role="img" aria-labelledby="map-title"><title id="map-title">Map of the places checks run from</title></svg><div class="tip" hidden></div></div>
+<figcaption><span id="ramp" hidden>10 ms or less <i></i> 1,000 ms or more</span><span id="cross" hidden><svg viewBox="-6 -6 12 12" width="14" height="14" class="failed" aria-hidden="true"><circle r="6"/><path d="M-2.5-2.5l5 5m0-5l-5 5"/></svg> Failed</span></figcaption>
+</figure>
+<details id="picker" hidden>
+<summary></summary>
+<div class="regions">
+{{range .Regions}}<fieldset data-region="{{.Code}}" hidden><legend><label><input type="checkbox" class="region"> {{.Name}}</label></legend><div class="places"></div></fieldset>
+{{end}}</div>
+</details>
+
+<section class="run" hidden aria-label="Results by place">
+<figure id="strip" hidden>
+<svg role="img" aria-labelledby="strip-title"><title id="strip-title"></title></svg>
+<div class="tip" hidden></div>
+<figcaption id="strip-caption"></figcaption>
+</figure>
+<table id="results">
+<thead><tr>
+<th scope="col" data-sort="name"><button type="button">Location</button></th>
+<th scope="col" data-sort="result"><button type="button">Result</button></th>
+<th scope="col" data-sort="time" class="number"><button type="button" id="time-heading">Time</button></th>
+</tr></thead>
+<tbody></tbody>
+</table>
+<p class="fine" id="expires"></p>
+</section>
+</main>
+{{template "bottom" .}}

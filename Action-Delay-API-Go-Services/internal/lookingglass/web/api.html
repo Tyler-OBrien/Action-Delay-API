@@ -1,0 +1,64 @@
+{{template "top" .}}
+<main class="prose">
+<h1>API</h1>
+<p>Everything the site does, it does through this API. There is no key; the <a href="/about">same limits</a> apply. Browsers cannot call it from other sites.</p>
+
+<h2>Run a check</h2>
+<pre><code>curl {{.PublicURL}}/v1/probes \
+  -H 'Content-Type: application/json' \
+  -d '{"type": "http", "target": "https://example.com/", "locations": ["AMS", "AS"]}'</code></pre>
+<p>The answer comes when every location is done, usually within a few seconds and at most about 40.</p>
+<table>
+<thead><tr><th scope="col">Field</th><th scope="col">For</th><th scope="col">Value</th></tr></thead>
+<tbody>
+<tr><td><code>type</code></td><td>all</td><td><code>http</code>, <code>dns</code> or <code>ping</code></td></tr>
+<tr><td><code>target</code></td><td>all</td><td>A URL for http; a name for dns; a name or address for ping</td></tr>
+<tr><td><code>locations</code></td><td>all</td><td>Any of: location codes, region codes ({{range $i, $r := .Regions}}{{if $i}}, {{end}}<code>{{$r.Code}}</code>{{end}}), <code>all</code> (the default), or <code>spread</code> for {{.SpreadSize}} places far apart</td></tr>
+<tr><td><code>ipVersion</code></td><td>http, ping</td><td><code>4</code> or <code>6</code>; leave out for either</td></tr>
+<tr><td><code>method</code></td><td>http</td><td>{{range $i, $m := .Methods}}{{if $i}} or {{end}}<code>{{$m}}</code>{{end}}</td></tr>
+<tr><td><code>record</code></td><td>dns</td><td>{{range $i, $r := .Records}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}</td></tr>
+<tr><td><code>resolver</code></td><td>dns</td><td>{{range $i, $r := .Resolvers}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}</td></tr>
+<tr><td><code>packets</code></td><td>ping</td><td>1 to {{.MaxPackets}}; {{.DefaultPackets}} unless you say</td></tr>
+</tbody>
+</table>
+
+<h2 id="agents">Use it from an AI assistant</h2>
+<p>Add this address as a remote MCP server; it needs no sign-in. Its tools run the same checks and list the places.</p>
+<pre><code>{{.PublicURL}}/mcp</code></pre>
+<p>In Claude Code that is <code>claude mcp add --transport http probe {{.PublicURL}}/mcp</code>. There is also an <a href="/.well-known/agent-card.json">A2A agent</a>, an <a href="/openapi.json">OpenAPI description</a>, and a <a href="/llms.txt">guide for programs</a>.</p>
+
+<h2>Get a short table instead</h2>
+<p>Send <code>Accept: text/markdown</code> and the answer is a Markdown table without the headers. The link of a result works the same way.</p>
+
+<h2>Get results as they come in</h2>
+<p>Send <code>Accept: application/x-ndjson</code> and each line is one JSON object: <code>{"run": …}</code> at the start, <code>{"result": …}</code> for each location as it finishes, and <code>{"run": …}</code> with everything at the end.</p>
+
+<h2>Read a result again</h2>
+<pre><code>curl {{.PublicURL}}/v1/probes/ID</code></pre>
+<p>Results are kept for an hour.</p>
+
+<h2>List the locations</h2>
+<pre><code>curl {{.PublicURL}}/v1/locations</code></pre>
+
+<h2>Errors</h2>
+<p>Errors look like <code>{"error": {"code": "limit_minute", "message": "…", "retryAfter": 34}}</code>. When there is a wait it is in seconds, and in the <code>Retry-After</code> header.</p>
+<table>
+<thead><tr><th scope="col">Status</th><th scope="col">Code</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><td>400</td><td><code>invalid_request</code></td><td>The message says what to change</td></tr>
+<tr><td>403</td><td><code>blocked</code></td><td>The target is on our block list</td></tr>
+<tr><td>404</td><td><code>not_found</code></td><td>The result is gone</td></tr>
+<tr><td>409</td><td><code>location_unavailable</code></td><td>A location you named cannot run this check now</td></tr>
+<tr><td>429</td><td><code>limit_minute</code>, <code>limit_hour</code>, <code>limit_running</code>, <code>limit_target</code></td><td>One of the <a href="/about">limits</a></td></tr>
+<tr><td>503</td><td><code>busy</code>, <code>disabled</code></td><td>The queue is full, or checks are turned off</td></tr>
+</tbody>
+</table>
+<p>A location that gets no answer is not an error: its result has <code>"status": "failed"</code> and says why.</p>
+{{if .GraphQL}}
+<h2 id="graphql">GraphQL</h2>
+<p>Post to <code>/graphql</code>. Checks are mutations, each field is one check, and a request can have two. Introspection works, so any GraphQL client can show you the schema.</p>
+<pre><code>curl {{.PublicURL}}/graphql \
+  -H 'Content-Type: application/json' \
+  -d '{"query": "mutation { ping(host: \"example.com\", locations: [\"EU\"]) { url results { location ms error { message } } } }"}'</code></pre>
+{{end}}</main>
+{{template "bottom" .}}

@@ -1,0 +1,33 @@
+# vmalert-tool unittest -files=alerts-looking-glass-test.yml
+rule_files: [alerts-looking-glass.yml]
+evaluation_interval: 1m
+tests:
+  - name: normal running
+    interval: 1m
+    input_series:
+      - {series: 'up{job="looking-glass",instance="ams"}', values: "1x40"}
+      - {series: 'up{job="looking-glass-site",instance="site"}', values: "1x10 0x3 1x26"} # a restart
+      - {series: 'looking_glass_locations_available{job="looking-glass"}', values: "63x20 40x5 63x14"}
+      - {series: 'looking_glass_refused_total{job="looking-glass",code="limit_minute"}', values: "0+10x40"}
+      - {series: 'looking_glass_refused_total{job="looking-glass",code="disabled"}', values: "0+100x40"} # turned off on purpose
+    alert_rule_test:
+      - {eval_time: 14m, groupname: looking-glass, alertname: ProbeSiteDown, exp_alerts: []}
+      - {eval_time: 26m, groupname: looking-glass, alertname: ProbeSiteFewLocations, exp_alerts: []}
+      - {eval_time: 40m, groupname: looking-glass, alertname: ProbeSiteManyRefusals, exp_alerts: []}
+  - name: trouble
+    interval: 1m
+    input_series:
+      - {series: 'up{job="looking-glass",instance="ams"}', values: "1x40"}
+      - {series: 'up{job="looking-glass-site",instance="site"}', values: "1x10 0x30"} # the tunnel
+      - {series: 'looking_glass_locations_available{job="looking-glass"}', values: "63x10 0x30"}
+      - {series: 'looking_glass_refused_total{job="looking-glass",code="limit_minute"}', values: "0x10 0+60x30"}
+    metricsql_expr_test:
+      - expr: count by (alertname, job, code) (ALERTS{alertstate="firing"})
+        eval_time: 5m
+        exp_samples: []
+      - expr: count by (alertname, job, code) (ALERTS{alertstate="firing"})
+        eval_time: 30m
+        exp_samples:
+          - {labels: '{alertname="ProbeSiteDown",job="looking-glass-site"}', value: 1}
+          - {labels: '{alertname="ProbeSiteFewLocations",job="looking-glass"}', value: 1}
+          - {labels: '{alertname="ProbeSiteManyRefusals",code="limit_minute"}', value: 1}

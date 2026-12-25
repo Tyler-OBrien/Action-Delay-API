@@ -1,0 +1,19 @@
+{
+	// The switch: false refuses every check but keeps the pages up. Restart to apply.
+	"Enabled": true,
+	"GraphQL": true,
+	"NATSConnectionURL": "nats://127.0.0.1:4222",
+	// The REST API and the health check service on the same host
+	"LocationsURL": "http://127.0.0.1:7543/v2/locations",
+	"RosterURL": "http://127.0.0.1:5199/internal/locations",
+	"PublicURL": "https://probe.chaika.me",
+	// Where site owners ask to be left alone: a URL or an email address. Shown on /about.
+	"Contact": "contact@example.com",
+	// Location codes to use; empty for all of them
+	"OnlyLocations": [],
+	// Nobody may check these, or anything under them
+	"BlockedDomains": [],
+	// Our own hosts' public addresses belong here, as CIDRs. The workers apply it after DNS too.
+	"BlockedTargets": [],
+	"SENTRY_DSN": "",
+}

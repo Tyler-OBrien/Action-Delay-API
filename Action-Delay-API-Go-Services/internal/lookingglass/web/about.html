@@ -1,0 +1,40 @@
+{{template "top" .}}
+<main class="prose">
+<h1>About Probe</h1>
+<p>Probe runs an HTTP, DNS or ping check of a public site from the servers <a href="https://delay.chaika.me/">Action Delay</a> uses to measure how fast CDN changes spread. It is free, needs no account, and each result has a link you can share for an hour.</p>
+
+<h2 id="owners">If Probe is visiting your site</h2>
+<p>Someone asked for a check of it here. HTTP checks are a single <code>GET</code> or <code>HEAD</code> from each location, with this user agent:</p>
+<pre><code>{{.UserAgent}}</code></pre>
+<p>Block that user agent if you would rather not see them. To have checks of your domain or addresses refused for everyone, ask us at <a href="{{.ContactURL}}">{{.Contact}}</a> and we will add them to the block list.</p>
+
+<h2>What a check can do</h2>
+<ul>
+<li>HTTP: <code>GET</code> or <code>HEAD</code> on port 80 or 443. You cannot add headers, a body or a login, and redirects are shown but not followed.</li>
+<li>We read at most 2 MB of a response body, count it and throw it away. You see the status, headers and timings, never the body.</li>
+<li>DNS: common record types, asked of {{join .Resolvers ", "}}.</li>
+<li>Ping: up to {{.MaxPackets}} packets.</li>
+<li>Only public addresses can be reached, and each location gives up after {{.WorkerTimeoutS}} seconds.</li>
+</ul>
+
+<h2>Limits</h2>
+<p>You are one IPv4 address or one IPv6 /64 here, and the site and the API count together.</p>
+<table>
+<thead><tr><th scope="col">What</th><th scope="col">Limit</th></tr></thead>
+<tbody>
+<tr><td>Checks you can start</td><td>{{.RunsPerClient}} a minute</td></tr>
+<tr><td>Checks running at once</td><td>{{.RunsAtOnce}}</td></tr>
+<tr><td>Locations used, across your checks</td><td>{{.TestsPerClient}} an hour</td></tr>
+<tr><td>Checks of one domain or address, by everyone</td><td>{{.RunsPerTarget}} a minute</td></tr>
+<tr><td>Locations asked, by everyone</td><td>{{.TestsPerSecond}} a second; checks queue behind each other</td></tr>
+</tbody>
+</table>
+<p>Asking for the same thing within {{.ReuseSeconds}} seconds gives you the earlier result and does not count, even if someone else asked first.</p>
+
+<h2>What we keep</h2>
+<p>Results stay in memory for an hour, or until the service restarts. Anyone with the link can open them. Our server logs hold the address you connected from, the target, and the time, so that we can look into abuse. There are no cookies, no analytics, and nothing is loaded from other sites.</p>
+
+<h2>What the times mean</h2>
+<p>For HTTP, the time is how long a new visitor at that location waits for the first byte: looking up the name, connecting, TLS, and the server's answer. Every check opens a new connection. For DNS it is how long the resolver took. For ping it is the average round trip.</p>
+</main>
+{{template "bottom" .}}

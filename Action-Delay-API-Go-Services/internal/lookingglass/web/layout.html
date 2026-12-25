@@ -1,0 +1,32 @@
+{{define "top"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<meta name="description" content="{{.Description}}">
+<meta name="color-scheme" content="light dark">
+<link rel="describedby" type="text/plain" href="/llms.txt">
+<link rel="ai-catalog" href="/.well-known/ai-catalog.json">
+<link rel="api-catalog" href="/.well-known/api-catalog">
+<meta name="agent:instructions" content="{{.SearchInstructions}}">
+<meta name="agent:endpoint" content="{{.PublicURL}}/.well-known/search?q={query}">
+<meta name="agent:method" content="GET">
+<link rel="icon" href="/assets/{{.Version}}/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/{{.Version}}/style.css">
+{{if eq .Name "home"}}<script src="/assets/{{.Version}}/app.js" defer></script>
+{{end}}</head>
+<body>
+<header class="site">
+<a class="brand" href="/"><img src="/assets/{{.Version}}/favicon.svg" alt="" width="28" height="28">Probe</a>
+<nav aria-label="Site">
+<a href="/api"{{if eq .Name "api"}} aria-current="page"{{end}}>API</a>
+<a href="/about"{{if eq .Name "about"}} aria-current="page"{{end}}>About</a>
+<a href="https://delay.chaika.me/">Action Delay</a>
+</nav>
+</header>
+{{end}}
+{{define "bottom"}}
+</body>
+</html>
+{{end}}
