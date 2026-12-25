@@ -30,7 +30,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
 
         public override bool Enabled => Section is { Enabled: null or true };
 
-        // These providers bill or limit lookups, so it slows down once a change is clearly not quick.
+        // As close together as the other DNS jobs for the first five seconds. These providers bill or limit lookups, so slower after that.
         public override TimeSpan CalculateBackoff(double totalWaitTimeInSeconds) => TimeSpan.FromSeconds(totalWaitTimeInSeconds switch
         {
             > 600 => 30,
@@ -38,7 +38,8 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
             > 60 => 5,
             > 15 => 2,
             > 5 => 1,
-            _ => 0.25,
+            > 2 => 0.25,
+            _ => 0.1,
         });
 
         public override Task HandleCompletion()
