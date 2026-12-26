@@ -11,7 +11,7 @@ Action-Delay-API monitors propagation delay of Cloudflare and Bunny CDN configur
 The solution (`Action-Delay-API.sln`) contains these projects:
 
 - **Action-Delay-API-Core** — .NET 11 Worker Service. Core orchestration: schedules jobs, makes API calls to trigger changes, coordinates polling across locations, and writes results to Postgres and ClickHouse.
-- **Action-Delay-API** — ASP.NET Core REST API. Reads from the database to serve metrics/status to the website. `/v2/locations` also attaches each location's live verdict (`roster`) from the roster health check service (`Action-Delay-API-HealthChecks-v2`) on the same machine (`LocationRosterURL`, default `http://127.0.0.1:5199/internal/locations`), via `Services/v2/LocationRosterService.cs`.
+- **Action-Delay-API** — REST API in Go (its own Go module, see its README): metrics and status for the website, live updates (SignalR protocol), and the addresses that take in results. `/v2/locations` also attaches each location's live verdict (`roster`) from the roster health check service (`Action-Delay-API-HealthChecks-v2`), from the first address in `LocationRosterURLs` that answers. The old ASP.NET Core API is in the same folder until every server runs the Go one.
 - **Action-Delay-API-Worker** — Lightweight Go worker (its own Go module, see its CLAUDE.md) deployed at each edge location. Listens for NATS requests from Core to perform HTTP/DNS checks from that location's vantage point.
 - **Action-Delay-API-Core-Tests** — xUnit tests for Core using Moq and in-memory EF Core.
 - **Action-Delay-API-Clickhouse-Worker** — Sync worker for ClickHouse data.
@@ -47,7 +47,7 @@ dotnet ef database update --project Action-Delay-API-Core.csproj --context Actio
 
 The solution targets `net11.0` (SDK 11.0.101 or later, pinned in `global.json` with `rollForward: latestFeature`). The runtime ships inside the published files, so a .NET security release only reaches the hosts with a rebuild and redeploy. Use `dotnet-ef` 11 for migrations; the project has two DbContexts, hence `--context`.
 
-Release builds of Core and the REST API publish a single self-contained `linux-x64` file (`PublishSingleFile`): hosts run just that binary with no .NET installed, so copy the file, not a folder of DLLs. Debug builds are portable.
+Release builds of Core (and the old .NET REST API) publish a single self-contained `linux-x64` file (`PublishSingleFile`): hosts run just that binary with no .NET installed, so copy the file, not a folder of DLLs. Debug builds are portable.
 
 ## Core Architecture
 

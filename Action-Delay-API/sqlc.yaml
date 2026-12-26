@@ -1,0 +1,32 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    queries: "sql/queries"
+    schema: "sql/schema.sql"
+    gen:
+      go:
+        package: "db"
+        out: "internal/db"
+        sql_package: "pgx/v5"
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        rename:
+          ColoDatum: Colo
+          ColoId: ColoID
+          Id: ID
+          InternalRuleId: InternalRuleID
+          LocationDatum: Location
+          RuleId: RuleID
+        overrides:
+          - db_type: "pg_catalog.numeric"
+            nullable: true
+            go_type: { type: "uint64", pointer: true }
+          - db_type: "pg_catalog.timestamp"
+            go_type: "time.Time"
+          - db_type: "timestamptz"
+            go_type: "time.Time"
+          - db_type: "timestamptz"
+            nullable: true
+            go_type: { type: "time.Time", pointer: true }
+          - db_type: "uuid"
+            go_type: "string"

@@ -1,0 +1,67 @@
+# REST API
+
+The numbers behind the website, live updates while a run is going on, and the addresses through
+which other programs add results. Written in Go: Echo, pgx with sqlc, and `log/slog`.
+
+It replaces the .NET API, whose files (`*.cs`, `*.csproj`) stay in this folder until every server
+runs this one. Addresses, answers and settings are the same.
+
+## Build and test
+
+```sh
+go test -race ./...
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o action-delay-api ./cmd/server
+sqlc generate    # after a change in sql/
+```
+
+## Layout
+
+- `cmd/server`: settings, connections, start and stop.
+- `internal/api`: the addresses. `swagger.json` is the documentation at `/swagger`; a test checks
+  that it lists exactly the addresses there are.
+- `internal/db`: written by sqlc from `sql/`. Core owns the tables (its EF Core migrations), so a
+  change there also goes into `sql/schema.sql`.
+- `internal/clickhouse`: the queries for the charts, and inserts.
+- `internal/live`: live updates. Core publishes them on NATS, and this passes them on to the
+  website's SignalR library. It implements only the part of SignalR that the library uses.
+  A visitor who reads too slowly is disconnected, so they can't fill the memory.
+- `internal/ingest`: results from other programs. Rows go to the local ClickHouse and then to NATS,
+  from where the other servers copy them.
+- `internal/names`: the known jobs and locations, read again every 30 seconds.
+- `internal/roster`: the health of the locations, from the first health check service that answers.
+- `internal/telemetry`: logs, errors to Sentry, traces.
+
+## Settings
+
+`appsettings.json`, the same file the .NET API used. New in `Base`:
+
+| Setting | Meaning |
+|---|---|
+| `LocationRosterURLs` | Health check services, asked in this order. Default: the one on the same server |
+| `TracesURL` | Where to send traces (OTLP over HTTP), for example `http://127.0.0.1:4318`. Empty: nowhere |
+| `NATSConnectionURLClickhouse` | NATS server for the rows of `SendClickhouseResultsToNATS`. Default: `NATSConnectionURL` |
+
+The numbers for Prometheus are only on the address of `Kestrel.Endpoints.HttpPrometheus`.
+
+## Install
+
+On the server, as root:
+
+1. Copy the program to `/opt/action-delay-api/action-delay-api`. `appsettings.json` is beside it
+   and should be readable by root only (mode 600).
+2. Copy `deploy/action-delay-api.service` to `/etc/systemd/system/`, then `systemctl daemon-reload`
+   and `systemctl restart action-delay-api`.
+3. For traces and numbers, copy `deploy/vector.yaml` and `deploy/install-vector.sh` and run the
+   script. `deploy/grafana-dashboard.json` shows them.
+
+An update is step 1 and a restart. Visitors with live updates reconnect by themselves.
+
+To go back to .NET: `cp /opt/action-delay-api/dotnet.service /etc/systemd/system/action-delay-api.service && systemctl daemon-reload && systemctl restart action-delay-api`.
+
+## Good to know
+
+- Traces and logs hold no visitor addresses. Health checks are neither traced nor counted.
+- The API starts and keeps answering what it can when Postgres, ClickHouse, NATS or the receiver of
+  the traces is down.
+- `/v1/cache`, `/v1/cache-tag` and `/v1/cache-bunny` are read by the purge tests. They come straight
+  from the database, because a stored answer would falsify the results.
