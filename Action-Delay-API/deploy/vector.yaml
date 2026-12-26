@@ -1,0 +1,59 @@
+# Sends the REST API's traces and metrics where the server's logs go. install-vector.sh takes the
+# address and the login from /etc/vector/vector.yaml, which stays as it is.
+sources:
+  api_traces:
+    type: opentelemetry
+    grpc:
+      address: 127.0.0.1:4317
+    http:
+      address: 127.0.0.1:4318
+    decoding:
+      codec: otlp
+
+  api_metrics:
+    type: prometheus_scrape
+    endpoints: ["http://127.0.0.1:9017/metrics"]
+    scrape_interval_secs: 30
+
+transforms:
+  api_metrics_tag:
+    type: remap
+    inputs: [api_metrics]
+    source: |
+      .tags.host = get_env_var("LOG_HOST") ?? "unknown"
+      .tags.job = "action-delay-api"
+
+sinks:
+  api_traces_out:
+    type: opentelemetry
+    inputs: [api_traces.traces]
+    protocol:
+      type: http
+      uri: "__SERVER__/insert/opentelemetry/v1/traces"
+      method: post
+      encoding:
+        codec: otlp
+      auth:
+        strategy: basic
+        user: "__USER__"
+        password: "__PASSWORD__"
+      tls:
+        ca_file: /etc/vector/fleet-ca.crt
+    # Losing traces is better than holding anything up.
+    buffer:
+      type: memory
+      max_events: 1000
+      when_full: drop_newest
+
+  api_metrics_out:
+    type: prometheus_remote_write
+    inputs: [api_metrics_tag]
+    endpoint: "__SERVER__/api/v1/write"
+    healthcheck:
+      enabled: false
+    auth:
+      strategy: basic
+      user: "__USER__"
+      password: "__PASSWORD__"
+    tls:
+      ca_file: /etc/vector/fleet-ca.crt

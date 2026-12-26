@@ -1,0 +1,26 @@
+[Unit]
+Description=Action-Delay-API: the REST API behind the website
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+DynamicUser=yes
+# Only root can read the settings file, which has passwords. systemd hands the program a copy.
+LoadCredential=appsettings.json:/opt/action-delay-api/appsettings.json
+ExecStart=/opt/action-delay-api/action-delay-api -config %d/appsettings.json
+Restart=always
+RestartSec=2
+TimeoutStopSec=20
+# It needs about 20 MB. The rest is room for many visitors at once.
+Environment=GOMEMLIMIT=400MiB
+MemoryMax=512M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
