@@ -38,16 +38,9 @@ The table must be empty on the copies before step 3, otherwise copying it fails 
 
 ## The US server is lost
 
-1. On NL: `replica.sh takeover`. Singapore keeps following NL.
-2. Point the programs that write (Core, performance, AI) at NL's database. NL only runs the Bunny tests today, so the others have to be set up there first.
+`replica.sh takeover` on NL makes its copy the one to write to. When the US server is back, `replica.sh refill` there makes it a copy of NL.
 
-When the US server returns, **keep its Core, performance and AI programs off**: two servers writing at once can't be merged. Then, on US:
-
-1. Drop the slot it kept for NL: `select pg_drop_replication_slot(slot_name) from pg_replication_slots;`
-2. Give it the login for NL's database in `/var/lib/postgresql/.pgpass-adp` (owner postgres, mode 600).
-3. `replica.sh refill 'host=<NL> user=adp_copy dbname=postgres passfile=/var/lib/postgresql/.pgpass-adp'`
-
-US is then a copy of NL. Changes from its last moments that had not reached NL are gone, normally less than a second.
+Two servers writing at once can't be merged. Changes from the US server's last moments that had not reached NL are gone, normally less than a second.
 
 ## Good to know
 
