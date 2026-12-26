@@ -217,10 +217,10 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Bunny
         /// different one from where we just wrote it.
         /// </summary>
         /// <remarks>
-        /// The sync job only copies remote to local, on a 10 second poll, so purging before that
-        /// lands just re-caches the previous marker at every edge - which the job then measures as
-        /// Bunny propagation delay. Writing it here makes the new marker servable the moment the
-        /// purge fires, and the sync will not undo it because the remote row is never newer.
+        /// Replication copies remote to local a moment later, so purging before that lands just
+        /// re-caches the previous marker at every edge - which the job then measures as Bunny
+        /// propagation delay. Writing it here makes the new marker servable the moment the purge
+        /// fires, and replication will not undo it because the remote row gets the same marker.
         /// </remarks>
         private async Task TryWriteLocalMarker()
         {

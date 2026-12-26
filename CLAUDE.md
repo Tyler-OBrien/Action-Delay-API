@@ -15,7 +15,7 @@ The solution (`Action-Delay-API.sln`) contains these projects:
 - **Action-Delay-API-Worker** — Lightweight Go worker (its own Go module, see its CLAUDE.md) deployed at each edge location. Listens for NATS requests from Core to perform HTTP/DNS checks from that location's vantage point.
 - **Action-Delay-API-Core-Tests** — xUnit tests for Core using Moq and in-memory EF Core.
 - **Action-Delay-API-Clickhouse-Worker** — Sync worker for ClickHouse data.
-- **scripts/** — Cloudflare Workers and related JS/TS scripts used by the system.
+- **scripts/** — Cloudflare Workers and related JS/TS scripts used by the system. `scripts/postgres-replication` keeps the Postgres copies in NL and Singapore (logical replication, replaced Action-Delay-API-Sync): a new column goes on Singapore, then NL, then US.
 
 ## Build and Run Commands
 
