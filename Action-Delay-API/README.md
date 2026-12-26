@@ -3,8 +3,8 @@
 The numbers behind the website, live updates while a run is going on, and the addresses through
 which other programs add results. Written in Go: Echo, pgx with sqlc, and `log/slog`.
 
-It replaces the .NET API, whose files (`*.cs`, `*.csproj`) stay in this folder until every server
-runs this one. Addresses, answers and settings are the same.
+It replaced the .NET API on all servers on 2026-12-26. Addresses, answers and settings are the same.
+The .NET files (`*.cs`, `*.csproj`) stay in this folder for a week, in case something turns up.
 
 ## Build and test
 
@@ -57,6 +57,8 @@ On the server, as root:
 An update is step 1 and a restart. Visitors with live updates reconnect by themselves.
 
 To go back to .NET: `cp /opt/action-delay-api/dotnet.service /etc/systemd/system/action-delay-api.service && systemctl daemon-reload && systemctl restart action-delay-api`.
+The .NET API doesn't have `/v1/cache*`, so where nginx sends those here, point them back to the old
+program as well.
 
 ## Good to know
 

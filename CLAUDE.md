@@ -11,7 +11,7 @@ Action-Delay-API monitors propagation delay of Cloudflare and Bunny CDN configur
 The solution (`Action-Delay-API.sln`) contains these projects:
 
 - **Action-Delay-API-Core** — .NET 11 Worker Service. Core orchestration: schedules jobs, makes API calls to trigger changes, coordinates polling across locations, and writes results to Postgres and ClickHouse.
-- **Action-Delay-API** — REST API in Go (its own Go module, see its README): metrics and status for the website, live updates (SignalR protocol), and the addresses that take in results. `/v2/locations` also attaches each location's live verdict (`roster`) from the roster health check service (`Action-Delay-API-HealthChecks-v2`), from the first address in `LocationRosterURLs` that answers. The old ASP.NET Core API is in the same folder until every server runs the Go one.
+- **Action-Delay-API** — REST API in Go (its own Go module, see its README): metrics and status for the website, live updates (SignalR protocol), and the addresses that take in results. `/v2/locations` also attaches each location's live verdict (`roster`) from the roster health check service (`Action-Delay-API-HealthChecks-v2`), from the first address in `LocationRosterURLs` that answers. The old ASP.NET Core API is still in the same folder but no server runs it; it goes once the Go one has run for a week without problems.
 - **Action-Delay-API-Worker** — Lightweight Go worker (its own Go module, see its CLAUDE.md) deployed at each edge location. Listens for NATS requests from Core to perform HTTP/DNS checks from that location's vantage point.
 - **Action-Delay-API-Core-Tests** — xUnit tests for Core using Moq and in-memory EF Core.
 - **Action-Delay-API-Clickhouse-Worker** — Sync worker for ClickHouse data.
