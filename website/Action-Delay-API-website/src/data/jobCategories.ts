@@ -130,7 +130,7 @@ const GOOGLE_PROPAGATION = ["googledns", "googlearmor", "googlelb", "googlepurge
  */
 export const PROPAGATION_DELAY_JOBS = new Set<string>(forSite({
   // The main site had the Google jobs before they got a site of their own, and the providers without a site have no other
-  cloudflare: ["worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "purgetag", "customhostnames", "fastlypurge", "azuredns", "vultrdns", ...GOOGLE_PROPAGATION],
+  cloudflare: ["worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "purgetag", "customhostnames", "fastlypurge", "azuredns", "vultrdns", "godaddydns", ...GOOGLE_PROPAGATION],
   bunny: ["bunnydns", "bunnyedgerule", "bunnyedgescript", "bunnypurge", "bunnystoragereplication", "bunnyshieldrule"],
   google: GOOGLE_PROPAGATION,
   aws: ["awsdns", "awsfunction", "awswaf", "awspurge"],

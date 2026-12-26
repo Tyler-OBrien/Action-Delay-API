@@ -13,11 +13,11 @@ export const SITES: { key: SiteKey; name: string; provider: Provider; url: strin
 ];
 
 /** Compared with the others, with their job pages on the main site, but no site of their own and not in the switcher. */
-export const GUESTS = ["Fastly", "Azure", "Vultr"] as const;
+export const GUESTS = ["Fastly", "Azure", "Vultr", "GoDaddy"] as const;
 export type ComparedProvider = Provider | (typeof GUESTS)[number];
 
 /** The API's job types that measure how long a change takes. */
-export const DELAY_TYPES = ["CloudflareDelay", "BunnyDelay", "GoogleDelay", "AWSDelay", "FastlyDelay", "AzureDelay", "VercelDelay", "VultrDelay"];
+export const DELAY_TYPES = ["CloudflareDelay", "BunnyDelay", "GoogleDelay", "AWSDelay", "FastlyDelay", "AzureDelay", "VercelDelay", "VultrDelay", "GoDaddyDelay"];
 
 /** The same kind of change at each provider, measured the same way from the same locations. The switcher uses a provider's first. */
 export const SAME_CHANGE: { title: string; jobs: { provider: ComparedProvider; job: string; what: string }[] }[] = [
@@ -31,6 +31,7 @@ export const SAME_CHANGE: { title: string; jobs: { provider: ComparedProvider; j
       { provider: "Azure", job: "azuredns", what: "DNS" },
       { provider: "Vercel", job: "verceldns", what: "DNS" },
       { provider: "Vultr", job: "vultrdns", what: "DNS" },
+      { provider: "GoDaddy", job: "godaddydns", what: "DNS" },
     ],
   },
   {
