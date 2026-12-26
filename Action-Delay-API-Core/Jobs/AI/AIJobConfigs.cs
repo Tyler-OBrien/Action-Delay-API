@@ -236,7 +236,6 @@ namespace Action_Delay_API_Core.Jobs.AI
             // reasoning (checked 2026-12-21). Left at the default: we time the serving, and any 100 tokens do.
             foreach (var name in new[]
                      {
-                         "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
                          "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
                          "@cf/google/gemma-4-26b-a4b-it",
                          "@cf/qwen/qwen3.8-27b",
