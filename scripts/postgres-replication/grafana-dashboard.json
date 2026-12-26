@@ -1,0 +1,993 @@
+{
+ "uid": "adp-postgres-copies",
+ "title": "Action Delay API / Postgres copies",
+ "tags": [
+  "action-delay-api",
+  "postgres"
+ ],
+ "schemaVersion": 39,
+ "version": 1,
+ "editable": true,
+ "refresh": "1m",
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "timezone": "",
+ "panels": [
+  {
+   "id": 1,
+   "type": "stat",
+   "title": "US → NL",
+   "description": "Whether NL is connected to the US database and receiving its changes.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "pg_replication_slots_slot_is_active{instance=\"action-delay-api:9187\",slot_name=\"adp_action_delay_api_nl\"}",
+     "refId": "A",
+     "legendFormat": "US → NL",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "1": {
+         "text": "Copying",
+         "color": "green",
+         "index": 0
+        },
+        "0": {
+         "text": "Stopped",
+         "color": "red",
+         "index": 1
+        }
+       }
+      }
+     ],
+     "noValue": "No data",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "auto"
+   }
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "NL → Singapore",
+   "description": "Whether Singapore is connected to NL's database and receiving its changes.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "pg_replication_slots_slot_is_active{instance=\"action-delay-api-nl:9187\",slot_name=\"adp_sgp\"}",
+     "refId": "A",
+     "legendFormat": "NL → Singapore",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "1": {
+         "text": "Copying",
+         "color": "green",
+         "index": 0
+        },
+        "0": {
+         "text": "Stopped",
+         "color": "red",
+         "index": 1
+        }
+       }
+      }
+     ],
+     "noValue": "No data",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "auto"
+   }
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Room left for NL",
+   "description": "Changes the US server can still keep for NL while NL is offline. At 0, NL has to be filled again with replica.sh refill.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "pg_replication_slots_safe_wal_size_bytes{instance=\"action-delay-api:9187\",slot_name=\"adp_action_delay_api_nl\"}",
+     "refId": "A",
+     "legendFormat": "Room left for NL",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes",
+     "decimals": 1,
+     "noValue": "No data",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 2000000000.0
+       },
+       {
+        "color": "green",
+        "value": 6000000000.0
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "auto"
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Room left for Singapore",
+   "description": "Changes NL can still keep for Singapore while Singapore is offline. At 0, Singapore has to be filled again with replica.sh refill.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "pg_replication_slots_safe_wal_size_bytes{instance=\"action-delay-api-nl:9187\",slot_name=\"adp_sgp\"}",
+     "refId": "A",
+     "legendFormat": "Room left for Singapore",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes",
+     "decimals": 1,
+     "noValue": "No data",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 2000000000.0
+       },
+       {
+        "color": "green",
+        "value": 6000000000.0
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "auto"
+   }
+  },
+  {
+   "id": 5,
+   "type": "row",
+   "title": "Copying",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 6,
+   "type": "timeseries",
+   "title": "Not yet confirmed by the copy",
+   "description": "Changes the source has written and the copy has not confirmed yet. Small and flat is good; a steady climb means copying has stopped.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 5,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "pg_replication_slots_slot_current_wal_lsn{instance=\"action-delay-api:9187\",slot_name=\"adp_action_delay_api_nl\"} - pg_replication_slots_slot_confirmed_flush_lsn{instance=\"action-delay-api:9187\",slot_name=\"adp_action_delay_api_nl\"}",
+     "refId": "A",
+     "legendFormat": "NL",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "pg_replication_slots_slot_current_wal_lsn{instance=\"action-delay-api-nl:9187\",slot_name=\"adp_sgp\"} - pg_replication_slots_slot_confirmed_flush_lsn{instance=\"action-delay-api-nl:9187\",slot_name=\"adp_sgp\"}",
+     "refId": "B",
+     "legendFormat": "Singapore",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "US"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "NL"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Singapore"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#c45fb0"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": []
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   }
+  },
+  {
+   "id": 7,
+   "type": "timeseries",
+   "title": "Row changes per second in the copied tables",
+   "description": "The three lines should lie on top of each other. A copy that drops to 0 has stopped.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 5,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "sum(rate(pg_stat_user_tables_n_tup_upd{instance=\"action-delay-api:9187\",datname=\"postgres\",relname=~\"Jobs|JobLocations|JobData|LocationData|ColoData|JobErrors|Incident\"}[5m]) + rate(pg_stat_user_tables_n_tup_ins{instance=\"action-delay-api:9187\",datname=\"postgres\",relname=~\"Jobs|JobLocations|JobData|LocationData|ColoData|JobErrors|Incident\"}[5m]) + rate(pg_stat_user_tables_n_tup_del{instance=\"action-delay-api:9187\",datname=\"postgres\",relname=~\"Jobs|JobLocations|JobData|LocationData|ColoData|JobErrors|Incident\"}[5m]))",
+     "refId": "A",
+     "legendFormat": "US",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "sum(rate(pg_stat_user_tables_n_tup_upd{instance=\"action-delay-api-nl:9187\",datname=\"postgres\",relname=~\"Jobs|JobLocations|JobData|LocationData|ColoData|JobErrors|Incident\"}[5m]) + rate(pg_stat_user_tables_n_tup_ins{instance=\"action-delay-api-nl:9187\",datname=\"postgres\",relname=~\"Jobs|JobLocations|JobData|LocationData|ColoData|JobErrors|Incident\"}[5m]) + rate(pg_stat_user_tables_n_tup_del{instance=\"action-delay-api-nl:9187\",datname=\"postgres\",relname=~\"Jobs|JobLocations|JobData|LocationData|ColoData|JobErrors|Incident\"}[5m]))",
+     "refId": "B",
+     "legendFormat": "NL",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "sum(rate(pg_stat_user_tables_n_tup_upd{instance=~\"sgp-.*:9187\",datname=\"postgres\",relname=~\"Jobs|JobLocations|JobData|LocationData|ColoData|JobErrors|Incident\"}[5m]) + rate(pg_stat_user_tables_n_tup_ins{instance=~\"sgp-.*:9187\",datname=\"postgres\",relname=~\"Jobs|JobLocations|JobData|LocationData|ColoData|JobErrors|Incident\"}[5m]) + rate(pg_stat_user_tables_n_tup_del{instance=~\"sgp-.*:9187\",datname=\"postgres\",relname=~\"Jobs|JobLocations|JobData|LocationData|ColoData|JobErrors|Incident\"}[5m]))",
+     "refId": "C",
+     "legendFormat": "Singapore",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "US"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "NL"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Singapore"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#c45fb0"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": []
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   }
+  },
+  {
+   "id": 8,
+   "type": "row",
+   "title": "The three databases",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 13,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 9,
+   "type": "timeseries",
+   "title": "Transactions per second",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 14,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "sum(rate(pg_stat_database_xact_commit{instance=\"action-delay-api:9187\"}[5m]))",
+     "refId": "A",
+     "legendFormat": "US",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "sum(rate(pg_stat_database_xact_commit{instance=\"action-delay-api-nl:9187\"}[5m]))",
+     "refId": "B",
+     "legendFormat": "NL",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "sum(rate(pg_stat_database_xact_commit{instance=~\"sgp-.*:9187\"}[5m]))",
+     "refId": "C",
+     "legendFormat": "Singapore",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "US"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "NL"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Singapore"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#c45fb0"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": []
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   }
+  },
+  {
+   "id": 10,
+   "type": "timeseries",
+   "title": "Connections",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 14,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "sum(pg_stat_activity_count{instance=\"action-delay-api:9187\"})",
+     "refId": "A",
+     "legendFormat": "US",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "sum(pg_stat_activity_count{instance=\"action-delay-api-nl:9187\"})",
+     "refId": "B",
+     "legendFormat": "NL",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "sum(pg_stat_activity_count{instance=~\"sgp-.*:9187\"})",
+     "refId": "C",
+     "legendFormat": "Singapore",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "US"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "NL"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Singapore"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#c45fb0"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": []
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   }
+  },
+  {
+   "id": 11,
+   "type": "timeseries",
+   "title": "Change log on disk",
+   "description": "WAL files. It grows on the US server or NL while the copy that follows it is offline, up to about 8 GB.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 14,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "pg_wal_size_bytes{instance=\"action-delay-api:9187\"}",
+     "refId": "A",
+     "legendFormat": "US",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "pg_wal_size_bytes{instance=\"action-delay-api-nl:9187\"}",
+     "refId": "B",
+     "legendFormat": "NL",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "expr": "pg_wal_size_bytes{instance=~\"sgp-.*:9187\"}",
+     "refId": "C",
+     "legendFormat": "Singapore",
+     "range": true,
+     "instant": false,
+     "editorMode": "code"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes",
+     "min": 0,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "US"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "NL"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Singapore"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#c45fb0"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "calcs": []
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "none"
+    }
+   }
+  }
+ ],
+ "templating": {
+  "list": []
+ },
+ "annotations": {
+  "list": []
+ }
+}

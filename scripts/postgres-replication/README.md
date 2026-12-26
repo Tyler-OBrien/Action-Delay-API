@@ -16,6 +16,8 @@ Copies are normally well under a second behind. Copied tables: `Jobs`, `JobLocat
     replica.sh refill     # empty the tables and copy everything again, about 20 seconds
     replica.sh takeover   # stop following: this server's tables become the ones to write to
 
+The Grafana dashboard "Action Delay API / Postgres copies" (`grafana-dashboard.json`) shows whether both copies are running, how far behind they are, and how much room is left before one needs a refill.
+
 The tables are empty for a moment during a refill, and a refill on NL passes through to Singapore.
 
 ## A new column
