@@ -92,7 +92,7 @@ add('cloudflare-durableobjects-uncached-10kb','Cloudflare','Durable Objects','kv
 for (const region of ['enam','wnam','weur','eeur','apac','oc']) add(`cloudflare-d1-${region}-worker`,'Cloudflare','D1','sql','Simple query',{
   variant:region.toUpperCase(),access:'Worker binding',probes:region === 'eeur' ? PROBES.eeur.filter(p=>p!=='txl') : PROBES[region],backend:`Configured ${region.toUpperCase()} database`,warmup:'Database query prewarm endpoint',note:'Response size is not inferred from the job description.',
 });
-add('bunny-database-enam-script','Bunny','Database','sql','Query',{probes:PROBES.enam,access:'Edge script → database',backend:'ENAM per config naming; exact placement unverified',warmup:'Separate prewarm endpoint',note:'Supplied description incorrectly names D1; query equivalence requires verification.'});
+add('bunny-database-enam-script','Bunny','Database','sql','Query',{probes:PROBES.enam,access:'Edge script → database',backend:'ENAM per config naming; exact placement unverified',warmup:'Separate prewarm endpoint',note:'Query equivalence requires verification.'});
 for (const cold of [false,true]) add(`cloudflare-d1-read-replicas${cold ? '-coldstart' : ''}`,'Cloudflare','D1','sql','Replica query',{
   variant:cold ? 'Connection prewarm only' : 'Database prewarm',probes:cold ? PROBES.replicas : null,access:'Worker binding',backend:'ENAM primary; first-unconstrained replica session',warmup:cold ? 'Connection prewarm only; no database prewarm' : 'Database query prewarm',note:'No guarantee that individual requests encounter a cold database.',
 });
