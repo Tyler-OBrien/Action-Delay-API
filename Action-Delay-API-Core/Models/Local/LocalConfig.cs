@@ -71,6 +71,7 @@ namespace Action_Delay_API_Core.Models.Local
         public AzureDelayConfig? AzureDelay { get; set; }
         public VercelDelayConfig? VercelDelay { get; set; }
         public VultrDelayConfig? VultrDelay { get; set; }
+        public GoDaddyDelayConfig? GoDaddyDelay { get; set; }
         public FastlyPurgeDelayJobConfig? FastlyPurgeJob { get; set; }
         public BunnyEdgeScriptDelayJobConfig? BunnyEdgeScriptJob { get; set; }
         public BunnyEdgeRuleDelayJobConfig? BunnyEdgeRuleJob { get; set; }
@@ -588,6 +589,27 @@ namespace Action_Delay_API_Core.Models.Local
         public string ZoneName { get; set; }
 
         // Within the zone: "probe", not "probe.example.com". Vultr's API takes the record's ID, the locations ask for its name.
+        public string RecordName { get; set; }
+        public string RecordId { get; set; }
+        public string NameServer { get; set; }
+
+        // Null = 5.
+        public int? RunEveryMinutes { get; set; }
+    }
+
+    /// <summary>The GoDaddy delay jobs. The token may only read domains and change DNS, but in the whole account, and lasts a year at most.</summary>
+    public class GoDaddyDelayConfig
+    {
+        public string ApiToken { get; set; }
+
+        public GoDaddyDNSDelayJobConfig? DNS { get; set; }
+    }
+
+    public class GoDaddyDNSDelayJobConfig : BaseConfig
+    {
+        public string ZoneName { get; set; }
+
+        // Within the zone, like Vultr's
         public string RecordName { get; set; }
         public string RecordId { get; set; }
         public string NameServer { get; set; }

@@ -81,7 +81,7 @@ All monitoring logic lives in `Jobs/`. The class hierarchy is:
 3. **Concrete Jobs** — Each implements either `BaseJob` (for analytics/performance jobs) or `BasePropagationJob` (for propagation delay jobs):
    - `PropagationJobs/`: WorkerDelayJob, DNSDelayJob, WfPDelayJob, CacheDelayJob, CustomRuleUpdateDelayJob, PageRuleDelayJob, CFForSaaSCustomHostnameJob, etc.
    - `PropagationJobs/Bunny/`: Bunny-specific propagation jobs
-   - `PropagationJobs/Google/`, `PropagationJobs/AWS/`, `PropagationJobs/Fastly/`, `PropagationJobs/Azure/`, `PropagationJobs/Vercel/`, `PropagationJobs/Vultr/`: these providers bill or limit every probe, so their jobs run every
+   - `PropagationJobs/Google/`, `PropagationJobs/AWS/`, `PropagationJobs/Fastly/`, `PropagationJobs/Azure/`, `PropagationJobs/Vercel/`, `PropagationJobs/Vultr/`, `PropagationJobs/GoDaddy/`: these providers bill or limit every probe, so their jobs run every
      `RunEveryMinutes` (default 1, slots aligned to the clock) and AWS polls about once a second. `awswaf` blocks every country and
      then removes the rule, because CloudFront's free plan only takes rules by country or IP
    - `Performance/`: GenericDownloadBaseJob, GenericUploadBaseJob, S3 variants
@@ -125,6 +125,7 @@ All config lives under `"Base"` in `appsettings.json`. Each job type has its own
 - `AzureAPIBroker` — Azure DNS. Signs in on every run with an identity that can only edit the test zone
 - `VercelAPIBroker` — Vercel DNS; cache purges and firewall rules of one small test project (`scripts/vercel-delay`). The free plan pauses the account past 1 million requests a month
 - `VultrAPIBroker` — Vultr DNS, over IPv4 because the key only works from listed addresses
+- `GoDaddyAPIBroker` — GoDaddy DNS, one call per run because an account gets 20,000 a month. The token lasts a year at most
 - `FastlyBroker` — purges by URL. Fastly takes these without a token, so there is none; the purged file is in Cloud Storage
 - `ColoDataBroker` — fetches Cloudflare PoP/colo metadata
 
