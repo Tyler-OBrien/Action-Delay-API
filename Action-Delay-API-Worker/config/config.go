@@ -30,6 +30,8 @@ type Config struct {
 	// AllowedPrivateTargets are non-public CIDRs probes may reach (e.g. a test network); every other
 	// loopback, private, link-local or CGNAT address is refused.
 	AllowedPrivateTargets []string `json:"AllowedPrivateTargets,omitempty"`
+	// DNSResolvers are the IP addresses that look up probe targets, in order, instead of the built-in ones.
+	DNSResolvers []string `json:"DNSResolvers,omitempty"`
 
 	// Kestrel-style HTTP endpoints
 	Endpoints []Endpoint `json:"-"` // Populated from Kestrel section

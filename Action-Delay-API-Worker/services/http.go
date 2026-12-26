@@ -35,7 +35,7 @@ import (
 )
 
 // WorkerVersion is sent as X-Action-Delay-API-Worker-Version and reported in build_info.
-const WorkerVersion = "2.4.0-go"
+const WorkerVersion = "2.4.1-go"
 
 const maxBodySize = 10 * 1024 * 1024 // 10 MB
 

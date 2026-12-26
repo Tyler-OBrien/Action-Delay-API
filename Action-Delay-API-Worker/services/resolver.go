@@ -128,6 +128,23 @@ var (
 	defaultDNSServersV6 = []string{"[2606:4700:4700::1111]:53", "[2606:1a40::]:53"}
 )
 
+// SetDNSResolvers replaces the built-in resolvers (config DNSResolvers), for a host that cannot use
+// them. IP addresses only, asked on port 53 in the order given; an empty list keeps the built-in ones.
+func SetDNSResolvers(addrs []string) error {
+	if len(addrs) == 0 {
+		return nil
+	}
+	servers := make([]string, 0, len(addrs))
+	for _, a := range addrs {
+		if net.ParseIP(a) == nil {
+			return fmt.Errorf("DNSResolvers: %q is not an IP address", a)
+		}
+		servers = append(servers, net.JoinHostPort(a, "53"))
+	}
+	defaultDNSServersV4, defaultDNSServersV6 = servers, nil
+	return nil
+}
+
 func defaultDNSServers() []string {
 	if IsIPv6Available() {
 		return append(append([]string{}, defaultDNSServersV4...), defaultDNSServersV6...)

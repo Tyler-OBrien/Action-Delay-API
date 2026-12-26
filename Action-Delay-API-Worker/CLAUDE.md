@@ -54,7 +54,7 @@ POST /http → server/server.go
 
 **Compression:** NATS messages may be Zstd-compressed. The presence of a `Comp` key in the NATS message headers signals this. An embedded `customdict.zstd` file is used as a shared dictionary for better compression ratios. Encoder/decoder instances are pooled via `sync.Pool` in `worker/worker.go`.
 
-**DNS resolution:** `services/resolver.go` handles IPv4/IPv6 preference. When `NetType=Either`, it fires A and AAAA queries concurrently and prioritizes IPv6 results. The resolver is used by both the HTTP service (for `DNSResolveOverride`) and the ping service.
+**DNS resolution:** `services/resolver.go` handles IPv4/IPv6 preference. When `NetType=Either`, it fires A and AAAA queries concurrently and prioritizes IPv6 results. The resolver is used by both the HTTP service (for `DNSResolveOverride`) and the ping service. It never uses the host's resolvers: it asks 1.1.1.1 and then Control D, or the config's `DNSResolvers` (set in Brussels, where 1.1.1.1 stops on 2027-01-09).
 
 **CSharpRandom:** `services/csharp_random.go` reimplements .NET `System.Random`'s subtractive generator exactly. This is intentional — it ensures `RandomBytesBody` with a given seed produces the same bytes as the original C# worker.
 

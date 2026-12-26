@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"net"
+	"slices"
 	"testing"
 	"time"
 
@@ -126,5 +127,23 @@ func TestResolveMovesOnFromServfailResolver(t *testing.T) {
 	defaultDNSServersV4 = []string{broken}
 	if ips, err := ResolveWithNetType(context.Background(), "example.com", &v4); err == nil {
 		t.Errorf("SERVFAIL from the only resolver returned %v with no error", ips)
+	}
+}
+
+// DNSResolvers replaces every built-in resolver, IPv6 ones included, and keeps the order given.
+func TestSetDNSResolvers(t *testing.T) {
+	oldV4, oldV6 := defaultDNSServersV4, defaultDNSServersV6
+	t.Cleanup(func() { defaultDNSServersV4, defaultDNSServersV6 = oldV4, oldV6 })
+	builtIn := defaultDNSServers()
+
+	if err := SetDNSResolvers(nil); err != nil || !slices.Equal(defaultDNSServers(), builtIn) {
+		t.Errorf("no setting: got %v, %v; want the built-in resolvers", defaultDNSServers(), err)
+	}
+	if err := SetDNSResolvers([]string{"9.9.9.11", "resolver.example"}); err == nil || !slices.Equal(defaultDNSServers(), builtIn) {
+		t.Errorf("a host name: got %v, %v; want an error and no change", defaultDNSServers(), err)
+	}
+	want := []string{"9.9.9.11:53", "8.8.8.8:53", "[2620:fe::11]:53"}
+	if err := SetDNSResolvers([]string{"9.9.9.11", "8.8.8.8", "2620:fe::11"}); err != nil || !slices.Equal(defaultDNSServers(), want) {
+		t.Errorf("got %v, %v; want %v", defaultDNSServers(), err, want)
 	}
 }

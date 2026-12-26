@@ -32,7 +32,8 @@ The worker reads an `appsettings.json` (the C# worker's format; YAML is not supp
     "HttpRequestSecret": "your-secret",
     "EnableLogsForAllRequests": false,
     "DisableLogsForErrors": false,
-    "AllowedPrivateTargets": []
+    "AllowedPrivateTargets": [],
+    "DNSResolvers": []
   },
   "Kestrel": {
     "Endpoints": {
@@ -46,6 +47,8 @@ The worker reads an `appsettings.json` (the C# worker's format; YAML is not supp
 - `AllowedPrivateTargets`: probes refuse loopback, private, link-local and CGNAT addresses (the
   host's metadata endpoint, local services, the tailnet), whether given as an IP literal, a
   `DNSResolveOverride`, a DNS server or a DNS answer. List CIDRs here to allow some, e.g. a test network.
+- `DNSResolvers`: IP addresses of the resolvers that look up probe targets, tried in order. When empty,
+  Cloudflare (`1.1.1.1`) and then Control D. The host's own resolvers are never used for probes.
 
 ## Running
 
