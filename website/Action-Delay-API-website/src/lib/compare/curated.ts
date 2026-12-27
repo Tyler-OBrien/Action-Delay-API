@@ -118,12 +118,14 @@ export const CURATED: CuratedSet[] = [
   {
     id: "ws-stability",
     group: "WebSocket",
-    label: "Connection lifetime",
+    label: "Connection drops and lifetime",
     description:
-      "Median lifetime of connections reported during the selected window, across providers and plans.",
+      "How often a connection drops, and how long the ones that ended had lasted, across providers and plans.",
     family: "websocketMonitoring",
     dimension: "source",
-    values: ["Cloudflare", "Cloudflare-free", "Bunny", "Cloudflare-Worker-Proxy", "Cloudflare-Worker-Proxy-Free", "AWS-CloudFront", "Azure-FrontDoor", "Fastly", "Google-LB"],
+    // Direct has no ended connections to be found by, and that is the point of showing it.
+    literalValues: true,
+    values: WS_PATHS,
     metrics: [{ metric: "duration", op: "median", label: "Connection duration" }],
     days: 30,
   },

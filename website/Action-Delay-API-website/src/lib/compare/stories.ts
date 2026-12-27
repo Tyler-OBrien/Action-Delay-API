@@ -2,7 +2,7 @@ import type { Preset } from './presets';
 export const STORIES = [
   { id: 'delivery', topic: 'assets', title: 'Static file delivery', question: 'How do static assets and global data reads compare?', presets: ['featured-static-delivery'] },
   { id: 'applications', topic: 'applications', title: 'Hosted applications', question: 'How do code responses compare from shared US probes?', presets: ['featured-hosted-applications'] },
-  { id: 'websockets', topic: 'websockets', title: 'WebSocket lifetime', question: 'How long do reported connections last?', presets: ['ws-stability'] },
+  { id: 'websockets', topic: 'websockets', title: 'WebSocket drops', question: 'How often do connections drop, and how long do they last?', presets: ['ws-stability'] },
   { id: 'ci', topic: 'ci', title: 'CI runners', question: 'How do GitHub Actions, Blacksmith and Cloudflare environments compare?', presets: ['yabs-ci-runners'] },
 ];
 export function resolveStories(presets: Preset[]) {

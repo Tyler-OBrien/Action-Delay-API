@@ -58,7 +58,7 @@ assert(!/Typical bucket|\d+-minute/i.test(doc.body.textContent));
 assert(!doc.body.textContent.includes('Ping by region'));
 assert(!doc.body.textContent.includes('Hibernation cost'));
 assert(!dom.window.calls.some(c=>c.endsWith('narrate')));
-button('WebSocket lifetime').click();await wait();
+button('WebSocket drops').click();await wait();
 assert(doc.body.textContent.includes('Duration thresholds'));
 assert(doc.body.textContent.includes('3 h 27 min'));
 assert(doc.querySelector('.md\\:hidden article'));

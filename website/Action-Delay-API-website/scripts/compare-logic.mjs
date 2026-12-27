@@ -146,6 +146,14 @@ const extended = await runLifetime(lifetimeSpec,'mock',async(url,init)=>JSON.par
 assert.equal(extended.lifetimeThresholdsUnavailable,false);
 assert.deepEqual(['p10Duration','p90Duration','atLeast1HourCount','atLeast6HoursCount','atLeast24HoursCount'].map(k=>extended.lifetimeSummary[0][k]),[0,86400000,5,3,1]);
 assert.equal(lifetimePercentage(extended.lifetimeSummary[0].atLeast1HourCount,7),5/7*100);
+// Drops per connection per day come from the minute table, weighted by how many minutes each point sums up.
+const { dropsPerDay } = await import('../src/lib/compare/lifetime.ts');
+assert.equal(dropsPerDay([{count:14400,avgSessionsended:1/1440,avgConnections:1},{count:43200,avgSessionsended:3/1440,avgConnections:1}]),2.5);
+assert.equal(dropsPerDay([{count:14400,avgSessionsended:0,avgConnections:3}]),0);
+assert.equal(dropsPerDay([{count:1440,avgSessionsended:0,avgConnections:3}]),null); // a source added hours ago
+assert.equal(dropsPerDay([]),null);
+const dropsMock = async(url,init)=>{const q=JSON.parse(init.body).query;return q.includes('query Drops')?new Response(JSON.stringify({data:{minutes:{points:[{source:'A',count:14400,avgSessionsended:3/1440,avgConnections:3}]}}})):fakeLifetime(url,init);};
+assert.deepEqual((await runLifetime(lifetimeSpec,'mock',dropsMock)).lifetimeSummary.map(r=>r.dropsPerDay),[1,null,null]);
 console.log('Lifetime threshold, duration and legacy fallback checks passed.');
 
 // Experiment registry and explicit comparisons: configuration is not name parsing.
