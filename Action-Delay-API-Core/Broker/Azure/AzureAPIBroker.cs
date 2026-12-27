@@ -22,7 +22,32 @@ namespace Action_Delay_API_Core.Broker.Azure
             _logger = logger;
         }
 
-        public async Task<Result<double>> SetTxtRecord(AzureDelayConfig config, string value, CancellationToken token)
+        public Task<Result<double>> SetTxtRecord(AzureDelayConfig config, string value, CancellationToken token) =>
+            Change(config, HttpMethod.Put, $"Microsoft.Network/dnsZones/{config.DNS!.ZoneName}/TXT/{config.DNS.RecordName}?api-version=2018-05-01", new JsonObject
+            {
+                ["properties"] = new JsonObject { ["TTL"] = 1, ["TXTRecords"] = new JsonArray(new JsonObject { ["value"] = new JsonArray(value) }) }
+            }, "Updating the Azure DNS record", token);
+
+        public Task<Result<double>> PurgeFrontDoor(AzureDelayConfig config, string path, CancellationToken token) =>
+            Change(config, HttpMethod.Post, $"Microsoft.Cdn/profiles/{config.FrontDoor!.ProfileName}/afdEndpoints/{config.FrontDoor.EndpointName}/purge?api-version=2024-02-01", new JsonObject
+            {
+                ["contentPaths"] = new JsonArray(path), ["domains"] = new JsonArray(config.FrontDoor.Hostname)
+            }, "Purging Azure Front Door", token);
+
+        // The API can only replace the whole policy.
+        public Task<Result<double>> SetFirewallRule(AzureDelayConfig config, JsonObject rule, CancellationToken token) =>
+            Change(config, HttpMethod.Put, $"Microsoft.Network/FrontDoorWebApplicationFirewallPolicies/{config.FrontDoor!.Firewall!.PolicyName}?api-version=2024-02-01", new JsonObject
+            {
+                ["location"] = "Global", ["sku"] = new JsonObject { ["name"] = "Standard_AzureFrontDoor" },
+                ["properties"] = new JsonObject
+                {
+                    ["policySettings"] = new JsonObject { ["enabledState"] = "Enabled", ["mode"] = "Prevention" },
+                    ["customRules"] = new JsonObject { ["rules"] = new JsonArray(rule) },
+                },
+            }, "Updating the Azure firewall rule", token);
+
+        /// <summary>Signs in and sends one change. <paramref name="resource"/> starts at the provider, inside the config's resource group.</summary>
+        private async Task<Result<double>> Change(AzureDelayConfig config, HttpMethod method, string resource, JsonObject body, string what, CancellationToken token)
         {
             // A token lasts an hour, but a run is minutes apart and this is one small request: not worth keeping.
             var signIn = await Send(new HttpRequestMessage(HttpMethod.Post, $"https://login.microsoftonline.com/{config.TenantId}/oauth2/v2.0/token")
@@ -35,16 +60,13 @@ namespace Action_Delay_API_Core.Broker.Azure
             }, "Signing in to Azure", token);
             if (signIn.IsFailed) return Result.Fail(signIn.Errors);
 
-            var update = await Send(new HttpRequestMessage(HttpMethod.Put,
-                $"https://management.azure.com/subscriptions/{config.SubscriptionId}/resourceGroups/{config.ResourceGroup}/providers/Microsoft.Network/dnsZones/{config.DNS!.ZoneName}/TXT/{config.DNS.RecordName}?api-version=2018-05-01")
+            var change = await Send(new HttpRequestMessage(method,
+                $"https://management.azure.com/subscriptions/{config.SubscriptionId}/resourceGroups/{config.ResourceGroup}/providers/{resource}")
             {
                 Headers = { Authorization = new AuthenticationHeaderValue("Bearer", (string?)JsonNode.Parse(signIn.Value.Body)?["access_token"]) },
-                Content = new StringContent(new JsonObject
-                {
-                    ["properties"] = new JsonObject { ["TTL"] = 1, ["TXTRecords"] = new JsonArray(new JsonObject { ["value"] = new JsonArray(value) }) }
-                }.ToJsonString(), Encoding.UTF8, "application/json"),
-            }, "Updating the Azure DNS record", token);
-            return update.IsFailed ? Result.Fail(update.Errors) : update.Value.Ms;
+                Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
+            }, what, token);
+            return change.IsFailed ? Result.Fail(change.Errors) : change.Value.Ms;
         }
 
         private async Task<Result<(string Body, double Ms)>> Send(HttpRequestMessage request, string what, CancellationToken token)

@@ -42,8 +42,8 @@ public class GoogleCloudCDNPurgeDelayJobTests : IDisposable
             }
         });
 
-        _broker.Setup(b => b.UploadTextObject("bucket", "purge-probe", It.IsAny<string>(), "{}", It.IsAny<CancellationToken>()))
-            .Callback<string, string, string, string, CancellationToken>((_, _, text, _, _) => { _calls.Add("upload"); _origin = text; })
+        _broker.Setup(b => b.UploadTextObject("bucket", "purge-probe", It.IsAny<string>(), "{}", It.IsAny<CancellationToken>(), "no-store"))
+            .Callback<string, string, string, string, CancellationToken, string>((_, _, text, _, _, _) => { _calls.Add("upload"); _origin = text; })
             .ReturnsAsync(Result.Ok(new GoogleCloudAPIResponse()));
         _broker.Setup(b => b.InvalidateCache("test-project", "cdn-map", "cdn.example.com", "/purge-probe", "{}", It.IsAny<CancellationToken>()))
             .Callback(() => { _calls.Add("purge"); _edge = _origin; })
@@ -90,7 +90,7 @@ public class GoogleCloudCDNPurgeDelayJobTests : IDisposable
     [Fact]
     public async Task RunAction_FileCannotBeReplaced_FailsWithoutPurging()
     {
-        _broker.Setup(b => b.UploadTextObject(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        _broker.Setup(b => b.UploadTextObject(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<string>()))
             .ReturnsAsync(Result.Fail<GoogleCloudAPIResponse>(new CustomAPIError("403")));
 
         await Assert.ThrowsAsync<CustomAPIError>(() => CreateJob().RunAction());

@@ -39,8 +39,8 @@ public class FastlyPurgeDelayJobTests : IDisposable
             Locations = new List<Location> { new() { Name = "loc1" }, new() { Name = "loc2" } },
             FastlyPurgeJob = new FastlyPurgeDelayJobConfig { ServiceAccountJson = "{}", BucketName = "bucket", ObjectName = "probe", Hostname = "purge.example.com" },
         });
-        _google.Setup(b => b.UploadTextObject("bucket", "probe", It.IsAny<string>(), "{}", It.IsAny<CancellationToken>()))
-            .Callback<string, string, string, string, CancellationToken>((_, _, text, _, _) => { _calls.Add("upload"); _origin = text; })
+        _google.Setup(b => b.UploadTextObject("bucket", "probe", It.IsAny<string>(), "{}", It.IsAny<CancellationToken>(), "no-store"))
+            .Callback<string, string, string, string, CancellationToken, string>((_, _, text, _, _, _) => { _calls.Add("upload"); _origin = text; })
             .ReturnsAsync(Result.Ok(new GoogleCloudAPIResponse()));
         _fastly.Setup(b => b.PurgeUrl("https://purge.example.com/probe", It.IsAny<CancellationToken>()))
             .Callback(() => { _calls.Add("purge"); _edge = _origin; }).ReturnsAsync(Result.Ok(5d));

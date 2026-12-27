@@ -1,0 +1,44 @@
+# Azure Front Door tests
+
+The Front Door behind Core's `azurepurge` and `azurefirewall` jobs (`AzureDelay.FrontDoor` in its settings) and the `azure-frontdoor-cached-static` performance test. The `azuredns` job doesn't use it.
+
+Its files are in a public Cloud Storage bucket, the one the Google and Vercel purge tests use, so there is no storage account:
+
+- `/azure-purge-probe`: Core replaces it on every run, then purges it.
+- `/firewall`: behind a firewall rule that blocks every `x-adp-probe` header but one.
+- `/static`: never changes.
+
+A Standard profile costs $35 a month plus requests, however little it does.
+
+## Set up
+
+Pick the names yourself. `$group` is an existing resource group and `$bucket` the bucket.
+
+```bash
+az afd profile create -g $group -n $profile --sku Standard_AzureFrontDoor
+az afd endpoint create -g $group --profile-name $profile -n $endpoint
+az afd origin-group create -g $group --profile-name $profile -n files --sample-size 4 --successful-samples-required 2 --additional-latency-in-milliseconds 0
+az afd origin create -g $group --profile-name $profile --origin-group-name files -n cloudstorage \
+  --host-name storage.googleapis.com --origin-host-header storage.googleapis.com --enabled-state Enabled --http-port 80 --https-port 443 --priority 1 --weight 1000
+```
+
+- A rule set with one rule, for every request: always cache for a day, ignore the query. It doesn't apply to files with `no-store`, `no-cache` or `private`: Front Door never caches those (`x-cache: PRIVATE_NOSTORE`). So Core stores the purge file with `max-age=0`, which Front Door caches and Cloud Storage doesn't.
+- A route for `/*` with that rule set, HTTPS only, origin path `/$bucket`, linked to the default domain.
+- A firewall policy (`az network front-door waf-policy create --sku Standard_AzureFrontDoor --mode Prevention`) with one custom rule. Core replaces the rule on every run, so only the policy's name matters.
+- A security policy that puts the firewall in front of the endpoint. `az afd security-policy create` changed its options, so create it in the portal or with `az rest`.
+
+A new Front Door answers 404 with `x-cache: CONFIG_NOCACHE` until it has reached every location, which can take most of an hour.
+
+## Access
+
+Core signs in with the identity it already has for Azure DNS. Give it a custom role with these actions only, on just the profile and the firewall policy:
+
+```
+Microsoft.Cdn/profiles/afdEndpoints/purge/action
+Microsoft.Network/frontDoorWebApplicationFirewallPolicies/read
+Microsoft.Network/frontDoorWebApplicationFirewallPolicies/write
+```
+
+## How often
+
+Front Door handles changes one after the other and refuses a purge while the last one isn't finished, so both jobs run every 20 minutes. A purge takes about 3 minutes and a firewall rule about 11, so the firewall job starts 5 minutes after the purge and is done before the next one. They ask every 10 to 30 seconds, because every request is billed.

@@ -623,7 +623,7 @@ namespace Action_Delay_API_Core.Models.Local
         public int? RunEveryMinutes { get; set; }
     }
 
-    /// <summary>The Azure delay jobs, with the app registration they sign in as. It needs nothing but "DNS Zone Contributor" on the one zone.</summary>
+    /// <summary>The Azure delay jobs, with the app registration they sign in as. What it needs is in scripts/azure-delay.</summary>
     public class AzureDelayConfig
     {
         public string TenantId { get; set; }
@@ -633,6 +633,34 @@ namespace Action_Delay_API_Core.Models.Local
         public string ResourceGroup { get; set; }
 
         public AzureDNSDelayJobConfig? DNS { get; set; }
+        public AzureFrontDoorConfig? FrontDoor { get; set; }
+    }
+
+    /// <summary>The Front Door jobs. They share one small Front Door, see scripts/azure-delay.</summary>
+    public class AzureFrontDoorConfig
+    {
+        public string ProfileName { get; set; }
+        public string EndpointName { get; set; }
+        public string Hostname { get; set; }
+
+        // Every probe is billed, see BaseJob.RunEveryMinutes. Null = 20.
+        public int? RunEveryMinutes { get; set; }
+
+        public AzurePurgeDelayJobConfig? Purge { get; set; }
+        public AzureFirewallDelayJobConfig? Firewall { get; set; }
+    }
+
+    public class AzurePurgeDelayJobConfig : BaseConfig
+    {
+        public string ServiceAccountJson { get; set; }
+        public string BucketName { get; set; }
+        public string ObjectName { get; set; }
+    }
+
+    public class AzureFirewallDelayJobConfig : BaseConfig
+    {
+        // Used for nothing else: the job replaces every rule in it.
+        public string PolicyName { get; set; }
     }
 
     public class AzureDNSDelayJobConfig : BaseConfig

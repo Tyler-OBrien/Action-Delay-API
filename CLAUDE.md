@@ -84,7 +84,7 @@ All monitoring logic lives in `Jobs/`. The class hierarchy is:
    - `PropagationJobs/Google/`, `PropagationJobs/AWS/`, `PropagationJobs/Fastly/`, `PropagationJobs/Azure/`, `PropagationJobs/Vercel/`, `PropagationJobs/Vultr/`, `PropagationJobs/GoDaddy/`: these providers bill or limit every probe, so their jobs run every
      `RunEveryMinutes` (default 1, slots aligned to the clock) and AWS polls about once a second. `awswaf` blocks every country and
      then removes the rule, because CloudFront's free plan only takes rules by country or IP
-   - `Performance/`: GenericDownloadBaseJob, GenericUploadBaseJob, S3 variants
+   - `Performance/`: GenericDownloadBaseJob, GenericUploadBaseJob, S3 variants. A download test can have `RunEveryMinutes` too, for CDNs that bill or limit requests
    - `SimpleJob/`: CertificateDelayJob, LogpushDelayJob, WorkerAnalyticsJob, etc.
    - `AI/`: WorkersAIJob
 
@@ -122,7 +122,7 @@ All config lives under `"Base"` in `appsettings.json`. Each job type has its own
 - `BunnyAPIBroker` — Bunny CDN APIs (DNS, EdgeRules, EdgeScripts, StorageZone)
 - `GoogleCloudAPIBroker` / `GoogleComputeAPIBroker` — Cloud DNS; load balancer, Cloud Armor, Cloud CDN purges
 - `AWSAPIBroker` — Route 53, S3, CloudFront purges and functions, WAF. Signs requests itself (`AWSRequestSigner`), no AWS SDK
-- `AzureAPIBroker` — Azure DNS. Signs in on every run with an identity that can only edit the test zone
+- `AzureAPIBroker` — Azure DNS; purges and firewall rules of one small Front Door (`scripts/azure-delay`, $35/month plus requests). Signs in on every run with an identity that can only change those
 - `VercelAPIBroker` — Vercel DNS; cache purges and firewall rules of one small test project (`scripts/vercel-delay`). The free plan pauses the account past 1 million requests a month
 - `VultrAPIBroker` — Vultr DNS, over IPv4 because the key only works from listed addresses
 - `GoDaddyAPIBroker` — GoDaddy DNS, one call per run because an account gets 20,000 a month. The token lasts a year at most

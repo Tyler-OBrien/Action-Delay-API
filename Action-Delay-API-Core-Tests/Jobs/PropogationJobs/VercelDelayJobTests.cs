@@ -63,7 +63,7 @@ public class VercelDelayJobTests : IDisposable
     {
         string file = "old", edge = "old";
         var google = new Mock<IGoogleComputeAPIBroker>();
-        google.Setup(g => g.UploadTextObject("bucket", "file", It.IsAny<string>(), "{}", It.IsAny<CancellationToken>()))
+        google.Setup(g => g.UploadTextObject("bucket", "file", It.IsAny<string>(), "{}", It.IsAny<CancellationToken>(), "no-store"))
             .Callback(new InvocationAction(call => file = (string)call.Arguments[2])).ReturnsAsync(Result.Ok(new GoogleCloudAPIResponse()));
         _broker.Setup(b => b.PurgeTag(It.IsAny<VercelDelayConfig>(), "purge-probe", It.IsAny<CancellationToken>())).Callback(() => edge = file).ReturnsAsync(Result.Ok(5.0));
         Answer(_ => Response(HttpStatusCode.OK, edge, ("x-vercel-cache", "HIT")));
