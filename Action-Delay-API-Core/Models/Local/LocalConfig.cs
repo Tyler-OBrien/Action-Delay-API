@@ -135,8 +135,9 @@ namespace Action_Delay_API_Core.Models.Local
         // For targets billed or limited per request, aligned to the clock: 10 runs at :00, :10, :20. Null = every minute.
         public int? RunEveryMinutes { get; set; }
 
-        // All locations ask at this second of the minute instead of being spread over it. For targets that share a limit
-        // on requests at the same time, such as the functions of one AWS account.
+        // The first location asks at this second of the minute and the others follow one second apart. Without it, all
+        // locations of a test ask within a moment, which is too much at once for the functions of one AWS account or a
+        // very small server.
         public int? StartSecond { get; set; }
 
         // For Azure Blob Storage: signs every request with this key of the storage account.

@@ -27,7 +27,7 @@ AWS IAM GRANT perf_reader TO 'arn:aws:iam::<account>:role/<role of the function>
 
 ## In Core's settings
 
-A new AWS account runs at most 10 copies of its functions at the same time, for all functions together, and refuses the rest. Core sends one test's requests within a moment, and tests with similar names right after each other. So give these tests a `StartSecond` of their own, away from `aws-lambda-uncached-hello-world`: DynamoDB has 20, DSQL has 40. The warm-up asks for the same address, which opens the database connection before the request that counts.
+A new AWS account runs at most 10 copies of its functions at the same time, for all functions together, and refuses the rest. Core sends one test's requests within a moment, and tests with similar names right after each other. So give these tests a `StartSecond` of their own, away from `aws-lambda-uncached-hello-world`: DynamoDB has 20, DSQL has 40. From there Core asks one location per second. The warm-up asks for the same address, which opens the database connection before the request that counts.
 
 ## Costs
 

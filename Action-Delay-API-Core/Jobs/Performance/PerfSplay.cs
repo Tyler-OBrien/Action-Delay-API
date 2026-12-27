@@ -37,12 +37,13 @@ namespace Action_Delay_API_Core.Jobs.Performance
             void Add(string kind, string name, bool disableSplay, string[]? allowed, bool emptyMeansAll, int count, int? startSecond = null)
             {
                 if (disableSplay) return;
+                var fromStart = 0;
                 foreach (var location in LocationsFor(locations, allowed, emptyMeansAll))
                 {
                     if (startSecond == null) series.Add((kind, name, location.Name, Math.Max(count, 1)));
                     else
                         for (int i = 0; i < Math.Max(count, 1); i++)
-                            fixedOffsets[(kind, name, location.Name, i)] = TimeSpan.FromSeconds(startSecond.Value);
+                            fixedOffsets[(kind, name, location.Name, i)] = TimeSpan.FromSeconds(startSecond.Value + fromStart++);
                 }
             }
 

@@ -96,15 +96,14 @@ public class PerfSplayTests
     }
 
     [Fact]
-    public void ATestWithAStartSecondAsksEverywhereAtThatSecondAndMovesNoOtherTest()
+    public void ATestWithAStartSecondAsksOneLocationPerSecondAndMovesNoOtherTest()
     {
         var config = Config();
         config.BasicDownloadJobList.Add(new() { Name = "aws", StartSecond = 20 });
 
         var offsets = PerfSplay.BuildOffsets(config, Locations);
 
-        Assert.All(new[] { "AMS", "IAD", "SIN", "SJC" }, location =>
-            Assert.Equal(TimeSpan.FromSeconds(20), offsets[(PerfSplay.KindDownload, "aws", location, 0)]));
+        Assert.Equal(new[] { 20d, 21, 22, 23 }, offsets.Where(offset => offset.Key.job == "aws").Select(offset => offset.Value.TotalSeconds).Order());
         Assert.Equal(PerfSplay.BuildOffsets(Config(), Locations), offsets.Where(offset => offset.Key.job != "aws").ToDictionary());
     }
 
