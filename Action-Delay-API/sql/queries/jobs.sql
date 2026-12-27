@@ -36,3 +36,8 @@ ON CONFLICT ("InternalJobName") DO UPDATE SET
     "CurrentRunLengthMs" = excluded."CurrentRunLengthMs",
     "CurrentRunStatus"   = excluded."CurrentRunStatus",
     "LastEditDate"       = excluded."LastEditDate";
+
+-- name: JobStates :many
+SELECT "InternalJobName", "JobType", "LastRunTime", "LastRunLengthMs", "LastRunStatus",
+    "CurrentRunTime", "CurrentRunLengthMs", "CurrentRunStatus"
+FROM "Jobs";

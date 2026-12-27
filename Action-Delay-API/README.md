@@ -41,7 +41,9 @@ sqlc generate    # after a change in sql/
 | `TracesURL` | Where to send traces (OTLP over HTTP), for example `http://127.0.0.1:4318`. Empty: nowhere |
 | `NATSConnectionURLClickhouse` | NATS server for the rows of `SendClickhouseResultsToNATS`. Default: `NATSConnectionURL` |
 
-The numbers for Prometheus are only on the address of `Kestrel.Endpoints.HttpPrometheus`.
+The numbers for Prometheus are only on the address of `Kestrel.Endpoints.HttpPrometheus`. Besides its own,
+they hold the newest finished run of every job (`adp_job_*`) and the health of every location
+(`adp_location_healthy`).
 
 ## Install
 
@@ -52,7 +54,7 @@ On the server, as root:
 2. Copy `deploy/action-delay-api.service` to `/etc/systemd/system/`, then `systemctl daemon-reload`
    and `systemctl restart action-delay-api`.
 3. For traces and numbers, copy `deploy/vector.yaml` and `deploy/install-vector.sh` and run the
-   script. `deploy/grafana-dashboard.json` shows them.
+   script. `deploy/grafana-dashboard.json` and `../scripts/grafana` show them.
 
 An update is step 1 and a restart. Visitors with live updates reconnect by themselves.
 
@@ -63,6 +65,7 @@ program as well.
 ## Good to know
 
 - Traces and logs hold no visitor addresses. Health checks are neither traced nor counted.
+  A visitor who left before the answer counts as status 499.
 - The API starts and keeps answering what it can when Postgres, ClickHouse, NATS or the receiver of
   the traces is down.
 - `/v1/cache`, `/v1/cache-tag` and `/v1/cache-bunny` are read by the purge tests. They come straight

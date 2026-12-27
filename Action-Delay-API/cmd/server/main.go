@@ -33,6 +33,7 @@ import (
 	"action-delay-api/internal/live"
 	"action-delay-api/internal/names"
 	"action-delay-api/internal/roster"
+	"action-delay-api/internal/state"
 	"action-delay-api/internal/telemetry"
 )
 
@@ -85,6 +86,8 @@ func run(ctx context.Context, path string) error {
 	metrics.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	hub := live.NewHub(known, metrics)
 	health := roster.New(settings.Base.LocationRosterURLs)
+
+	metrics.MustRegister(state.Collector{DB: queries, Health: health})
 
 	var rowsOut *nats.Conn
 	if settings.Base.SendClickhouseResultsToNATS {

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -244,4 +245,18 @@ func TestRemember(t *testing.T) {
 	value, err = remember(t.Context(), &c, "expired", 0, load)
 	require.NoError(t, err)
 	assert.Equal(t, 3, value)
+}
+
+// A visitor who leaves before the answer is not a failed answer.
+func TestVisitorLeft(t *testing.T) {
+	metrics := prometheus.NewRegistry()
+	s := &Server{Names: names.Fixed(nil, nil), Roster: roster.New(nil), Hub: live.NewHub(names.Fixed(nil, nil), prometheus.NewRegistry())}
+	e := s.Handler(metrics)
+	e.GET("/slow", func(c *echo.Context) error { return fmt.Errorf("query: %w", c.Request().Context().Err()) })
+	ctx, leave := context.WithCancel(context.Background())
+	leave()
+	e.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/slow", nil))
+	families, err := metrics.Gather()
+	require.NoError(t, err)
+	assert.Contains(t, families[0].String(), `value:"499"`)
 }

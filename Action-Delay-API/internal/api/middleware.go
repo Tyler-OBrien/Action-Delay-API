@@ -23,6 +23,10 @@ import (
 	"action-delay-api/internal/telemetry"
 )
 
+// statusLeft is what the numbers and traces show for a visitor who left before the answer. nginx
+// uses the same number.
+const statusLeft = 499
+
 var tracer = otel.Tracer("action-delay-api/api")
 
 // observe measures every request, adds the headers that all answers have, and turns errors and
@@ -56,16 +60,21 @@ func (s *Server) observe(next echo.HandlerFunc) echo.HandlerFunc {
 		defer span.End()
 		c.SetRequest(c.Request().WithContext(ctx))
 
-		if err := safely(c, next); err != nil {
+		err = safely(c, next)
+		if err != nil {
 			fail(c, err)
-			// A visitor who left before the answer is not an error.
-			if response.Status >= http.StatusInternalServerError && !(ctx.Err() != nil && errors.Is(err, context.Canceled)) {
-				span.SetStatus(codes.Error, err.Error())
-				slog.ErrorContext(ctx, "Request failed", "method", method, "path", c.Request().URL.Path, "error", err)
-			}
 		}
-		span.SetAttributes(attribute.Int("http.response.status_code", response.Status))
-		s.duration.WithLabelValues(route, method, strconv.Itoa(response.Status)).Observe(time.Since(start).Seconds())
+		status := response.Status
+		switch {
+		case err == nil:
+		case ctx.Err() != nil && errors.Is(err, context.Canceled):
+			status = statusLeft // not an error of ours
+		case status >= http.StatusInternalServerError:
+			span.SetStatus(codes.Error, err.Error())
+			slog.ErrorContext(ctx, "Request failed", "method", method, "path", c.Request().URL.Path, "error", err)
+		}
+		span.SetAttributes(attribute.Int("http.response.status_code", status))
+		s.duration.WithLabelValues(route, method, strconv.Itoa(status)).Observe(time.Since(start).Seconds())
 		return nil
 	}
 }

@@ -160,6 +160,52 @@ func (q *Queries) JobNames(ctx context.Context) ([]JobNamesRow, error) {
 	return items, nil
 }
 
+const jobStates = `-- name: JobStates :many
+SELECT "InternalJobName", "JobType", "LastRunTime", "LastRunLengthMs", "LastRunStatus",
+    "CurrentRunTime", "CurrentRunLengthMs", "CurrentRunStatus"
+FROM "Jobs"
+`
+
+type JobStatesRow struct {
+	InternalJobName    string
+	JobType            string
+	LastRunTime        *time.Time
+	LastRunLengthMs    *uint64
+	LastRunStatus      *string
+	CurrentRunTime     *time.Time
+	CurrentRunLengthMs *uint64
+	CurrentRunStatus   *string
+}
+
+func (q *Queries) JobStates(ctx context.Context) ([]JobStatesRow, error) {
+	rows, err := q.db.Query(ctx, jobStates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []JobStatesRow{}
+	for rows.Next() {
+		var i JobStatesRow
+		if err := rows.Scan(
+			&i.InternalJobName,
+			&i.JobType,
+			&i.LastRunTime,
+			&i.LastRunLengthMs,
+			&i.LastRunStatus,
+			&i.CurrentRunTime,
+			&i.CurrentRunLengthMs,
+			&i.CurrentRunStatus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const jobsByType = `-- name: JobsByType :many
 SELECT "InternalJobName", "JobName", "JobType", "JobDescription", "LastRunTime", "LastRunLengthMs", "LastRunStatus", "CurrentRunTime", "CurrentRunLengthMs", "CurrentRunStatus", "LastEditDate" FROM "Jobs" WHERE "JobType" = $1 ORDER BY "InternalJobName"
 `
