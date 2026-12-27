@@ -41,6 +41,7 @@ for (const [prefix, provider, service, region, backend] of [
   ['googlecloud-storage-enam','Google Cloud','Cloud Storage','enam','us-east4'],
   ['azure-storage-enam','Microsoft Azure','Blob Storage','enam','eastus'],
   ['backblaze-b2-wnam','Backblaze','B2','wnam','us-west-004 endpoint'],
+  ['fastly-storage-enam','Fastly','Object Storage','enam','us-east-1'],
   ['xenyth-os-iad','Xenyth','Object Storage','enam','IAD endpoint'],
   ['fly-tigris','Tigris','Object Storage','tigris','Global service endpoint; object placement unknown'],
 ]) for (const op of ['upload','download']) add(`${prefix}-${op}-10kb`, provider,service,'storage',op === 'upload' ? 'Upload' : 'Download', {

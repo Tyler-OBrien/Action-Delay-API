@@ -59,7 +59,7 @@ add('cache-r2','caching','R2: with and without cache','The same 10 kB object rea
 for (const op of ['upload','download']) {
   for (const region of ['enam','wnam']) add(`perf-variant-object-storage-${op}-${region}-10kb`,'storage',`S3 ${op} · ${region.toUpperCase()}`,
     `10,000-byte ${op}s using the S3 API, or the Blob API at Azure. Filtered to common configured probe locations; backend placements differ.`,
-    region === 'enam' ? [`cloudflare-r2-enam-${op}-10kb`,`aws-storage-enam-${op}-10kb`,`googlecloud-storage-enam-${op}-10kb`,`azure-storage-enam-${op}-10kb`,`xenyth-os-iad-${op}-10kb`] : [`cloudflare-r2-wnam-${op}-10kb`,`backblaze-b2-wnam-${op}-10kb`], 'Providers');
+    region === 'enam' ? [`cloudflare-r2-enam-${op}-10kb`,`aws-storage-enam-${op}-10kb`,`googlecloud-storage-enam-${op}-10kb`,`azure-storage-enam-${op}-10kb`,`fastly-storage-enam-${op}-10kb`,`xenyth-os-iad-${op}-10kb`] : [`cloudflare-r2-wnam-${op}-10kb`,`backblaze-b2-wnam-${op}-10kb`], 'Providers');
   add(`perf-variant-object-storage-${op}-eeur-10kb`,'storage',`S3 ${op} · Europe`,'10,000-byte transfers using the S3 API, from the three probe locations both share. R2 in Eastern Europe, Bunny Storage in Frankfurt.',
     [`cloudflare-r2-eeur-${op}-10kb`,`bunny-ssdstorage-s3${op}-10kb`],'Providers',{descriptive:true});
   add(`perf-region-r2-${op}`,'storage',`R2 S3 ${op} by configured region`,'Each configured bucket is tested from its own regional probe cohort. Differences combine probe geography and backend placement.',

@@ -160,7 +160,7 @@ console.log('Lifetime threshold, duration and legacy fallback checks passed.');
 const { EXPERIMENTS, experiment, experimentLabel, sharedProbes, PROBES } = await import('../src/lib/compare/experiments.ts');
 const { EXPERIMENT_COMPARISONS, experimentSpec } = await import('../src/lib/compare/experimentComparisons.ts');
 const { validateSpec } = await import('../src/lib/compare/spec.ts');
-assert.equal(EXPERIMENTS.size,109,'All supplied performance jobs registered');
+assert.equal(EXPERIMENTS.size,111,'All supplied performance jobs registered');
 assert.equal(new Set([...EXPERIMENTS.values()].map(experimentLabel)).size,EXPERIMENTS.size,'Labels distinguish every experiment');
 assert(!/https?:|SecretKey|AccessKey|apikey|Endpoint/.test(JSON.stringify([...EXPERIMENTS.values()])),'Public metadata has no credentials or endpoints');
 assert.equal(experiment('cloudflare-worker-uncached-10kb').plan,'Enterprise');

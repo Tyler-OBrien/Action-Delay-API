@@ -72,6 +72,7 @@ export const CLOUDS: { provider: string; services: Service[] }[] = [
     { name: "CDN", about: "worldwide", tests: ["fastly-cdn-"], page: "fastly-cdn-cached-static" },
     { name: "Compute", about: "worldwide", tests: ["fastly-compute-"], page: "fastly-compute-uncached-10kb" },
     { name: "KV", about: "storage, worldwide", tests: ["fastly-kv-"], page: "fastly-kv-cached-10kb" },
+    { name: "Object Storage", about: "US East", tests: ["fastly-storage-"], page: "fastly-storage-enam-download-10kb" },
   ] },
   { provider: "Others", services: [
     { name: "Backblaze B2", about: "storage, US West", tests: ["backblaze-b2-"], page: "backblaze-b2-wnam-download-10kb" },
