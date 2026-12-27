@@ -31,11 +31,13 @@ namespace Action_Delay_API_Core.Jobs.SimpleJob
         public override string JobDescription => "Time for a message sent to Cloudflare Queues to reach its consumer Worker";
 
         public override int TargetExecutionSecond => 38;
-        public override bool Enabled => _config.QueueDelayJob is { Enabled: not false };
+        public override bool Enabled => Settings is { Enabled: not false };
+
+        protected virtual Models.Local.QueueDelayJob? Settings => _config.QueueDelayJob;
 
         public override async Task RunAction()
         {
-            var config = _config.QueueDelayJob!;
+            var config = Settings!;
 
             // A quiet queue seems to look for new messages about every 5 seconds. Always sending at the same second would
             // measure one point of that cycle, and draw a slow wave as the two drift apart.
