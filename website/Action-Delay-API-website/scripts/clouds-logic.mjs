@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { CLOUDS, cloudChecks, cloudProblems, isStuck, partNames } from '../src/lib/clouds.ts';
+import { CLOUDS, cloudChecks, cloudProblems, partNames } from '../src/lib/clouds.ts';
 import { EXPERIMENTS } from '../src/lib/compare/experiments.ts';
 
 const row = (jobName, outcome, count) => ({ jobName, outcome, count });
@@ -35,20 +35,13 @@ assert.deepEqual([west.working, west.failing, west.worked, west.asked], [false, 
 assert.deepEqual(check(r2.map((r) => ({ ...r, outcome: 'upstream_status' })), [], 'Cloudflare', 'R2').failing, []);
 // The time of a service with several regions is the middle one.
 assert.equal(check(['enam', 'wnam', 'weur', 'eeur', 'apac', 'oc'].map((region, i) => ({ ...row(`cloudflare-r2-${region}-download-10kb`, 'deployed', 60), medianResponseLatency: 50 + i * 10 })), [], 'Cloudflare', 'R2').latency, 70);
-// One AI model that fails isn't Workers AI failing.
-assert.equal(check([row('ai:@cf/openai/whisper', 'upstream_status', 40), row('ai:@cf/qwen/qwen3', 'deployed', 1900)], [], 'Cloudflare', 'Workers AI').working, true);
-// A name server that doesn't answer and a change that isn't accepted are told apart, and jobs with similar names aren't mixed up.
-const dns = [row('dns:dns', 'deployed', 660), row('dns:dnsfree', 'deployed', 660), row('change:dns', 'api_error', 10), row('change:purge', 'deployed', 10), row('change:workerlogs', 'api_error', 10)];
-assert.equal(check(dns, [], 'Cloudflare', 'DNS').working, true);
-assert.deepEqual(check(dns, [], 'Cloudflare', 'Config changes').failing, ['DNS']);
-assert.equal(check(dns, [], 'Cloudflare', 'Logs and analytics').working, false);
-// A run in progress is only a problem long after it should have finished.
-const job = (internalJobName, minutes, currentRunStatus = 'Undeployed') => ({ internalJobName, currentRunStatus, currentRunLengthMs: minutes * 60_000 });
-assert.deepEqual([job('dns', 4), job('dns', 6), job('dns', 6, 'Deployed'), job('azurefirewall', 11), job('azurefirewall', 16)].map(isStuck), [false, true, false, false, true]);
+// Name servers have a line of their own.
+assert.equal(check([row('dns:dns', 'deployed', 660), row('dns:dnsfree', 'upstream_timeout', 660)], [], 'Cloudflare', 'DNS').failing[0], 'Free plan');
+assert.equal(check([row('dns:awsdns', 'upstream_timeout', 66)], [], 'AWS', 'Route 53').working, false);
 // A problem lasts until the failing test works again, also when others of the service work in between.
-const change = (minute, job, outcome) => ({ time: `2026-12-27T03:${minute}:00Z`, ...row(`change:${job}`, outcome, 1) });
-assert.deepEqual(cloudProblems([change('00', 'azurefirewall', 'insufficient_coverage'), change('10', 'azuredns', 'deployed'), change('20', 'azurefirewall', 'insufficient_coverage'), change('20', 'azuredns', 'deployed'), change('40', 'azurefirewall', 'deployed'), change('00', 'azuredns', 'deployed')]), [
-  { service: 'Azure config changes', parts: ['firewall'], from: '2026-12-27T03:00:00.000Z', to: '2026-12-27T03:30:00.000Z' },
+const kv = (minute, outcome) => at(minute, outcome, 'cloudflare-kv-upload-10kb'), reads = (minute) => at(minute, 'deployed', 'cloudflare-kv-cached-10kb');
+assert.deepEqual(cloudProblems([kv('00', 'upstream_timeout'), reads('00'), reads('10'), kv('20', 'upstream_timeout'), reads('20'), kv('40', 'deployed'), reads('40')]), [
+  { service: 'Cloudflare KV', parts: ['writes'], from: '2026-12-27T03:00:00.000Z', to: '2026-12-27T03:30:00.000Z' },
 ]);
 assert.equal(partNames(['US West', 'Asia', 'Oceania', 'US East']), 'US West, Asia and 2 more');
 assert.equal(partNames(['US West', 'Asia']), 'US West and Asia');

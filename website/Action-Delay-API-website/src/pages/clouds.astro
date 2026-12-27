@@ -1,5 +1,5 @@
 ---
-// Unlinked, not indexed: a tick or a cross for the main services of each cloud, from all our tests (lib/clouds.ts).
+// Unlinked, not indexed: a tick or a cross for the main services of each cloud, from the performance tests and the DNS jobs (lib/clouds.ts).
 import Hero from "../components/Hero.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { cloudHealth, partNames, recentProblems, serviceName } from "../lib/clouds";
@@ -59,8 +59,8 @@ const percent = (worked: number, asked: number) => `${Math.floor((worked / asked
         </Fragment>
       ) : <p class="surface p-4">The results are unavailable right now. Try again in a minute.</p>}
       <p class="note">
-        A tick means at least 80% of our requests worked in each of a service's tests in the last 10 minutes, or in the last 35 for tests that run less often.
-        For config changes, the change has to be accepted and then show up at most of our locations. Response times are medians, with the time of the last test. For R2 and D1 it's the middle one of the six regions.
+        A tick means at least 80% of our requests worked in each of a service's tests in the last 10 minutes, or in the last 25 for tests that run less often.
+        For DNS, we ask each provider's own name servers. Response times are medians, with the time of the last test. For R2 and D1 it's the middle one of the six regions.
         The region is where a service runs. Those are tested from their own continent, except Cloud SQL, which is tested from everywhere. For AWS and many other services as Datadog sees them, there is <a href="https://updog.ai">Updog</a>.
       </p>
     </main>
