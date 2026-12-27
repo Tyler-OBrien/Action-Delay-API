@@ -1,0 +1,90 @@
+---
+// Unlinked, not indexed: a tick or a cross for the main services of each cloud, from the performance tests (lib/clouds.ts).
+import Hero from "../components/Hero.astro";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { cloudHealth, recentProblems, serviceName } from "../lib/clouds";
+
+export const prerender = false;
+
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+const [health, problems] = await Promise.all([cloudHealth(), recentProblems()]);
+const failing = health?.clouds.flatMap((c) => c.checks.filter((s) => s.working === false).map((s) => serviceName(c.provider, s.name))) ?? [];
+const utc = (iso: string) => `${iso.slice(11, 16)} UTC`;
+const percent = (worked: number, asked: number) => `${Math.floor((worked / asked) * 100)}%`;
+---
+
+<BaseLayout noindex title="Cloud health" description="Whether the main services of each cloud are answering our probes right now.">
+  <div class="stack gap-20">
+    <main id="main-content" tabindex="-1" class="wrapper stack gap-8">
+      <Hero title="Cloud health" tagline="Are the main cloud services answering our probes right now?" align="start" />
+      {health ? (
+        <Fragment>
+          <div>
+            <p class:list={["verdict", failing.length > 0 && "is-bad"]}>{failing.length ? `Not working: ${failing.join(", ")}` : "Everything is working"}</p>
+            <p class="note">Updated <time datetime={health.at}>{utc(health.at)}</time>.{problems?.length === 0 && " No problems in the last 24 hours."}</p>
+          </div>
+          <div class="clouds">
+            {health.clouds.map((cloud) => (
+              <section class="surface cloud" aria-label={cloud.provider}>
+                <h2>{cloud.provider}</h2>
+                <ul>
+                  {cloud.checks.map((s) => (
+                    <li>
+                      <a href={`/perf/${s.page}/`}>{s.name}{s.kind && <small> {s.kind}</small>}</a>
+                      {s.working === null
+                        ? <span class="none">No data</span>
+                        : <span class={s.working ? "good" : "bad"} title={`${percent(s.worked, s.asked)} of ${s.asked.toLocaleString("en-US")} requests worked`}>
+                            {s.working ? <Fragment><span aria-hidden="true">✓</span><span class="sr-only">Working</span></Fragment> : <Fragment><small>{percent(s.worked, s.asked)} worked</small> <span aria-hidden="true">✗</span><span class="sr-only">Not working</span></Fragment>}
+                          </span>}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+          {problems && problems.length > 0 && (
+            <section class="problems">
+              <h2>Problems in the last 24 hours</h2>
+              <ul>
+                {problems.map((p) => <li>{p.service} <span class="none"><time datetime={p.from}>{utc(p.from)}</time> to <time datetime={p.to}>{utc(p.to)}</time></span></li>)}
+              </ul>
+            </section>
+          )}
+        </Fragment>
+      ) : <p class="surface p-4">The results are unavailable right now. Try again in a minute.</p>}
+      <p class="note">
+        A tick means at least 80% of our requests worked in the last 10 minutes, or in the last 25 for tests that run less often.
+        “US East” services are tested in that region only. For AWS and many other services as Datadog sees them, there is <a href="https://updog.ai">Updog</a>.
+      </p>
+    </main>
+  </div>
+</BaseLayout>
+
+<script>
+  // The visitor's own time.
+  for (const time of document.querySelectorAll<HTMLTimeElement>("main time")) {
+    time.textContent = new Date(time.dateTime).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  setInterval(() => { if (document.visibilityState === "visible") location.reload(); }, 60_000);
+</script>
+
+<style>
+  .verdict { font-size: var(--fs-lg); font-weight: 600; color: var(--status-good); }
+  .verdict.is-bad { color: var(--status-bad); }
+  .clouds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
+  .cloud { padding: 1.1rem 1.25rem; }
+  h2 { font-size: 1.25rem; margin-bottom: 0.4rem; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.25rem; }
+  li + li { border-top: 1px solid var(--surface-border); }
+  .problems { max-width: 36rem; }
+  a { text-decoration: none; }
+  li a { color: var(--gray-0); }
+  a:hover, a:focus-visible { text-decoration: underline; }
+  small, .none, .note { font-size: var(--fs-sm); color: var(--gray-300); }
+  .good, .bad { font-size: 1.25rem; font-weight: 700; line-height: 1; white-space: nowrap; }
+  .good { color: var(--status-good); }
+  .bad { color: var(--status-bad); }
+  .note { max-width: 80ch; }
+  .note a { text-decoration: underline; }
+</style>

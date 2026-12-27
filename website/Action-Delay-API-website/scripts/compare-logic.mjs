@@ -152,8 +152,8 @@ console.log('Lifetime threshold, duration and legacy fallback checks passed.');
 const { EXPERIMENTS, experiment, experimentLabel, sharedProbes, PROBES } = await import('../src/lib/compare/experiments.ts');
 const { EXPERIMENT_COMPARISONS, experimentSpec } = await import('../src/lib/compare/experimentComparisons.ts');
 const { validateSpec } = await import('../src/lib/compare/spec.ts');
-assert.equal(EXPERIMENTS.size,92,'All supplied performance jobs registered');
-assert.equal(new Set([...EXPERIMENTS.values()].map(experimentLabel)).size,92,'Labels distinguish every experiment');
+assert.equal(EXPERIMENTS.size,94,'All supplied performance jobs registered');
+assert.equal(new Set([...EXPERIMENTS.values()].map(experimentLabel)).size,94,'Labels distinguish every experiment');
 assert(!/https?:|SecretKey|AccessKey|apikey|Endpoint/.test(JSON.stringify([...EXPERIMENTS.values()])),'Public metadata has no credentials or endpoints');
 assert.equal(experiment('cloudflare-worker-uncached-10kb').plan,'Enterprise');
 assert.equal(experiment('cloudflare-worker-uncached-10kb-free-plan').plan,'Free');
@@ -201,7 +201,7 @@ assert.equal(highlights(facts(line('cloudflare-pages-uncached-10kb'),line('fastl
 assert.equal(measurement('perf','averageResponseLatency','median','new-worker-uncached-10kb').rankingEligible,false);
 assert.equal(measurement('perfLocations','responseLatency','median','cloudflare-d1-enam-worker-storageselect').rankingEligible,false);
 assert.equal(facts(line('cloudflare-worker-uncached-10kb'),line('fastly-compute-uncached-10kb')).series[0].experiment.plan,'Enterprise');
-console.log('92 experiment definitions, geography, plans, comparison eligibility and GraphQL checks passed.');
+console.log('94 experiment definitions, geography, plans, comparison eligibility and GraphQL checks passed.');
 
 assert(highlights(facts(line('cloudflare-r2-enam-upload-10kb',PROBES.enam),line('cloudflare-r2-enam-upload-worker-10kb',PROBES.enam))),'Registered access-method comparison');
 

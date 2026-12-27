@@ -39,11 +39,12 @@ for (const region of ['enam','wnam','weur','eeur','apac','oc']) {
 for (const [prefix, provider, service, region, backend] of [
   ['aws-storage-enam','Amazon','S3','enam','us-east-1'],
   ['googlecloud-storage-enam','Google Cloud','Cloud Storage','enam','Eastern US (config description; exact bucket placement unverified)'],
+  ['azure-storage-enam','Microsoft Azure','Blob Storage','enam','eastus'],
   ['backblaze-b2-wnam','Backblaze','B2','wnam','us-west-004 endpoint'],
   ['xenyth-os-iad','Xenyth','Object Storage','enam','IAD endpoint'],
   ['fly-tigris','Tigris','Object Storage','tigris','Global service endpoint; object placement unknown'],
 ]) for (const op of ['upload','download']) add(`${prefix}-${op}-10kb`, provider,service,'storage',op === 'upload' ? 'Upload' : 'Download', {
-  variant: region === 'tigris' ? undefined : region.toUpperCase(), payloadBytes:10000, access:'S3 API', probes: prefix === 'xenyth-os-iad' ? [...PROBES.enam,'yyz'] : PROBES[region], backend,
+  variant: region === 'tigris' ? undefined : region.toUpperCase(), payloadBytes:10000, access: prefix === 'azure-storage-enam' ? 'Blob API' : 'S3 API', probes: prefix === 'xenyth-os-iad' ? [...PROBES.enam,'yyz'] : PROBES[region], backend,
   warmup:'S3 probe preparation', network: prefix === 'xenyth-os-iad' ? 'IPv4' : 'Automatic IP family', match:`s3:${region}:${op}:10000`,
 });
 for (const [suffix, operation, access] of [['upload','Upload','HTTP storage API'],['s3upload','Upload','S3 API'],['s3download','Download','S3 API']])
