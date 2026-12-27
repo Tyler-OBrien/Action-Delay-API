@@ -42,7 +42,8 @@ The `azure-cosmosdb-enam-containerapp` performance test reads one small item, `{
 - The app signs in as itself (system-assigned identity) with the built-in role "Cosmos DB Built-in Data Reader" on just that container.
 - The app's settings: `COSMOS_ENDPOINT`, and `APIKEY_SHA256`, the SHA-256 of Core's key. Without the right key `/cosmos` answers 404.
 - Its image has a tag of its own, `cosmos`. `latest` is also used elsewhere.
-- In Core's settings the test has a `StartSecond`, so it doesn't share the small app with `azure-containerapp-uncached-hello-world`.
+- In Core's settings the test has a `StartSecond`, so Core asks one location per second and not while `azure-containerapp-uncached-hello-world` runs. Six at once need new encrypted connections to Cosmos DB at the same moment, too much for a quarter of a CPU: some rounds took 90 ms instead of 22.
+- The app asks Cosmos DB's REST API itself. Microsoft's SDK works in the background, which stalled the "Hello World" of the same app for up to a second.
 
 ## Access
 
