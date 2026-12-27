@@ -15,6 +15,12 @@ assert.equal(check([row('aws-storage-enam-upload-10kb', 'transport_failed', 9)],
 // A test that runs every 20 minutes uses the longer window, the others never do.
 assert.equal(check([], [row('vercel-cached-static', 'deployed', 66)], 'Vercel', 'CDN').working, true);
 assert.equal(check([row('aws-storage-enam-upload-10kb', 'upstream_timeout', 9)], [row('aws-storage-enam-upload-10kb', 'deployed', 900)], 'AWS', 'S3').working, false);
+// The response time is the linked test's own, and the last check any of the service's tests.
+const s3 = cloudChecks([{ ...row('aws-storage-enam-download-10kb', 'deployed', 60), medianResponseLatency: 40 }, { ...row('aws-storage-enam-upload-10kb', 'deployed', 60), medianResponseLatency: 55 }], [], new Map([
+  ['aws-storage-enam-download-10kb', '2026-12-27T03:00:01Z'], ['aws-storage-enam-upload-10kb', '2026-12-27T03:00:44Z'], ['aws-lambda-uncached-hello-world', '2026-12-27T03:05:00Z'],
+])).find((c) => c.provider === 'AWS').checks.find((s) => s.name === 'S3');
+assert.equal(s3.latency, 40);
+assert.equal(s3.checkedAt, '2026-12-27T03:00:44Z');
 // Bad steps in a row are one problem, a good one ends it, and one without results doesn't.
 const at = (minute, outcome, jobName = 'aws-storage-enam-upload-10kb') => ({ time: `2026-12-27T03:${minute}:00Z`, ...row(jobName, outcome, 60) });
 assert.deepEqual(cloudProblems([at('50', 'upstream_status'), at('00', 'upstream_timeout'), at('10', 'upstream_timeout'), at('20', 'probe_failed'), at('30', 'upstream_timeout'), at('40', 'deployed'), at('00', 'deployed', 'aws-lambda-uncached-hello-world')]), [

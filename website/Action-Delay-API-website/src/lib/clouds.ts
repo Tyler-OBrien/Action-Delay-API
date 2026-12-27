@@ -2,59 +2,78 @@
 
 import { graphql, timeArgs } from "./graphql";
 import { cached } from "./history";
+import { API_URL } from "./site";
+import type { GetJobs } from "../../models/cloudflare/job";
 
 /** Same share as a delay job needs to count as deployed. */
 const WORKING_SHARE = 0.8;
 const MINUTE = 60_000;
 
-interface Service { name: string; /** What it is, when the name doesn't say. */ kind?: string; /** Tests whose names start with one of these. */ tests: string[]; /** The test a check links to. */ page: string }
+interface Service {
+  name: string;
+  /** What it is when the name doesn't say, and where it's measured from. */
+  about: string;
+  /** Tests whose names start with one of these decide the tick. */
+  tests: string[];
+  /** The test a check links to, and whose response time it shows. */
+  page: string;
+}
 
 export const CLOUDS: { provider: string; services: Service[] }[] = [
   { provider: "Cloudflare", services: [
-    { name: "CDN", tests: ["cloudflare-worker-cached-10kb"], page: "cloudflare-worker-cached-10kb" },
-    { name: "Workers", tests: ["cloudflare-worker-uncached-10kb"], page: "cloudflare-worker-uncached-10kb" },
-    { name: "R2", kind: "storage", tests: ["cloudflare-r2-"], page: "cloudflare-r2-uncached-10kb" },
-    { name: "D1", kind: "database", tests: ["cloudflare-d1-"], page: "cloudflare-d1-enam-worker" },
+    { name: "CDN", about: "worldwide", tests: ["cloudflare-worker-cached-"], page: "cloudflare-worker-cached-10kb" },
+    { name: "Workers", about: "worldwide", tests: ["cloudflare-worker-uncached-", "cloudflare-python-worker-", "cloudflare-workerassets-", "cloudflare-pages-"], page: "cloudflare-worker-uncached-10kb" },
+    { name: "KV", about: "storage, worldwide", tests: ["cloudflare-kv-"], page: "cloudflare-kv-cached-10kb" },
+    { name: "R2", about: "storage, US East", tests: ["cloudflare-r2-"], page: "cloudflare-r2-enam-download-10kb" },
+    { name: "D1", about: "database, US East", tests: ["cloudflare-d1-"], page: "cloudflare-d1-enam-worker" },
+    { name: "Durable Objects", about: "storage, worldwide", tests: ["cloudflare-durableobjects-"], page: "cloudflare-durableobjects-sqlite-upload-10kb" },
+    { name: "Containers", about: "hosting, US", tests: ["cloudflare-containers-"], page: "cloudflare-containers-uncached-hello-world" },
   ] },
   { provider: "AWS", services: [
-    { name: "CloudFront", kind: "CDN", tests: ["aws-cloudfront-"], page: "aws-cloudfront-functions-helloworld" },
-    { name: "S3", kind: "storage, US East", tests: ["aws-storage-"], page: "aws-storage-enam-download-10kb" },
-    { name: "Lambda", kind: "hosting, US East", tests: ["aws-lambda-"], page: "aws-lambda-uncached-hello-world" },
+    { name: "CloudFront", about: "CDN, worldwide", tests: ["aws-cloudfront-"], page: "aws-cloudfront-functions-helloworld" },
+    { name: "S3", about: "storage, US East", tests: ["aws-storage-"], page: "aws-storage-enam-download-10kb" },
+    { name: "Lambda", about: "hosting, US", tests: ["aws-lambda-"], page: "aws-lambda-uncached-hello-world" },
   ] },
   { provider: "Google Cloud", services: [
-    { name: "Cloud CDN", tests: ["googlecloud-cdn-"], page: "googlecloud-cdn-cached-static" },
-    { name: "Cloud Storage", kind: "US East", tests: ["googlecloud-storage-"], page: "googlecloud-storage-enam-download-10kb" },
-    { name: "Cloud Run", kind: "hosting, US East", tests: ["googlecloud-run-"], page: "googlecloud-run-uncached-hello-world" },
+    { name: "Cloud CDN", about: "worldwide", tests: ["googlecloud-cdn-"], page: "googlecloud-cdn-cached-static" },
+    { name: "Cloud Storage", about: "US East", tests: ["googlecloud-storage-"], page: "googlecloud-storage-enam-download-10kb" },
+    { name: "Cloud Run", about: "hosting, US", tests: ["googlecloud-run-"], page: "googlecloud-run-uncached-hello-world" },
+    { name: "Cloud SQL", about: "database, worldwide", tests: ["googlecloud-sql-"], page: "googlecloud-sql-uncached-hello-world" },
   ] },
   { provider: "Azure", services: [
-    { name: "Front Door", kind: "CDN", tests: ["azure-frontdoor-"], page: "azure-frontdoor-cached-static" },
-    { name: "Blob Storage", kind: "US East", tests: ["azure-storage-"], page: "azure-storage-enam-download-10kb" },
-    { name: "Container Apps", kind: "US East", tests: ["azure-containerapp-"], page: "azure-containerapp-uncached-hello-world" },
+    { name: "Front Door", about: "CDN, worldwide", tests: ["azure-frontdoor-"], page: "azure-frontdoor-cached-static" },
+    { name: "Blob Storage", about: "US East", tests: ["azure-storage-"], page: "azure-storage-enam-download-10kb" },
+    { name: "Container Apps", about: "hosting, US", tests: ["azure-containerapp-"], page: "azure-containerapp-uncached-hello-world" },
   ] },
   { provider: "Vercel", services: [
-    { name: "CDN", tests: ["vercel-cached-"], page: "vercel-cached-static" },
+    { name: "CDN", about: "worldwide", tests: ["vercel-cached-"], page: "vercel-cached-static" },
   ] },
   { provider: "Bunny", services: [
-    { name: "CDN", tests: ["bunny-ssdstorage-cached-10kb"], page: "bunny-ssdstorage-cached-10kb" },
-    { name: "Storage", tests: ["bunny-ssdstorage-upload", "bunny-ssdstorage-s3"], page: "bunny-ssdstorage-upload-10kb" },
-    { name: "Edge Scripting", tests: ["bunny-scripts-"], page: "bunny-scripts-uncached-10kb" },
-    { name: "Database", kind: "US East", tests: ["bunny-database-"], page: "bunny-database-enam-script" },
+    { name: "CDN", about: "worldwide", tests: ["bunny-ssdstorage-cached-", "bunny-ssdstorage-uncached-", "bunny-highvolume-"], page: "bunny-ssdstorage-cached-10kb" },
+    { name: "Storage", about: "Europe", tests: ["bunny-ssdstorage-upload", "bunny-ssdstorage-s3"], page: "bunny-ssdstorage-s3download-10kb" },
+    { name: "Edge Scripting", about: "worldwide", tests: ["bunny-scripts-"], page: "bunny-scripts-uncached-10kb" },
+    { name: "Database", about: "US East", tests: ["bunny-database-"], page: "bunny-database-enam-script" },
   ] },
   { provider: "Fastly", services: [
-    { name: "Compute", tests: ["fastly-compute-"], page: "fastly-compute-uncached-10kb" },
-    { name: "KV", kind: "storage", tests: ["fastly-kv-"], page: "fastly-kv-cached-10kb" },
+    { name: "Compute", about: "worldwide", tests: ["fastly-compute-"], page: "fastly-compute-uncached-10kb" },
+    { name: "KV", about: "storage, worldwide", tests: ["fastly-kv-"], page: "fastly-kv-cached-10kb" },
+  ] },
+  { provider: "Others", services: [
+    { name: "Backblaze B2", about: "storage, US West", tests: ["backblaze-b2-"], page: "backblaze-b2-wnam-download-10kb" },
+    { name: "Tigris", about: "storage, worldwide", tests: ["fly-tigris-"], page: "fly-tigris-download-10kb" },
+    { name: "Turso", about: "database, US East", tests: ["turso-db-"], page: "turso-db-enam-worker" },
   ] },
 ];
 
-/** "AWS S3", and "Google Cloud Run" rather than "Google Cloud Cloud Run". */
-export const serviceName = (provider: string, name: string) => `${provider} ${name}`.replace("Cloud Cloud", "Cloud");
+/** "AWS S3", "Google Cloud Run" rather than "Google Cloud Cloud Run", and just "Turso". */
+export const serviceName = (provider: string, name: string) => (provider === "Others" ? name : `${provider} ${name}`.replace("Cloud Cloud", "Cloud"));
 
-export interface Count { jobName: string; outcome: string; count: number }
-export interface Check { name: string; kind?: string; page: string; working: boolean | null; worked: number; asked: number }
+export interface Count { jobName: string; outcome: string; count: number; medianResponseLatency?: number | null }
+export interface Check { name: string; about: string; page: string; working: boolean | null; worked: number; asked: number; /** Milliseconds. */ latency: number | null; /** When one of its tests last ran. */ checkedAt: string | null }
 export interface Cloud { provider: string; checks: Check[] }
 
 /** `recent` is the last ten minutes. A test that runs less often uses `longer`. `working` is null without any answer, so a problem on our side isn't shown as theirs. */
-export function cloudChecks(recent: Count[], longer: Count[]): Cloud[] {
+export function cloudChecks(recent: Count[], longer: Count[], lastRuns = new Map<string, string>()): Cloud[] {
   const tally = (counts: Count[], tests: string[]) => {
     let worked = 0, failed = 0;
     for (const c of counts) {
@@ -67,10 +86,17 @@ export function cloudChecks(recent: Count[], longer: Count[]): Cloud[] {
   };
   return CLOUDS.map(({ provider, services }) => ({
     provider,
-    checks: services.map(({ name, kind, tests, page }) => {
+    checks: services.map(({ name, about, tests, page }) => {
       let result = tally(recent, tests);
       if (!result.asked) result = tally(longer, tests);
-      return { name, kind, page, ...result, working: result.asked ? result.worked / result.asked >= WORKING_SHARE : null };
+      const answered = (counts: Count[]) => counts.find((c) => c.jobName === page && c.outcome === "deployed")?.medianResponseLatency;
+      const runs = [...lastRuns].filter(([job]) => tests.some((test) => job.startsWith(test))).map(([, time]) => time);
+      return {
+        name, about, page, ...result,
+        working: result.asked ? result.worked / result.asked >= WORKING_SHARE : null,
+        latency: answered(recent) ?? answered(longer) ?? null,
+        checkedAt: runs.sort().at(-1) ?? null,
+      };
     }),
   }));
 }
@@ -113,9 +139,16 @@ export const recentProblems = () => cached<Problem[]>("clouds-problems", async (
 
 export interface CloudHealth { at: string; clouds: Cloud[] }
 
-export const cloudHealth = () => cached<CloudHealth>("clouds", async () => {
+// A deploy can still find what the last version saved: change the 2 when the shape changes.
+export const cloudHealth = () => cached<CloudHealth>("clouds/2", async () => {
   const now = Date.now();
-  const read = (minutes: number) => `perfProbes(${timeArgs(now - minutes * MINUTE, now)}, maxPoints:1) { points { jobName outcome count } }`;
-  const data = await graphql<Record<"recent" | "longer", { points: Count[] }>>(`{ recent: ${read(10)} longer: ${read(25)} }`);
-  return data.longer.points.length ? { at: new Date(now).toISOString(), clouds: cloudChecks(data.recent.points, data.longer.points) } : null;
+  const read = (minutes: number) => `perfProbes(${timeArgs(now - minutes * MINUTE, now)}, maxPoints:1) { points { jobName outcome count medianResponseLatency } }`;
+  const [data, lastRuns] = await Promise.all([
+    graphql<Record<"recent" | "longer", { points: Count[] }>>(`{ recent: ${read(10)} longer: ${read(25)} }`),
+    // The page is fine without these.
+    fetch(`${API_URL}/v2/jobs/type/Perf`, { signal: AbortSignal.timeout(4000) })
+      .then(async (r) => new Map(((await r.json()) as GetJobs).data.map((job) => [job.internalJobName, String(job.currentRunTime)])))
+      .catch(() => undefined),
+  ]);
+  return data.longer.points.length ? { at: new Date(now).toISOString(), clouds: cloudChecks(data.recent.points, data.longer.points, lastRuns) } : null;
 }, 60);

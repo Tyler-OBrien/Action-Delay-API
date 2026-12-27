@@ -30,12 +30,15 @@ const percent = (worked: number, asked: number) => `${Math.floor((worked / asked
                 <ul>
                   {cloud.checks.map((s) => (
                     <li>
-                      <a href={`/perf/${s.page}/`}>{s.name}{s.kind && <small> {s.kind}</small>}</a>
+                      <a href={`/perf/${s.page}/`}>{s.name}</a>
+                      <span class="ms">{s.latency != null && `${Math.round(s.latency)} ms`}</span>
                       {s.working === null
-                        ? <span class="none">No data</span>
-                        : <span class={s.working ? "good" : "bad"} title={`${percent(s.worked, s.asked)} of ${s.asked.toLocaleString("en-US")} requests worked`}>
-                            {s.working ? <Fragment><span aria-hidden="true">✓</span><span class="sr-only">Working</span></Fragment> : <Fragment><small>{percent(s.worked, s.asked)} worked</small> <span aria-hidden="true">✗</span><span class="sr-only">Not working</span></Fragment>}
+                        ? <span class="mark">–<span class="sr-only">No results</span></span>
+                        : <span class:list={["mark", s.working ? "good" : "bad"]} title={`${percent(s.worked, s.asked)} of ${s.asked.toLocaleString("en-US")} requests worked`}>
+                            <span aria-hidden="true">{s.working ? "✓" : "✗"}</span><span class="sr-only">{s.working ? "Working" : "Not working"}</span>
                           </span>}
+                      <small>{s.about}</small>
+                      <small class="when">{s.working === false ? <span class="bad">{percent(s.worked, s.asked)} worked</span> : s.working === null ? "No results" : s.checkedAt && <time datetime={s.checkedAt}>{utc(s.checkedAt)}</time>}</small>
                     </li>
                   ))}
                 </ul>
@@ -54,7 +57,7 @@ const percent = (worked: number, asked: number) => `${Math.floor((worked / asked
       ) : <p class="surface p-4">The results are unavailable right now. Try again in a minute.</p>}
       <p class="note">
         A tick means at least 80% of our requests worked in the last 10 minutes, or in the last 25 for tests that run less often.
-        “US East” services are tested in that region only. For AWS and many other services as Datadog sees them, there is <a href="https://updog.ai">Updog</a>.
+        Response times are the median of the test each name links to, measured from the area shown, with the time it last ran. For AWS and many other services as Datadog sees them, there is <a href="https://updog.ai">Updog</a>.
       </p>
     </main>
   </div>
@@ -71,18 +74,20 @@ const percent = (worked: number, asked: number) => `${Math.floor((worked / asked
 <style>
   .verdict { font-size: var(--fs-lg); font-weight: 600; color: var(--status-good); }
   .verdict.is-bad { color: var(--status-bad); }
-  .clouds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
-  .cloud { padding: 1.1rem 1.25rem; }
+  .clouds { columns: 17rem; column-gap: 1rem; }
+  .cloud { padding: 1.1rem 1.25rem; margin-bottom: 1rem; break-inside: avoid; }
   h2 { font-size: 1.25rem; margin-bottom: 0.4rem; }
   ul { margin: 0; padding: 0; list-style: none; }
-  li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.25rem; }
   li + li { border-top: 1px solid var(--surface-border); }
+  .cloud li { display: grid; grid-template-columns: 1fr auto 1.25rem; column-gap: 0.6rem; align-items: baseline; padding: 0.45rem 0; }
+  .cloud .mark { grid-row: span 2; align-self: center; text-align: right; font-size: 1.25rem; font-weight: 700; line-height: 1; }
+  .ms, .when { text-align: right; font-variant-numeric: tabular-nums; }
   .problems { max-width: 36rem; }
+  .problems li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; }
   a { text-decoration: none; }
   li a { color: var(--gray-0); }
   a:hover, a:focus-visible { text-decoration: underline; }
   small, .none, .note { font-size: var(--fs-sm); color: var(--gray-300); }
-  .good, .bad { font-size: 1.25rem; font-weight: 700; line-height: 1; white-space: nowrap; }
   .good { color: var(--status-good); }
   .bad { color: var(--status-bad); }
   .note { max-width: 80ch; }
