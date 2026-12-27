@@ -1,0 +1,16 @@
+{
+	"name": "action-delay-api-perf-db-aws",
+	"type": "module",
+	"private": true,
+	"scripts": {
+		"build": "esbuild dynamodb.js dsql.js --bundle --minify --platform=node --target=node24 --format=esm --outdir=dist --out-extension:.js=.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" && cd dist && zip -qX dynamodb.zip dynamodb.mjs && zip -qX dsql.zip dsql.mjs"
+	},
+	"dependencies": {
+		"@aws-sdk/client-dynamodb": "^3.1197.0",
+		"@aws-sdk/dsql-signer": "^3.1197.0",
+		"pg": "^8.23.1"
+	},
+	"devDependencies": {
+		"esbuild": "^0.28.2"
+	}
+}
