@@ -15,6 +15,7 @@ using Action_Delay_API_Core.Broker.Vercel;
 using Action_Delay_API_Core.Broker.Vultr;
 using Action_Delay_API_Core.Broker.GoDaddy;
 using Action_Delay_API_Core.Broker.Fastly;
+using Action_Delay_API_Core.Broker.QueueTest;
 using Action_Delay_API_Core.Broker.Google;
 using Action_Delay_API_Core.Broker.ColoData;
 using Action_Delay_API_Core.Jobs.AI;
@@ -238,6 +239,10 @@ public class Program
                 services.AddSingleton<IGoogleServiceAccountTokenProvider, GoogleServiceAccountTokenProvider>();
 
                 services.AddHttpClient<IFastlyBroker, FastlyBroker>()
+                    .SetHandlerLifetime(TimeSpan.FromMinutes(5))
+                    .AddPolicyHandler(GetRetryPolicy());
+
+                services.AddHttpClient<IQueueTestBroker, QueueTestBroker>()
                     .SetHandlerLifetime(TimeSpan.FromMinutes(5))
                     .AddPolicyHandler(GetRetryPolicy());
 

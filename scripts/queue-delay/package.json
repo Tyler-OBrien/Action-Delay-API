@@ -1,0 +1,14 @@
+{
+	"name": "action-delay-api-queue-delay",
+	"type": "module",
+	"private": true,
+	"scripts": {
+		"check": "tsc --noEmit",
+		"deploy": "wrangler deploy"
+	},
+	"devDependencies": {
+		"@cloudflare/workers-types": "^5.20261006.1",
+		"typescript": "^5.9.3",
+		"wrangler": "^4.148.0"
+	}
+}

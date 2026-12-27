@@ -1,0 +1,29 @@
+# The "queue" delay job of Action-Delay-API-Core, see README.md
+name = "action-delay-api-queue-delay"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+# A route with its own DNS record (AAAA 100::, proxied): the zone has no Workers custom domains left
+routes = [{ pattern = "queue-delay.chaika.me/*", zone_name = "chaika.me" }]
+
+[observability.logs]
+enabled = true
+
+[triggers]
+crons = ["17 4 * * *"] # deletes old rows
+
+[[queues.producers]]
+queue = "action-delay-api-queue-delay"
+binding = "QUEUE"
+
+# One message at a time and no waiting for more (the default is 5 seconds), so the time measured is the queue's own
+[[queues.consumers]]
+queue = "action-delay-api-queue-delay"
+max_batch_size = 1
+max_batch_timeout = 0
+max_retries = 10
+
+[[d1_databases]]
+binding = "DB"
+database_name = "action-delay-api-queue-delay"
+database_id = "39d072bd-86a3-4c66-924a-3e450bf3b65d"

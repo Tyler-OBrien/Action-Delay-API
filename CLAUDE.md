@@ -84,8 +84,9 @@ All monitoring logic lives in `Jobs/`. The class hierarchy is:
    - `PropagationJobs/Google/`, `PropagationJobs/AWS/`, `PropagationJobs/Fastly/`, `PropagationJobs/Azure/`, `PropagationJobs/Vercel/`, `PropagationJobs/Vultr/`, `PropagationJobs/GoDaddy/`: these providers bill or limit every probe, so their jobs run every
      `RunEveryMinutes` (default 1, slots aligned to the clock) and AWS polls about once a second. `awswaf` blocks every country and
      then removes the rule, because CloudFront's free plan only takes rules by country or IP
-   - `Performance/`: GenericDownloadBaseJob, GenericUploadBaseJob, S3 variants. A download test can have `RunEveryMinutes` too, for CDNs that bill or limit requests
-   - `SimpleJob/`: CertificateDelayJob, LogpushDelayJob, WorkerAnalyticsJob, etc.
+   - `Performance/`: GenericDownloadBaseJob, GenericUploadBaseJob, S3 variants. A download test can have `RunEveryMinutes` too, for CDNs that bill or limit requests, and `StartSecond` for a fixed second in the minute
+     instead of the spread `PerfSplay` gives it: the AWS account runs at most 10 Lambda copies at once (`scripts/perf/dbs/aws`)
+   - `SimpleJob/`: CertificateDelayJob, LogpushDelayJob, WorkerAnalyticsJob, QueueDelayJob (one message through Cloudflare Queues, Worker in `scripts/queue-delay`), etc.
    - `AI/`: WorkersAIJob
 
 Jobs are auto-discovered via reflection at startup — any class inheriting `BaseJob` with a public constructor is registered and scheduled. Each job declares its own `TargetExecutionSecond` (when within each minute it fires) and `Enabled` flag (typically gated by presence of config).

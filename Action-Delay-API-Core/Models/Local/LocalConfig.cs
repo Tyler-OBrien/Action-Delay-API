@@ -90,6 +90,7 @@ namespace Action_Delay_API_Core.Models.Local
 
         public WorkerAnalyticDelayJob? WorkerAnalyticsDelayJob { get; set; }
         public WorkerLogsDelayJob? WorkerLogsDelayJob { get; set; }
+        public QueueDelayJob? QueueDelayJob { get; set; }
 
         public CustomHostnamesDelayJob? CustomHostnamesDelayJob { get; set; }
         public CertificateRenewalDelayJob? CertRenewalDelayJob { get; set; }
@@ -295,6 +296,15 @@ namespace Action_Delay_API_Core.Models.Local
 
         public string AccountId { get; set; }
 
+    }
+
+    /// <summary>The Worker in scripts/queue-delay.</summary>
+    public class QueueDelayJob : BaseConfig
+    {
+        // Without a slash at the end
+        public string Endpoint { get; set; }
+
+        public string API_Key { get; set; }
     }
 
     public class WorkerLogsDelayJob : BaseConfig

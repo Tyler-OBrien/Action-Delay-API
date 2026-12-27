@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS messages (
+	id TEXT PRIMARY KEY,
+	sent_at INTEGER NOT NULL,
+	received_at INTEGER NOT NULL,
+	attempts INTEGER NOT NULL,
+	sent_colo TEXT NOT NULL,
+	received_colo TEXT NOT NULL
+) WITHOUT ROWID;
