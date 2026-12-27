@@ -26,6 +26,7 @@ az afd origin create -g $group --profile-name $profile --origin-group-name files
 - A route for `/*` with that rule set, HTTPS only, origin path `/$bucket`, linked to the default domain. Keep the `/*`: Front Door only passes on what the `*` stands for, so a route for exactly `/static` asks for the bucket itself and gets a 403.
 - A firewall policy (`az network front-door waf-policy create --sku Standard_AzureFrontDoor --mode Prevention`) with one custom rule. Core replaces the rule on every run, so only the policy's name matters.
 - A second endpoint for `/static`, with the same route.
+- A third endpoint for the WebSocket monitor, with a route for `/ws` to an origin group of its own: the monitor's target, sent its own name as the host header. No caching (Front Door drops the `Upgrade` header then) and no firewall. The target's server has to let in the address ranges of the service tag `AzureFrontDoor.Backend`, or Front Door answers 504.
 - A security policy that puts the firewall in front of the first endpoint only. `az afd security-policy create` changed its options, so create it in the portal or with `az rest`.
 
 A new Front Door answers 404 with `x-cache: CONFIG_NOCACHE` until it has reached every location, which can take most of an hour.

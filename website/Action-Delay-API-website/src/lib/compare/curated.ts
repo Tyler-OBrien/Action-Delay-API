@@ -45,7 +45,7 @@ export interface CuratedSet {
 
 const WS_PATHS = [
   "Direct", "Cloudflare", "Cloudflare-free", "Cloudflare-Worker-Proxy", "Cloudflare-Worker-Proxy-Free",
-  "Bunny", "AWS-CloudFront", "Google-LB",
+  "Bunny", "AWS-CloudFront", "Azure-FrontDoor", "Google-LB",
 ];
 
 export const CURATED: CuratedSet[] = [
@@ -123,7 +123,7 @@ export const CURATED: CuratedSet[] = [
       "Median lifetime of connections reported during the selected window, across providers and plans.",
     family: "websocketMonitoring",
     dimension: "source",
-    values: ["Cloudflare", "Cloudflare-free", "Bunny", "Cloudflare-Worker-Proxy", "Cloudflare-Worker-Proxy-Free", "AWS-CloudFront", "Google-LB"],
+    values: ["Cloudflare", "Cloudflare-free", "Bunny", "Cloudflare-Worker-Proxy", "Cloudflare-Worker-Proxy-Free", "AWS-CloudFront", "Azure-FrontDoor", "Google-LB"],
     metrics: [{ metric: "duration", op: "median", label: "Connection duration" }],
     days: 30,
   },

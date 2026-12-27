@@ -26,6 +26,7 @@ export const yabsLabel = (id: string) => sources[id] ?? humanize(id);
 const regions: Record<string, string> = { eeur: 'Eastern Europe', weur: 'Western Europe', enam: 'Eastern North America', wnam: 'Western North America', apac: 'Asia-Pacific', oc: 'Oceania' };
 const websocketSources: Record<string, string> = {
   'AWS-CloudFront': 'AWS · CloudFront',
+  'Azure-FrontDoor': 'Azure · Front Door',
   'Google-LB': 'Google · Load Balancer',
   Direct: 'Direct (no CDN)',
   AMS: 'Amsterdam', EWR: 'Newark', MCI: 'Kansas City', NRT: 'Tokyo', PDX: 'Portland', SIN: 'Singapore',
