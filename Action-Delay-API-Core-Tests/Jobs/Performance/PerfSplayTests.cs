@@ -96,6 +96,19 @@ public class PerfSplayTests
     }
 
     [Fact]
+    public void ATestWithAStartSecondAsksEverywhereAtThatSecondAndMovesNoOtherTest()
+    {
+        var config = Config();
+        config.BasicDownloadJobList.Add(new() { Name = "aws", StartSecond = 20 });
+
+        var offsets = PerfSplay.BuildOffsets(config, Locations);
+
+        Assert.All(new[] { "AMS", "IAD", "SIN", "SJC" }, location =>
+            Assert.Equal(TimeSpan.FromSeconds(20), offsets[(PerfSplay.KindDownload, "aws", location, 0)]));
+        Assert.Equal(PerfSplay.BuildOffsets(Config(), Locations), offsets.Where(offset => offset.Key.job != "aws").ToDictionary());
+    }
+
+    [Fact]
     public void OffsetsAreDeterministic()
     {
         Assert.Equal(PerfSplay.BuildOffsets(Config(), Locations), PerfSplay.BuildOffsets(Config(), Locations));
