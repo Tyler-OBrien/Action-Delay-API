@@ -14,7 +14,7 @@ add('featured-static-delivery','assets','Static file delivery','How do static as
 ],'Delivery paths',{descriptive:true});
 add('featured-hosted-applications','applications','Hosted applications','How do code responses compare from nine shared US probes? Response bodies, runtimes and hosting placements differ; these are not equivalent-workload rankings.',[
   'aws-lambda-uncached-hello-world','googlecloud-run-uncached-hello-world','azure-containerapp-uncached-hello-world',
-  'cloudflare-containers-uncached-hello-world','cloudflare-worker-uncached-10kb','cloudflare-python-worker-uncached-hello-world',
+  'cloudflare-containers-uncached-hello-world','cloudflare-worker-uncached-10kb','cloudflare-python-worker-uncached-hello-world','vercel-functions-uncached-10kb',
 ],'Providers',{descriptive:true});
 add('perf-variant-compute-functions-uncached-10kb','compute','Edge code response','How quickly does edge code return a nominal 10 kB response? Includes the HTTP request path; this is not a CPU benchmark.',[
   'cloudflare-worker-uncached-10kb','bunny-scripts-uncached-10kb','fastly-compute-uncached-10kb','vercel-functions-uncached-10kb',
@@ -34,14 +34,23 @@ add('perf-static-delivery','assets','Static file delivery','Compare configured d
   'cloudflare-pages-uncached-10kb','cloudflare-workerassets-uncached-10kb','cloudflare-workerassets-binding-uncached-10kb','bunny-ssdstorage-cached-10kb','bunny-highvolume-ssdstorage-cached-10kb','fly-tigris-uncached-10kb',
 ],'Delivery paths',{descriptive:true});
 add('perf-static-cdns','assets','Cached file at each CDN','A small file from the cache of each CDN, over an open connection. Bunny\'s and Cloudflare\'s are 10 kB, the others under 100 bytes; values are descriptive.',[
-  'googlecloud-cdn-cached-static','azure-frontdoor-cached-static','vercel-cached-static','bunny-ssdstorage-cached-10kb','cloudflare-workerassets-uncached-10kb',
+  'googlecloud-cdn-cached-static','azure-frontdoor-cached-static','vercel-cached-static','fastly-cdn-cached-static','bunny-ssdstorage-cached-10kb','cloudflare-workerassets-uncached-10kb',
 ],'Providers',{descriptive:true});
+for (const [id,label,description,sources] of [
+  ['cloudflare','Cloudflare','A 10 kB static asset against a Worker that builds its answer.',['cloudflare-workerassets-uncached-10kb','cloudflare-worker-uncached-10kb']],
+  ['bunny','Bunny','A 10 kB file from the CDN\'s cache against an Edge Script that builds its answer.',['bunny-ssdstorage-cached-10kb','bunny-scripts-uncached-10kb']],
+  ['fastly','Fastly','A small file from the CDN\'s cache against a Compute program that returns about 10 kB.',['fastly-cdn-cached-static','fastly-compute-uncached-10kb']],
+  ['vercel','Vercel','A small static file against an Edge Function that returns about 10 kB.',['vercel-cached-static','vercel-functions-uncached-10kb']],
+] as const) add(`file-or-code-${id}`,'assets',`Cached file or edge code · ${label}`,`${description} Both from every probe location; values are descriptive.`,[...sources],'File or code',{descriptive:true});
 add('cache-workers-native','caching','Workers: native response caching','Native response cache enabled versus no-store on the same script. Cache-enabled requests are not guaranteed hits; local payload is 10,240 bytes.',[
   'cloudflare-worker-cached-10kb','cloudflare-worker-uncached-behind-cdn-10kb',
 ],'Native response cache');
 add('cache-bunny','caching','Bunny: CDN caching','Configured CDN caching versus cache bypass on the Standard network. Configuration does not establish the cache status of every response.',[
   'bunny-ssdstorage-cached-10kb','bunny-ssdstorage-uncached-10kb',
 ],'CDN caching');
+add('cache-r2','caching','R2: with and without cache','The same 10 kB object read through a Worker, from Cloudflare\'s cache or straight from the bucket.',[
+  'cloudflare-r2-cached-10kb','cloudflare-r2-uncached-10kb',
+],'Caching',{descriptive:true});
 for (const op of ['upload','download']) {
   for (const region of ['enam','wnam']) add(`perf-variant-object-storage-${op}-${region}-10kb`,'storage',`S3 ${op} · ${region.toUpperCase()}`,
     `10,000-byte ${op}s using the S3 API, or the Blob API at Azure. Filtered to common configured probe locations; backend placements differ.`,
@@ -73,6 +82,9 @@ add('perf-region-d1','sql','D1 queries by configured region','Each database uses
 add('perf-d1-replicas','sql','D1 replica query preparation','Compare database prewarming with connection-only prewarming, restricted to the same six probes. This does not guarantee cold database requests.',[
   'cloudflare-d1-read-replicas','cloudflare-d1-read-replicas-coldstart',
 ],'Query preparation',{descriptive:true});
+add('perf-database-global','sql','Databases from everywhere','D1 with copies near visitors against Cloud SQL in one region, from every probe location. Queries and programs differ; values are descriptive.',[
+  'cloudflare-d1-read-replicas','googlecloud-sql-uncached-hello-world',
+],'Providers',{descriptive:true});
 for (const [suffix,title] of [['worker','Reads'],['worker-storageselect','Expensive queries'],['upload-worker-10kb','Writes']]) add(`perf-database-${suffix}`,'sql',`${suffix === 'worker' ? 'D1, Turso and Bunny Database' : 'D1 and Turso'} · ${title}`,
   'Eastern US database experiments from common probes. Query/result and warmup equivalence are unverified; no automatic ranking.',[
     `cloudflare-d1-enam-${suffix}`,`turso-db-enam-${suffix}`,...(suffix === 'worker' ? ['bunny-database-enam-script'] : []),

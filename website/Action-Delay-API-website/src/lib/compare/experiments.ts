@@ -110,7 +110,8 @@ for (const [prefix,provider,service,backend] of [
 add('googlecloud-sql-uncached-hello-world','Google Cloud','Cloud Run + Cloud SQL','sql','Application database query',{backend:'Cloud Run and database in us-central1 (Iowa)',note:'Go application plus PostgreSQL; not the ASP.NET hello-world workload.'});
 for (const [id,provider,service,cache] of [
   ['googlecloud-cdn','Google Cloud','Cloud CDN','CDN caching enabled'],['azure-frontdoor','Microsoft Azure','Front Door','CDN caching enabled'],['vercel','Vercel','CDN','Service-managed caching'],
-]) add(`${id}-cached-static`,provider,service,'assets','Static asset delivery',{payloadNote:'Under 100 bytes',access:'CDN',cache,backend:'Edge cache',note:`Runs every ${id === 'vercel' ? 20 : 10} minutes.`});
+  ['fastly-cdn','Fastly','CDN','Kept for a day by the file\'s own headers'],
+]) add(`${id}-cached-static`,provider,service,'assets','Static asset delivery',{payloadNote:'Under 100 bytes',access:'CDN',cache,backend:'Edge cache',note:`Runs every ${id === 'vercel' ? 20 : id === 'fastly-cdn' ? 5 : 10} minutes.`});
 add('fly-tigris-uncached-10kb','Tigris','Public object delivery','assets','Static asset delivery',{payloadBytes:10000,backend:'Global service endpoint; object placement unknown',network:'Automatic IP family; ICN forced IPv4',cache:'Cache behavior unverified'});
 export const EXPERIMENTS: ReadonlyMap<string, Experiment> = new Map(entries.map(e=>[e.id,e]));
 export const experiment = (id: string) => EXPERIMENTS.get(id);

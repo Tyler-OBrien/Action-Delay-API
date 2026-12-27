@@ -66,6 +66,7 @@ export const CLOUDS: { provider: string; services: Service[] }[] = [
     dns("DNS", "worldwide", "bunnydns"),
   ] },
   { provider: "Fastly", services: [
+    { name: "CDN", about: "worldwide", tests: ["fastly-cdn-"], page: "fastly-cdn-cached-static" },
     { name: "Compute", about: "worldwide", tests: ["fastly-compute-"], page: "fastly-compute-uncached-10kb" },
     { name: "KV", about: "storage, worldwide", tests: ["fastly-kv-"], page: "fastly-kv-cached-10kb" },
   ] },

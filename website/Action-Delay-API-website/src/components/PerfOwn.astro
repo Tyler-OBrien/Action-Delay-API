@@ -36,7 +36,7 @@ const tests = jobs
 const compare = `${SITES[0].url}/perf/`;
 ---
 
-<BaseLayout title={`${PROVIDER} Performance`} description={`Response times of ${PROVIDER} services (${forSite({ cloudflare: '', bunny: 'Edge Scripting, Storage and Database', google: 'Cloud Run, Cloud Storage and Cloud SQL', aws: 'Lambda, S3 and CloudFront Functions', azure: 'Front Door, Blob Storage and Container Apps', vercel: 'static files and edge functions' })}), measured every minute or every few minutes from probe locations.`}>
+<BaseLayout title={`${PROVIDER} Performance`} description={`Response times of ${PROVIDER} services (${forSite({ cloudflare: '', bunny: 'Edge Scripting, Storage and Database', google: 'Cloud Run, Cloud CDN, Cloud Storage and Cloud SQL', aws: 'Lambda, S3 and CloudFront Functions', azure: 'Front Door, Blob Storage and Container Apps', vercel: 'static files and edge functions' })}), measured every minute or every few minutes from probe locations.`}>
 	<main id="main-content" tabindex="-1" class="wrapper stack gap-8">
 		<Hero title={`${PROVIDER} Performance`} tagline={`How long ${PROVIDER} services take to answer our probe locations.`} align="start">
 			<a href={compare}>Compare with other providers</a>

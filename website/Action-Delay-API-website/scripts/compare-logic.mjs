@@ -152,8 +152,8 @@ console.log('Lifetime threshold, duration and legacy fallback checks passed.');
 const { EXPERIMENTS, experiment, experimentLabel, sharedProbes, PROBES } = await import('../src/lib/compare/experiments.ts');
 const { EXPERIMENT_COMPARISONS, experimentSpec } = await import('../src/lib/compare/experimentComparisons.ts');
 const { validateSpec } = await import('../src/lib/compare/spec.ts');
-assert.equal(EXPERIMENTS.size,95,'All supplied performance jobs registered');
-assert.equal(new Set([...EXPERIMENTS.values()].map(experimentLabel)).size,95,'Labels distinguish every experiment');
+assert.equal(EXPERIMENTS.size,96,'All supplied performance jobs registered');
+assert.equal(new Set([...EXPERIMENTS.values()].map(experimentLabel)).size,96,'Labels distinguish every experiment');
 assert(!/https?:|SecretKey|AccessKey|apikey|Endpoint/.test(JSON.stringify([...EXPERIMENTS.values()])),'Public metadata has no credentials or endpoints');
 assert.equal(experiment('cloudflare-worker-uncached-10kb').plan,'Enterprise');
 assert.equal(experiment('cloudflare-worker-uncached-10kb-free-plan').plan,'Free');
@@ -201,7 +201,7 @@ assert.equal(highlights(facts(line('cloudflare-pages-uncached-10kb'),line('fastl
 assert.equal(measurement('perf','averageResponseLatency','median','new-worker-uncached-10kb').rankingEligible,false);
 assert.equal(measurement('perfLocations','responseLatency','median','cloudflare-d1-enam-worker-storageselect').rankingEligible,false);
 assert.equal(facts(line('cloudflare-worker-uncached-10kb'),line('fastly-compute-uncached-10kb')).series[0].experiment.plan,'Enterprise');
-console.log('95 experiment definitions, geography, plans, comparison eligibility and GraphQL checks passed.');
+console.log('96 experiment definitions, geography, plans, comparison eligibility and GraphQL checks passed.');
 
 assert(highlights(facts(line('cloudflare-r2-enam-upload-10kb',PROBES.enam),line('cloudflare-r2-enam-upload-worker-10kb',PROBES.enam))),'Registered access-method comparison');
 
@@ -289,7 +289,7 @@ assert(featuredDelivery.spec.series[0].filters.jobName.includes('cloudflare-r2-u
 assert(featuredDelivery.spec.series[0].filters.jobName.includes('cloudflare-kv-cached-10kb'));
 assert(!featuredDelivery.spec.series[0].filters.jobName.includes('cloudflare-workerassets-binding-uncached-10kb'));
 assert(!featuredDelivery.spec.series[0].filters.jobName.includes('cloudflare-r2-cached-10kb'));
-assert.equal(featuredApps.spec.series[0].filters.jobName.length,6);
+assert.equal(featuredApps.spec.series[0].filters.jobName.length,7);
 assert.deepEqual(featuredApps.spec.series[0].filters.locationName,PROBES.apps.map(p=>p.toUpperCase()));
 for(const p of [featuredDelivery,featuredApps]) {
  const fs=computeFacts(p.spec.series[0].filters.jobName.map(id=>line(id,p.spec.series[0].filters.locationName)),p.spec.from,p.spec.to);
@@ -313,7 +313,7 @@ const {resolveDiscovery,discoveryHref,discoveryKey}=await import('../src/lib/com
 const navigationPresets=[...urlPresets,...buildPresets({delayJobs:['worker','dns','dnsfree'].map(internalJobName=>({internalJobName,jobName:internalJobName})),perfJobs:[],aiJobs:[],locationsByRegion:new Map([['NA',['IAD']],['EU',['FRA']]])})];
 const discovery=resolveDiscovery(navigationPresets,urlMetrics);
 assert.equal(new Set(discovery.map(e=>e.key)).size,discovery.length);
-assert.equal(discovery.filter(e=>e.curated).length,12);
+assert.equal(discovery.filter(e=>e.curated).length,13);
 assert(navigationPresets.every(p=>discovery.some(e=>e.preset.id===p.id)));
 assert.equal(discovery.find(e=>e.preset.id==='perf-static-delivery').title,'Additional static delivery paths');
 assert.equal(resolveDiscovery([],[]).length,0);

@@ -285,7 +285,7 @@ const PERF_WORKLOAD_RULES: [RegExp, string, string][] = [
   [/workerassets/, "Worker Assets", "Compute & Functions"],
   [/googlecloud-cdn/, "Cloud CDN", "Compute & Functions"],
   [/frontdoor/, "Front Door", "Compute & Functions"],
-  [/vercel-cached/, "CDN", "Compute & Functions"],
+  [/vercel-cached|fastly-cdn/, "CDN", "Compute & Functions"],
   [/vercel-functions/, "Edge Functions", "Compute & Functions"],
   [/python-worker/, "Python Workers", "Compute & Functions"],
   [/(^|-)worker(-|$)/, "Workers", "Compute & Functions"],
