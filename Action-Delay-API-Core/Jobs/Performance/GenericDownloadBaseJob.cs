@@ -1,3 +1,4 @@
+using Action_Delay_API_Core.Broker.Azure;
 using Action_Delay_API_Core.Models.Jobs;
 using Action_Delay_API_Core.Services.Locations;
 using Action_Delay_API_Core.Models.Database.Clickhouse;
@@ -606,6 +607,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
                     newRequest.NetType = overridenNetType;
             }
 
+            if (jobConfig.AzureStorageKey != null) AzureBlobRequestSigner.Sign(newRequest, jobConfig.AzureStorageKey, DateTime.UtcNow);
 
             return await _queue.HTTP(newRequest, location, token);
         }

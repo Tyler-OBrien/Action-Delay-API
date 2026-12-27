@@ -129,7 +129,18 @@ namespace Action_Delay_API_Core.Models.Local
         public string Secret { get; set; }
     }
 
-    public class DownloadJobGeneric
+    public abstract class PerfJobGeneric
+    {
+        // For targets billed or limited per request, aligned to the clock: 10 runs at :00, :10, :20. Null = every minute.
+        public int? RunEveryMinutes { get; set; }
+
+        // For Azure Blob Storage: signs every request with this key of the storage account.
+        public string? AzureStorageKey { get; set; }
+
+        public bool IsDue(DateTime nowUtc) => nowUtc.Ticks / TimeSpan.TicksPerMinute % Math.Max(1, RunEveryMinutes ?? 1) == 0;
+    }
+
+    public class DownloadJobGeneric : PerfJobGeneric
     {
         public string Name { get; set; }
 
@@ -160,15 +171,10 @@ namespace Action_Delay_API_Core.Models.Local
 
         // Fire at the start of the run instead of taking a slot in the minute, e.g. for cold start tests.
         public bool DisableSplay { get; set; }
-
-        // For targets billed or limited per request, aligned to the clock: 10 runs at :00, :10, :20. Null = every minute.
-        public int? RunEveryMinutes { get; set; }
-
-        public bool IsDue(DateTime nowUtc) => nowUtc.Ticks / TimeSpan.TicksPerMinute % Math.Max(1, RunEveryMinutes ?? 1) == 0;
     }
 
 
-    public class UploadJobGeneric
+    public class UploadJobGeneric : PerfJobGeneric
     {
         public string Name { get; set; }
 

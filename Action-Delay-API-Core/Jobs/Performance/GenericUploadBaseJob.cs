@@ -1,3 +1,4 @@
+using Action_Delay_API_Core.Broker.Azure;
 using Action_Delay_API_Core.Models.Jobs;
 using Action_Delay_API_Core.Services.Locations;
 using System.Net;
@@ -55,9 +56,10 @@ namespace Action_Delay_API_Core.Jobs.Performance
             var listOfJobNames = new List<string>(prefetchJobData.Select(job => job.InternalJobName));
             var prefetchJobLocsData = await _dbContext.JobLocations.AsTracking().Where(job => listOfJobNames.Contains(job.InternalJobName)).ToListAsync();
 
-            var getDownloadTasks = _config.PerfConfig!.UploadJobs;
+            var startedUtc = DateTime.UtcNow;
+            var getDownloadTasks = _config.PerfConfig!.UploadJobs.Where(job => job.IsDue(startedUtc)).ToList();
 
-            var schedule = new PerfSplaySchedule(_config.PerfConfig!, RunLocations, DateTime.UtcNow);
+            var schedule = new PerfSplaySchedule(_config.PerfConfig!, RunLocations, startedUtc);
 
             List<Task> runningJobs = new List<Task>();
             foreach (var uploadTask in getDownloadTasks)
@@ -524,6 +526,8 @@ namespace Action_Delay_API_Core.Jobs.Performance
             newRequest.SetDefaultsFromLocation(location);
             if (job.ForceNetType.HasValue)
                 newRequest.NetType = job.ForceNetType.Value;
+
+            if (job.AzureStorageKey != null) AzureBlobRequestSigner.Sign(newRequest, job.AzureStorageKey, DateTime.UtcNow);
 
             var tryPut = await _queue.HTTP(newRequest, location, token);
 

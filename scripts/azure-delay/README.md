@@ -1,4 +1,4 @@
-# Azure Front Door tests
+# Azure tests
 
 The Front Door behind Core's `azurepurge` and `azurefirewall` jobs (`AzureDelay.FrontDoor` in its settings) and the `azure-frontdoor-cached-static` performance test. The `azuredns` job doesn't use it.
 
@@ -28,6 +28,10 @@ az afd origin create -g $group --profile-name $profile --origin-group-name files
 - A security policy that puts the firewall in front of the endpoint. `az afd security-policy create` changed its options, so create it in the portal or with `az rest`.
 
 A new Front Door answers 404 with `x-cache: CONFIG_NOCACHE` until it has reached every location, which can take most of an hour.
+
+## Storage
+
+The `azure-storage-enam-*` performance tests upload and download 10 kB in a storage account of their own (Standard LRS, East US, no public access), in a container named `perf` with a 10 kB file named `10kb`. Core signs every request in its headers with the account's key (`AzureStorageKey` of the test). Don't use a signed address (SAS) instead: addresses end up in error messages, which are public. The upload test also needs the header `x-ms-blob-type: BlockBlob`. Both run every 5 minutes.
 
 ## Access
 
