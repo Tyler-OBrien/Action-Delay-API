@@ -1,0 +1,13 @@
+# For vmalert or Prometheus, from postgres_exporter on the sending servers. pg_replication_lag_seconds
+# is only about physical standbys: with logical replication it is always 0.
+groups:
+  - name: postgres-copies
+    rules:
+      - alert: PostgresCopyBehind
+        expr: pg_replication_slots_slot_confirmed_flush_lsn{slot_name=~"adp_.*"} < (pg_replication_slots_slot_current_wal_lsn offset 10m)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The Postgres copy {{ $labels.slot_name }} is more than 10 minutes behind"
+          description: "{{ $labels.instance }} sends it, and the server that receives it now answers with old data. Changes that wait also fill the sender's disk. Look for an error in the receiver's Postgres log (often a column it doesn't have yet), then at the connection."

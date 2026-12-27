@@ -46,6 +46,7 @@ Two servers writing at once can't be merged. Changes from the US server's last m
 
 ## Good to know
 
+- `alerts.yml` warns when a copy is more than 10 minutes behind or has stopped. `pg_replication_lag_seconds` doesn't: it is always 0 with logical replication.
 - A copy is not a backup: a wrong delete or update reaches the copies within a second.
 - If NL is down, Singapore falls behind until it is back.
 - Never insert new rows into these tables on a copy. If the source sends the same key later, copying stops. Updating a row with the value the source also gets is fine; the Bunny purge job does that on NL.
