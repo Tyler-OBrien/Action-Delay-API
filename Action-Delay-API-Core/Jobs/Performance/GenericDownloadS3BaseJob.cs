@@ -199,7 +199,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
             foreach (var location in locations)
             {
                 string objectName = s3Job.ObjectName ?? "10Kb";
-                string getUrl = newClient.GenerateDownloadUrl(s3Job.BucketName, objectName, TimeSpan.FromSeconds(900));
+                string getUrl = s3Job.SignInHeaders ? newClient.GetObjectUrl(s3Job.BucketName, objectName) : newClient.GenerateDownloadUrl(s3Job.BucketName, objectName, TimeSpan.FromSeconds(900));
 
 
                 // Wait for this location's slot in the minute, then warm it and send the real request.
@@ -514,6 +514,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
                 newRequest.SetDefaultsFromLocation(location);
                 if (job.ForceNetType.HasValue)
                     newRequest.NetType = job.ForceNetType.Value;
+                if (job.SignInHeaders) client.SignInHeaders(newRequest, DateTime.UtcNow);
 
                 var tryPut = await _queue.HTTP(newRequest, location, token);
 

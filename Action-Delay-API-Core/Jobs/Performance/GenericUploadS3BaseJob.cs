@@ -239,11 +239,11 @@ namespace Action_Delay_API_Core.Jobs.Performance
                     objectName = $"action-delay-api-s3uploadtest/{s3Job.Name.Replace(" ", "-", StringComparison.OrdinalIgnoreCase)}-{location.NATSName ?? location.Name}-{s3Job.Size ?? 10_000}-{Guid.NewGuid().ToString("N")}";
                 }
 
-                var putUrl = newClient.GenerateUploadUrl(s3Job.BucketName, objectName, TimeSpan.FromSeconds(900), md5Hash, s3Job.UnsignedPayload is true ? null : contentHash);
+                var putUrl = s3Job.SignInHeaders ? newClient.GetObjectUrl(s3Job.BucketName, objectName) : newClient.GenerateUploadUrl(s3Job.BucketName, objectName, TimeSpan.FromSeconds(900), md5Hash, s3Job.UnsignedPayload is true ? null : contentHash);
 
                 if (s3Job is { CheckUploadedContentHash: true })
                 {
-                    getUrl =  newClient.GenerateDownloadUrl(s3Job.BucketName, objectName, TimeSpan.FromSeconds(900));
+                    getUrl = s3Job.SignInHeaders ? newClient.GetObjectUrl(s3Job.BucketName, objectName) : newClient.GenerateDownloadUrl(s3Job.BucketName, objectName, TimeSpan.FromSeconds(900));
                 }
 
                 // Wait for this location's slot in the minute, then warm it and send the real request.
@@ -564,6 +564,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
                 newRequest.SetDefaultsFromLocation(location);
                 if (job.ForceNetType.HasValue)
                     newRequest.NetType = job.ForceNetType.Value;
+                if (job.SignInHeaders) client.SignInHeaders(newRequest, DateTime.UtcNow);
                 var tryPut = await _queue.HTTP(newRequest, location, token);
 
                 if (job is { CheckUploadedContentHash: true } &&
@@ -584,6 +585,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
                         newRequest.ContentType = null;
                         newRequest.ReturnBodySha256 = true;
                         newRequest.ReturnBodyOnError = false;
+                        if (job.SignInHeaders) client.SignInHeaders(newRequest, DateTime.UtcNow);
                         var tryGet = await _queue.HTTP(newRequest, location, token);
                         if (tryGet is not { IsSuccess: true, ValueOrDefault.WasSuccess: true } ||
                             tryGet.Value.BodySha256 == null)

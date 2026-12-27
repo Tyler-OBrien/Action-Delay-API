@@ -234,6 +234,9 @@ namespace Action_Delay_API_Core.Models.Local
 
         public bool? UsePathStyle { get; set; }
 
+        // Fastly doesn't take signatures in the address.
+        public bool SignInHeaders { get; set; }
+
         public bool DisableSplay { get; set; }
     }
 
@@ -267,6 +270,9 @@ namespace Action_Delay_API_Core.Models.Local
         public bool? DeleteWithVersionId { get; set; }
 
         public bool? UsePathStyle { get; set; }
+
+        // Fastly doesn't take signatures in the address.
+        public bool SignInHeaders { get; set; }
 
         public bool DisableSplay { get; set; }
     }

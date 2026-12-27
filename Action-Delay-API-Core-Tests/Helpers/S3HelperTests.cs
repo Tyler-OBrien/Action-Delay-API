@@ -1,5 +1,7 @@
 using Action_Delay_API_Core.Helpers;
 using Action_Delay_API_Core.Jobs.Performance;
+using Action_Delay_API_Core.Models.NATS;
+using Action_Delay_API_Core.Models.NATS.Requests;
 
 namespace Action_Delay_API_Core_Tests.Helpers;
 
@@ -728,5 +730,21 @@ public class S3WarmupUrlTests
             .GenerateDownloadUrl(Bucket, "file.txt", TimeSpan.FromMinutes(15)));
 
         Assert.Equal(presigned.Host, warmup.Host);
+    }
+
+    // Expected values come from botocore (the AWS command line), for the same time, keys and address.
+    [Theory]
+    [InlineData(MethodType.GET, null, "6820e9685bb0c6b6f25793c35c266184644631a2b1aa6af04bcadde700cb26e9")]
+    [InlineData(MethodType.PUT, "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", "b6a33bd090cbd42d1a31af7e78d7fea0e25d50b273d58dfe78662d8f410ae30d")]
+    public void SignInHeaders_MatchesAmazonsOwnSigner(MethodType method, string? bodySha256, string signature)
+    {
+        var signer = new S3PresignedUrlGenerator("test-access", "test-secret", "us-east-1", "us-east-1.object.fastlystorage.app", usePathStyle: true);
+        var request = new NATSHttpRequest { Method = method, Headers = new Dictionary<string, string>(), URL = signer.GetObjectUrl("test-bucket", "some folder/file-10000") };
+        if (bodySha256 != null) request.Headers["X-Amz-Content-Sha256"] = bodySha256;
+
+        signer.SignInHeaders(request, new DateTime(2026, 12, 27, 22, 30, 0, DateTimeKind.Utc));
+
+        Assert.Equal("https://us-east-1.object.fastlystorage.app/test-bucket/some%20folder/file-10000", request.URL);
+        Assert.EndsWith($"SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature={signature}", request.Headers["Authorization"]);
     }
 }

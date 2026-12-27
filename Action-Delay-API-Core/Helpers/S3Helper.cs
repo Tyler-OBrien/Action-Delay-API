@@ -1,4 +1,6 @@
-﻿using System;
+﻿using Action_Delay_API_Core.Models.NATS;
+using Action_Delay_API_Core.Models.NATS.Requests;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
@@ -34,6 +36,34 @@ namespace Action_Delay_API_Core.Helpers
         {
             ValidateParameters(bucket, key, expiration);
             return GeneratePresignedUrl(bucket, key, expiration, "GET");
+        }
+
+        /// <summary>The object's address without a signature, for <see cref="SignInHeaders"/>.</summary>
+        public string GetObjectUrl(string bucket, string key) => _usePathStyle
+            ? $"https://{_endpoint}/{UriEncodePath(bucket)}/{UriEncodePath(key)}"
+            : $"https://{bucket}.{_endpoint}/{UriEncodePath(key)}";
+
+        /// <summary>Signs in the headers, for stores that don't take a signature in the address (Fastly).</summary>
+        public void SignInHeaders(NATSHttpRequest request, DateTime nowUtc)
+        {
+            var url = new Uri(request.URL);
+            var amzDate = nowUtc.ToString("yyyyMMddTHHmmssZ");
+            var dateStamp = amzDate[..8];
+            request.Headers.TryAdd("X-Amz-Content-Sha256", "UNSIGNED-PAYLOAD");
+            request.Headers["X-Amz-Date"] = amzDate;
+            var payloadHash = request.Headers["X-Amz-Content-Sha256"];
+
+            const string signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+            var credentialScope = $"{dateStamp}/{_region}/s3/aws4_request";
+            var canonicalRequest = CreateCanonicalRequest((request.Method ?? MethodType.GET).ToString(), url.AbsolutePath, "",
+                new Dictionary<string, string>
+                {
+                    ["host"] = url.Host,
+                    ["x-amz-content-sha256"] = payloadHash,
+                    ["x-amz-date"] = amzDate
+                }, signedHeaders, payloadHash);
+            var signature = CalculateSignature(CreateStringToSign(amzDate, credentialScope, canonicalRequest), _secretKey, dateStamp, _region, "s3");
+            request.Headers["Authorization"] = $"AWS4-HMAC-SHA256 Credential={_accessKey}/{credentialScope}, SignedHeaders={signedHeaders}, Signature={signature}";
         }
 
         public HttpRequestMessage CreateDeleteRequest(string bucket, string key, string versionId = null)
