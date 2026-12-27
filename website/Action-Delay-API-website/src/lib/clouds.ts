@@ -11,7 +11,7 @@ const MINUTE = 60_000;
 
 interface Service {
   name: string;
-  /** What it is when the name doesn't say, and where it's measured from. */
+  /** What it is when the name doesn't say, and where it runs. R2 and D1 have more regions: this is the one of the linked test, the tick counts them all. */
   about: string;
   /** Tests whose names start with one of these decide the tick. */
   tests: string[];
@@ -32,18 +32,18 @@ export const CLOUDS: { provider: string; services: Service[] }[] = [
   { provider: "AWS", services: [
     { name: "CloudFront", about: "CDN, worldwide", tests: ["aws-cloudfront-"], page: "aws-cloudfront-functions-helloworld" },
     { name: "S3", about: "storage, US East", tests: ["aws-storage-"], page: "aws-storage-enam-download-10kb" },
-    { name: "Lambda", about: "hosting, US", tests: ["aws-lambda-"], page: "aws-lambda-uncached-hello-world" },
+    { name: "Lambda", about: "hosting, US East", tests: ["aws-lambda-"], page: "aws-lambda-uncached-hello-world" },
   ] },
   { provider: "Google Cloud", services: [
     { name: "Cloud CDN", about: "worldwide", tests: ["googlecloud-cdn-"], page: "googlecloud-cdn-cached-static" },
     { name: "Cloud Storage", about: "US East", tests: ["googlecloud-storage-"], page: "googlecloud-storage-enam-download-10kb" },
-    { name: "Cloud Run", about: "hosting, US", tests: ["googlecloud-run-"], page: "googlecloud-run-uncached-hello-world" },
-    { name: "Cloud SQL", about: "database, worldwide", tests: ["googlecloud-sql-"], page: "googlecloud-sql-uncached-hello-world" },
+    { name: "Cloud Run", about: "hosting, US East", tests: ["googlecloud-run-"], page: "googlecloud-run-uncached-hello-world" },
+    { name: "Cloud SQL", about: "database, US Central", tests: ["googlecloud-sql-"], page: "googlecloud-sql-uncached-hello-world" },
   ] },
   { provider: "Azure", services: [
     { name: "Front Door", about: "CDN, worldwide", tests: ["azure-frontdoor-"], page: "azure-frontdoor-cached-static" },
     { name: "Blob Storage", about: "US East", tests: ["azure-storage-"], page: "azure-storage-enam-download-10kb" },
-    { name: "Container Apps", about: "hosting, US", tests: ["azure-containerapp-"], page: "azure-containerapp-uncached-hello-world" },
+    { name: "Container Apps", about: "hosting, US East", tests: ["azure-containerapp-"], page: "azure-containerapp-uncached-hello-world" },
   ] },
   { provider: "Vercel", services: [
     { name: "CDN", about: "worldwide", tests: ["vercel-cached-"], page: "vercel-cached-static" },

@@ -38,7 +38,7 @@ for (const region of ['enam','wnam','weur','eeur','apac','oc']) {
 }
 for (const [prefix, provider, service, region, backend] of [
   ['aws-storage-enam','Amazon','S3','enam','us-east-1'],
-  ['googlecloud-storage-enam','Google Cloud','Cloud Storage','enam','Eastern US (config description; exact bucket placement unverified)'],
+  ['googlecloud-storage-enam','Google Cloud','Cloud Storage','enam','us-east4'],
   ['azure-storage-enam','Microsoft Azure','Blob Storage','enam','eastus'],
   ['backblaze-b2-wnam','Backblaze','B2','wnam','us-west-004 endpoint'],
   ['xenyth-os-iad','Xenyth','Object Storage','enam','IAD endpoint'],
@@ -107,7 +107,7 @@ for (const [prefix,provider,service,backend] of [
 ]) add(`${prefix}-uncached-hello-world`,provider,service,'applications','Hello-world application response',{
   probes:PROBES.apps,backend,match:'us-app-hello',note:'ASP.NET Core response after probe prewarm; includes network and hosting path.',
 });
-add('googlecloud-sql-uncached-hello-world','Google Cloud','Cloud Run + Cloud SQL','sql','Application database query',{backend:'us-central1 endpoint; database placement described by configuration',note:'Go application plus PostgreSQL; not the ASP.NET hello-world workload.'});
+add('googlecloud-sql-uncached-hello-world','Google Cloud','Cloud Run + Cloud SQL','sql','Application database query',{backend:'Cloud Run and database in us-central1 (Iowa)',note:'Go application plus PostgreSQL; not the ASP.NET hello-world workload.'});
 for (const [id,provider,service,cache] of [
   ['googlecloud-cdn','Google Cloud','Cloud CDN','CDN caching enabled'],['azure-frontdoor','Microsoft Azure','Front Door','CDN caching enabled'],['vercel','Vercel','CDN','Service-managed caching'],
 ]) add(`${id}-cached-static`,provider,service,'assets','Static asset delivery',{payloadNote:'Under 100 bytes',access:'CDN',cache,backend:'Edge cache',note:`Runs every ${id === 'vercel' ? 20 : 10} minutes.`});

@@ -57,7 +57,7 @@ const percent = (worked: number, asked: number) => `${Math.floor((worked / asked
       ) : <p class="surface p-4">The results are unavailable right now. Try again in a minute.</p>}
       <p class="note">
         A tick means at least 80% of our requests worked in the last 10 minutes, or in the last 25 for tests that run less often.
-        Response times are the median of the test each name links to, measured from the area shown, with the time it last ran. For AWS and many other services as Datadog sees them, there is <a href="https://updog.ai">Updog</a>.
+        Response times are the median of the test each name links to, with the time it last ran. The region is where a service runs. Those are tested from their own continent, except Cloud SQL, which is tested from everywhere. For AWS and many other services as Datadog sees them, there is <a href="https://updog.ai">Updog</a>.
       </p>
     </main>
   </div>
