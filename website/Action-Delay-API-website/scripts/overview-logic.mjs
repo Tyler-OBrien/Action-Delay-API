@@ -34,7 +34,7 @@ for (const kind of ['delay', 'ai']) {
 // propagation jobs, so cron cadence or logpush lag never joins that median.
 {
   const { PROPAGATION_DELAY_JOBS } = await import('../src/data/jobCategories.ts');
-  for (const n of ['cron', 'cert', 'logpush', 'workerlogs', 'analytics', 'workeranalytics']) assert(!PROPAGATION_DELAY_JOBS.has(n), `${n} is not a propagation job`);
+  for (const n of ['cron', 'cert', 'queue', 'logpush', 'workerlogs', 'analytics', 'workeranalytics']) assert(!PROPAGATION_DELAY_JOBS.has(n), `${n} is not a propagation job`);
   for (const n of ['worker', 'wfp', 'dns', 'dnsfree', 'waf', 'pagerule', 'purge', 'customhostnames']) assert(PROPAGATION_DELAY_JOBS.has(n), `${n} is a propagation job`);
   const specs = overviewSpecs('delay', { jobs: ['worker', 'cron', 'logpush'], aggregateJobs: ['worker'] }, now);
   assert.deepEqual(specs.day.series[0].filters.jobName, ['worker', 'cron', 'logpush'], 'per-job rows keep every job');

@@ -243,7 +243,7 @@ within ~0.5s of each other, while hour of day swings ~60% on /delay. The table i
   input, so it is edge-cached (`caches.default`, 5 min). Partial answers are not cached.
 - Fleet and highlight numbers pool **only propagation jobs**:
   `PROPAGATION_DELAY_JOBS` in `data/jobCategories.ts`, which mirrors Core's
-  `BasePropagationJob` subclasses. cron (schedule cadence), cert (issuance), workerlogs,
+  `BasePropagationJob` subclasses. cron (schedule cadence), cert (issuance), queue (one message's delivery), workerlogs,
   logpush and the analytics jobs (pipeline lag) keep their own table rows, marked "not in
   fleet stats". Add a new propagation job to that set.
 - Per-job numbers are medians of 30-minute buckets over 24h. Fleet numbers are

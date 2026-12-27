@@ -22,6 +22,9 @@ add('perf-variant-compute-functions-uncached-10kb','compute','Edge code response
 add('perf-edge-code-with-cloudfront','compute','Edge code response · with CloudFront Functions','The same edge code tests plus CloudFront Functions, which returns a few words instead of about 10 kB; values are descriptive.',[
   'cloudflare-worker-uncached-10kb','bunny-scripts-uncached-10kb','fastly-compute-uncached-10kb','vercel-functions-uncached-10kb','aws-cloudfront-functions-helloworld',
 ],'Providers',{descriptive:true});
+add('perf-lambda-languages','applications','Lambda · .NET and Go','The same hello-world response from two functions of the same size, one in ASP.NET Core and one in Go.',[
+  'aws-lambda-uncached-hello-world','aws-lambda-uncached-hello-world-go',
+],'Languages');
 add('perf-workers-languages','compute','Workers · JavaScript and Python','A hello-world response from each, on a fresh connection every time.',[
   'cloudflare-worker-uncached-hello-world-nokeepalive','cloudflare-python-worker-uncached-hello-world-nokeepalive',
 ],'Languages');
@@ -34,7 +37,7 @@ add('perf-static-delivery','assets','Static file delivery','Compare configured d
   'cloudflare-pages-uncached-10kb','cloudflare-workerassets-uncached-10kb','cloudflare-workerassets-binding-uncached-10kb','bunny-ssdstorage-cached-10kb','bunny-highvolume-ssdstorage-cached-10kb','fly-tigris-uncached-10kb',
 ],'Delivery paths',{descriptive:true});
 add('perf-static-cdns','assets','Cached file at each CDN','A small file from the cache of each CDN, over an open connection. Bunny\'s and Cloudflare\'s are 10 kB, the others under 100 bytes; values are descriptive.',[
-  'googlecloud-cdn-cached-static','azure-frontdoor-cached-static','vercel-cached-static','fastly-cdn-cached-static','bunny-ssdstorage-cached-10kb','cloudflare-workerassets-uncached-10kb',
+  'googlecloud-cdn-cached-static','aws-cloudfront-cached-static','azure-frontdoor-cached-static','vercel-cached-static','fastly-cdn-cached-static','bunny-ssdstorage-cached-10kb','cloudflare-workerassets-uncached-10kb',
 ],'Providers',{descriptive:true});
 for (const [id,label,description,sources] of [
   ['cloudflare','Cloudflare','A 10 kB static asset against a Worker that builds its answer.',['cloudflare-workerassets-uncached-10kb','cloudflare-worker-uncached-10kb']],
@@ -85,10 +88,13 @@ add('perf-d1-replicas','sql','D1 replica query preparation','Compare database pr
 add('perf-database-global','sql','Databases from everywhere','D1 with copies near visitors against Cloud SQL in one region, from every probe location. Queries and programs differ; values are descriptive.',[
   'cloudflare-d1-read-replicas','googlecloud-sql-uncached-hello-world',
 ],'Providers',{descriptive:true});
-for (const [suffix,title] of [['worker','Reads'],['worker-storageselect','Expensive queries'],['upload-worker-10kb','Writes']]) add(`perf-database-${suffix}`,'sql',`${suffix === 'worker' ? 'D1, Turso and Bunny Database' : 'D1 and Turso'} · ${title}`,
+for (const [suffix,title] of [['worker','Reads'],['worker-storageselect','Expensive queries'],['upload-worker-10kb','Writes']]) add(`perf-database-${suffix}`,'sql',suffix === 'worker' ? 'SQL databases in US East' : `D1 and Turso · ${title}`,
   'Eastern US database experiments from common probes. Query/result and warmup equivalence are unverified; no automatic ranking.',[
-    `cloudflare-d1-enam-${suffix}`,`turso-db-enam-${suffix}`,...(suffix === 'worker' ? ['bunny-database-enam-script'] : []),
+    `cloudflare-d1-enam-${suffix}`,`turso-db-enam-${suffix}`,...(suffix === 'worker' ? ['bunny-database-enam-script','aws-dsql-enam-lambda'] : []),
   ],title,{descriptive:true});
+add('perf-nosql','sql','DynamoDB and Cosmos DB','One small item read through a function or app next to the database, from the same six probes. Consistency differs; values are descriptive.',[
+  'aws-dynamodb-enam-lambda','azure-cosmosdb-enam-containerapp',
+],'Providers',{descriptive:true});
 export const EXPERIMENT_COMPARISONS = sets;
 export function experimentSpec(c: ExperimentComparison, available: Set<string> | null, now = Date.now()): CompareSpec | null {
   const ids = c.sources.filter(id=>experiment(id) && (!available || available.has(id)));

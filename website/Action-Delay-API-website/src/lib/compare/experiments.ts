@@ -107,10 +107,18 @@ for (const [prefix,provider,service,backend] of [
 ]) add(`${prefix}-uncached-hello-world`,provider,service,'applications','Hello-world application response',{
   probes:PROBES.apps,backend,match:'us-app-hello',note:'ASP.NET Core response after probe prewarm; includes network and hosting path.',
 });
+add('aws-lambda-uncached-hello-world-go','Amazon','Lambda in Go','applications','Hello-world application response',{
+  probes:PROBES.apps,backend:'us-east-1',match:'us-app-hello',note:'Go response after probe prewarm, on the same size of function as the ASP.NET Core one; includes network and hosting path.',
+});
+for (const [id,provider,service,access,backend,note] of [
+  ['aws-dynamodb-enam-lambda','Amazon','DynamoDB','Lambda → database','us-east-1','Reads one small item, with strong consistency.'],
+  ['aws-dsql-enam-lambda','Amazon','Aurora DSQL','Lambda → database','us-east-1','Reads one small row and gets a random value back.'],
+  ['azure-cosmosdb-enam-containerapp','Microsoft Azure','Cosmos DB','Container app → database','East US 2','Reads one small item, with the default (session) consistency.'],
+]) add(id,provider,service,'sql','Read',{probes:PROBES.enam,access,backend:`${id.startsWith('azure') ? 'App' : 'Function'} and database in ${backend}`,warmup:'The same read just before',note});
 add('googlecloud-sql-uncached-hello-world','Google Cloud','Cloud Run + Cloud SQL','sql','Application database query',{backend:'Cloud Run and database in us-central1 (Iowa)',note:'Go application plus PostgreSQL; not the ASP.NET hello-world workload.'});
 for (const [id,provider,service,cache] of [
   ['googlecloud-cdn','Google Cloud','Cloud CDN','CDN caching enabled'],['azure-frontdoor','Microsoft Azure','Front Door','CDN caching enabled'],['vercel','Vercel','CDN','Service-managed caching'],
-  ['fastly-cdn','Fastly','CDN','Kept for a day by the file\'s own headers'],
+  ['fastly-cdn','Fastly','CDN','Kept for a day by the file\'s own headers'],['aws-cloudfront','Amazon','CloudFront','Kept for a day by the file\'s own headers'],
 ]) add(`${id}-cached-static`,provider,service,'assets','Static asset delivery',{payloadNote:'Under 100 bytes',access:'CDN',cache,backend:'Edge cache',note:`Runs every ${id === 'vercel' ? 20 : id === 'fastly-cdn' ? 5 : 10} minutes.`});
 add('fly-tigris-uncached-10kb','Tigris','Public object delivery','assets','Static asset delivery',{payloadBytes:10000,backend:'Global service endpoint; object placement unknown',network:'Automatic IP family; ICN forced IPv4',cache:'Cache behavior unverified'});
 export const EXPERIMENTS: ReadonlyMap<string, Experiment> = new Map(entries.map(e=>[e.id,e]));

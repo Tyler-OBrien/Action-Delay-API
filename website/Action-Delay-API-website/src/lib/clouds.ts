@@ -35,9 +35,11 @@ export const CLOUDS: { provider: string; services: Service[] }[] = [
     dns("DNS", "worldwide", "dns", "dnsfree"),
   ] },
   { provider: "AWS", services: [
-    { name: "CloudFront", about: "CDN, worldwide", tests: ["aws-cloudfront-"], page: "aws-cloudfront-functions-helloworld" },
+    { name: "CloudFront", about: "CDN, worldwide", tests: ["aws-cloudfront-"], page: "aws-cloudfront-cached-static" },
     { name: "S3", about: "storage, US East", tests: ["aws-storage-"], page: "aws-storage-enam-download-10kb" },
     { name: "Lambda", about: "hosting, US East", tests: ["aws-lambda-"], page: "aws-lambda-uncached-hello-world" },
+    { name: "DynamoDB", about: "database, US East", tests: ["aws-dynamodb-"], page: "aws-dynamodb-enam-lambda" },
+    { name: "Aurora DSQL", about: "database, US East", tests: ["aws-dsql-"], page: "aws-dsql-enam-lambda" },
     dns("Route 53", "DNS, worldwide", "awsdns"),
   ] },
   { provider: "Google Cloud", services: [
@@ -51,6 +53,7 @@ export const CLOUDS: { provider: string; services: Service[] }[] = [
     { name: "Front Door", about: "CDN, worldwide", tests: ["azure-frontdoor-"], page: "azure-frontdoor-cached-static" },
     { name: "Blob Storage", about: "US East", tests: ["azure-storage-"], page: "azure-storage-enam-download-10kb" },
     { name: "Container Apps", about: "hosting, US East", tests: ["azure-containerapp-"], page: "azure-containerapp-uncached-hello-world" },
+    { name: "Cosmos DB", about: "database, US East", tests: ["azure-cosmosdb-"], page: "azure-cosmosdb-enam-containerapp" },
     dns("DNS", "worldwide", "azuredns"),
   ] },
   { provider: "Vercel", services: [
@@ -84,7 +87,7 @@ const REGIONS = ["enam", "wnam", "weur", "eeur", "apac", "oc"];
 /** What to call the part of a service that fails. The first match counts. */
 const PARTS: [RegExp, string][] = [
   [/-enam-/, "US East"], [/-wnam-/, "US West"], [/-weur-/, "Western Europe"], [/-eeur-/, "Eastern Europe"], [/-apac-/, "Asia"], [/-oc-/, "Oceania"],
-  [/-(s3)?upload-/, "writes"], [/-read-replicas/, "read replicas"], [/-python-/, "Python"], [/-workerassets-/, "static assets"], [/-pages-/, "Pages"], [/-secretsstore-/, "Secrets Store"],
+  [/-(s3)?upload-/, "writes"], [/-read-replicas/, "read replicas"], [/-python-/, "Python"], [/-hello-world-go$/, "Go"], [/-workerassets-/, "static assets"], [/-pages-/, "Pages"], [/-secretsstore-/, "Secrets Store"], [/-cloudfront-functions-/, "Functions"],
   [/^dns:dnsfree/, "Free plan"],
 ];
 const partOf = (test: string) => PARTS.find(([pattern]) => pattern.test(test))?.[1];

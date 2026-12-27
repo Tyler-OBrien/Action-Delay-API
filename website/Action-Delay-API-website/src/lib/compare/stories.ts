@@ -15,7 +15,7 @@ export const TOPICS = [
   { id: 'assets', label: 'Static delivery' }, { id: 'caching', label: 'Caching' }, { id: 'storage', label: 'Object storage' },
   { id: 'websockets', label: 'WebSockets' }, { id: 'ci', label: 'CI benchmarks' },
   { id: 'propagation', label: 'Propagation' }, { id: 'kv', label: 'KV & Durable Objects' },
-  { id: 'sql', label: 'SQL databases' }, { id: 'ai', label: 'Workers AI' },
+  { id: 'sql', label: 'Databases' }, { id: 'ai', label: 'Workers AI' },
 ];
 export function resolveTopics(presets: Preset[]) {
   return TOPICS.map(topic => ({ ...topic, options: presets.filter(p => p.topic === topic.id) })).filter(t => t.options.length);

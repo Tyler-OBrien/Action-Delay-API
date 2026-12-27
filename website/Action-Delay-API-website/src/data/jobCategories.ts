@@ -77,6 +77,7 @@ const CLOUDFLARE_CATEGORIES: DelayCategory[] = [
       { jobName: "cron", name: "Workers Cron Delay" },
       { jobName: "wfp", name: "Workers for Platforms Deploy Delay" },
       { jobName: "workerlogs", name: "Worker Logs Delay" },
+      { jobName: "queue", name: "Queues Delivery Delay" },
     ],
   },
   {
@@ -131,7 +132,8 @@ const GOOGLE_PROPAGATION = ["googledns", "googlearmor", "googlelb", "googlepurge
  * Delay jobs that measure config propagation to the edge: the subclasses of
  * Core's BasePropagationJob (Jobs/PropagationJobs). Everything else on /delay
  * measures something else — cron is schedule cadence, cert is issuance time,
- * workerlogs/logpush/analytics are log and analytics pipeline lag — so those
+ * workerlogs/logpush/analytics are log and analytics pipeline lag, queue is
+ * one message reaching its consumer — so those
  * are kept out of fleet-wide and regional aggregates.
  */
 export const PROPAGATION_DELAY_JOBS = new Set<string>(forSite({
@@ -266,6 +268,9 @@ const PERF_WORKLOAD_RULES: [RegExp, string, string][] = [
   [/edgedb/, "EdgeDB", "SQL & Databases"],
   [/turso/, "Turso", "SQL & Databases"],
   [/googlecloud-sql/, "Cloud SQL", "SQL & Databases"],
+  [/dynamodb/, "DynamoDB", "SQL & Databases"],
+  [/dsql/, "Aurora DSQL", "SQL & Databases"],
+  [/cosmosdb/, "Cosmos DB", "SQL & Databases"],
   [/aws-storage/, "S3", "Object Storage"],
   [/azure-storage/, "Blob Storage", "Object Storage"],
   [/googlecloud-storage/, "Cloud Storage", "Object Storage"],
@@ -275,6 +280,7 @@ const PERF_WORKLOAD_RULES: [RegExp, string, string][] = [
   [/xenyth-os/, "Object Storage", "Object Storage"],
   [/lambda/, "Lambda", "Compute & Functions"],
   [/cloudfront-functions/, "CloudFront Functions", "Compute & Functions"],
+  [/cloudfront-cached/, "CloudFront", "Compute & Functions"],
   [/googlecloud-run/, "Cloud Run", "Compute & Functions"],
   [/containerapp/, "Container Apps", "Compute & Functions"],
   [/magiccontainers/, "Magic Containers", "Compute & Functions"],
@@ -322,6 +328,9 @@ const PERF_SERVICE_LEAD: Record<string, string[]> = {
   EdgeDB: ["edgedb"],
   Turso: ["db"],
   "Cloud SQL": ["sql"],
+  DynamoDB: ["dynamodb"],
+  "Aurora DSQL": ["dsql"],
+  "Cosmos DB": ["cosmosdb"],
   S3: ["storage"],
   "Blob Storage": ["storage"],
   "Cloud Storage": ["storage"],
@@ -341,6 +350,7 @@ const PERF_SERVICE_LEAD: Record<string, string[]> = {
   "Worker Assets": ["workerassets"],
   "Cloud CDN": ["cdn"],
   "Front Door": ["frontdoor"],
+  CloudFront: ["cloudfront"],
   "Edge Functions": ["functions"],
   "Python Workers": ["python", "worker"],
   Workers: ["worker"],

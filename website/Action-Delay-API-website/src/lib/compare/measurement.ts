@@ -8,7 +8,7 @@ export const LIFETIME_CONTEXT = 'Based on connections reported during this perio
 const WEBSOCKET_CUTOVER = 'On 9 November 2026 the origin moved from Amsterdam to Portland and monitoring grew from one location to six, so earlier values aren’t directly comparable.';
 const DELAY_PURPOSE: Record<string, string> = {
   worker: 'deployment', wfp: 'deployment', dns: 'dns-update', dnsfree: 'dns-update',
-  cron: 'scheduled-execution', workerlogs: 'log-delivery', waf: 'custom-rule-update',
+  cron: 'scheduled-execution', queue: 'queue-delivery', workerlogs: 'log-delivery', waf: 'custom-rule-update',
   pagerule: 'page-rule-update', cert: 'certificate-renewal', customhostnames: 'hostname-setup',
   analytics: 'analytics', workeranalytics: 'worker-analytics', logpush: 'log-delivery',
 };
