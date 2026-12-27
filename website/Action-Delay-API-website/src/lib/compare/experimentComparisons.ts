@@ -17,10 +17,10 @@ add('featured-hosted-applications','applications','Hosted applications','How do 
   'cloudflare-containers-uncached-hello-world','cloudflare-worker-uncached-10kb','cloudflare-python-worker-uncached-hello-world',
 ],'Providers',{descriptive:true});
 add('perf-variant-compute-functions-uncached-10kb','compute','Edge code response','How quickly does edge code return a nominal 10 kB response? Includes the HTTP request path; this is not a CPU benchmark.',[
-  'cloudflare-worker-uncached-10kb','bunny-scripts-uncached-10kb','fastly-compute-uncached-10kb',
+  'cloudflare-worker-uncached-10kb','bunny-scripts-uncached-10kb','fastly-compute-uncached-10kb','vercel-functions-uncached-10kb',
 ],'Providers');
 add('perf-edge-code-with-cloudfront','compute','Edge code response · with CloudFront Functions','The same edge code tests plus CloudFront Functions, which returns a few words instead of about 10 kB; values are descriptive.',[
-  'cloudflare-worker-uncached-10kb','bunny-scripts-uncached-10kb','fastly-compute-uncached-10kb','aws-cloudfront-functions-helloworld',
+  'cloudflare-worker-uncached-10kb','bunny-scripts-uncached-10kb','fastly-compute-uncached-10kb','vercel-functions-uncached-10kb','aws-cloudfront-functions-helloworld',
 ],'Providers',{descriptive:true});
 add('perf-workers-languages','compute','Workers · JavaScript and Python','A hello-world response from each, on a fresh connection every time.',[
   'cloudflare-worker-uncached-hello-world-nokeepalive','cloudflare-python-worker-uncached-hello-world-nokeepalive',

@@ -11,3 +11,13 @@ To set it up, put the bucket in `vercel.json`, run `vercel deploy --prod`, turn 
 Give Core an access token limited to this one project (Account Settings, Tokens, then pick the project under Scope). It can purge and edit the firewall, and reaches nothing else in the account.
 
 The free plan has 1 million requests a month for the whole account and pauses the account past that, so the jobs run every 30 minutes, and the two firewall ones ask once a second. They are 10 minutes apart, because Vercel challenges an address for 10 minutes when it asks a lot in a short time.
+
+## Edge function
+
+`functions/` is the `vercel-functions-uncached-10kb` performance test: an edge function which returns 10 kB. It has a project of its own. It runs in the Vercel region where the request arrives.
+
+- Every 4 minutes from every location is about 740,000 requests a month, and a free plan has 1 million. Every minute would be 2.9 million.
+- A firewall rule denies `/warm-up`, where the probes open their connection. Vercel doesn't count denied requests, and keeps the connection open.
+- Vercel recommends normal functions over edge functions, but those run in one region on a free plan and three on Pro.
+
+Deploy it with `vercel deploy --prod` in that folder.

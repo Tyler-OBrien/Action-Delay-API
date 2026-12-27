@@ -286,6 +286,7 @@ const PERF_WORKLOAD_RULES: [RegExp, string, string][] = [
   [/googlecloud-cdn/, "Cloud CDN", "Compute & Functions"],
   [/frontdoor/, "Front Door", "Compute & Functions"],
   [/vercel-cached/, "CDN", "Compute & Functions"],
+  [/vercel-functions/, "Edge Functions", "Compute & Functions"],
   [/python-worker/, "Python Workers", "Compute & Functions"],
   [/(^|-)worker(-|$)/, "Workers", "Compute & Functions"],
 ];
@@ -340,6 +341,7 @@ const PERF_SERVICE_LEAD: Record<string, string[]> = {
   "Worker Assets": ["workerassets"],
   "Cloud CDN": ["cdn"],
   "Front Door": ["frontdoor"],
+  "Edge Functions": ["functions"],
   "Python Workers": ["python", "worker"],
   Workers: ["worker"],
 };

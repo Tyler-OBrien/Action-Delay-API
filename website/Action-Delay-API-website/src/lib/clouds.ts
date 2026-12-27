@@ -47,6 +47,7 @@ export const CLOUDS: { provider: string; services: Service[] }[] = [
   ] },
   { provider: "Vercel", services: [
     { name: "CDN", about: "worldwide", tests: ["vercel-cached-"], page: "vercel-cached-static" },
+    { name: "Edge Functions", about: "worldwide", tests: ["vercel-functions-"], page: "vercel-functions-uncached-10kb" },
   ] },
   { provider: "Bunny", services: [
     { name: "CDN", about: "worldwide", tests: ["bunny-ssdstorage-cached-", "bunny-ssdstorage-uncached-", "bunny-highvolume-"], page: "bunny-ssdstorage-cached-10kb" },
