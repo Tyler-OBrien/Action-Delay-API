@@ -107,6 +107,9 @@ for (const [prefix,provider,service,backend] of [
   probes:PROBES.apps,backend,match:'us-app-hello',note:'ASP.NET Core response after probe prewarm; includes network and hosting path.',
 });
 add('googlecloud-sql-uncached-hello-world','Google Cloud','Cloud Run + Cloud SQL','sql','Application database query',{backend:'us-central1 endpoint; database placement described by configuration',note:'Go application plus PostgreSQL; not the ASP.NET hello-world workload.'});
+for (const [id,provider,service,cache] of [
+  ['googlecloud-cdn','Google Cloud','Cloud CDN','CDN caching enabled'],['azure-frontdoor','Microsoft Azure','Front Door','CDN caching enabled'],['vercel','Vercel','CDN','Service-managed caching'],
+]) add(`${id}-cached-static`,provider,service,'assets','Static asset delivery',{payloadNote:'Under 100 bytes',access:'CDN',cache,backend:'Edge cache',note:`Runs every ${id === 'vercel' ? 20 : 10} minutes.`});
 add('fly-tigris-uncached-10kb','Tigris','Public object delivery','assets','Static asset delivery',{payloadBytes:10000,backend:'Global service endpoint; object placement unknown',network:'Automatic IP family; ICN forced IPv4',cache:'Cache behavior unverified'});
 export const EXPERIMENTS: ReadonlyMap<string, Experiment> = new Map(entries.map(e=>[e.id,e]));
 export const experiment = (id: string) => EXPERIMENTS.get(id);

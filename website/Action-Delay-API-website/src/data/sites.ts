@@ -1,7 +1,7 @@
 // The sites, one per provider, and which page of another site matches the one being read.
 
-export type SiteKey = "cloudflare" | "bunny" | "google" | "aws" | "vercel";
-export type Provider = "Cloudflare" | "Bunny" | "Google" | "AWS" | "Vercel";
+export type SiteKey = "cloudflare" | "bunny" | "google" | "aws" | "azure" | "vercel";
+export type Provider = "Cloudflare" | "Bunny" | "Google" | "AWS" | "Azure" | "Vercel";
 
 /** `perf: false` for a provider without performance tests: its site has no page for them. */
 export const SITES: { key: SiteKey; name: string; provider: Provider; url: string; perf?: false }[] = [
@@ -9,11 +9,12 @@ export const SITES: { key: SiteKey; name: string; provider: Provider; url: strin
   { key: "bunny", name: "Bunny", provider: "Bunny", url: "https://delay.bunny.chaika.me" },
   { key: "google", name: "Google Cloud", provider: "Google", url: "https://delay.gcp.chaika.me" },
   { key: "aws", name: "AWS", provider: "AWS", url: "https://delay.aws.chaika.me" },
-  { key: "vercel", name: "Vercel", provider: "Vercel", url: "https://delay.vercel.chaika.me", perf: false },
+  { key: "azure", name: "Azure", provider: "Azure", url: "https://delay.azure.chaika.me" },
+  { key: "vercel", name: "Vercel", provider: "Vercel", url: "https://delay.vercel.chaika.me" },
 ];
 
 /** Compared with the others, with their job pages on the main site, but no site of their own and not in the switcher. */
-export const GUESTS = ["Fastly", "Azure", "Vultr", "GoDaddy"] as const;
+export const GUESTS = ["Fastly", "Vultr", "GoDaddy"] as const;
 export type ComparedProvider = Provider | (typeof GUESTS)[number];
 
 /** The API's job types that measure how long a change takes. */
@@ -42,6 +43,7 @@ export const SAME_CHANGE: { title: string; jobs: { provider: ComparedProvider; j
       { provider: "Bunny", job: "bunnypurge", what: "Purge by URL" },
       { provider: "Google", job: "googlepurge", what: "Cloud CDN invalidation" },
       { provider: "AWS", job: "awspurge", what: "CloudFront invalidation" },
+      { provider: "Azure", job: "azurepurge", what: "Front Door purge" },
       { provider: "Fastly", job: "fastlypurge", what: "Purge by URL" },
       { provider: "Vercel", job: "vercelpurge", what: "Purge by tag" },
     ],
@@ -53,6 +55,7 @@ export const SAME_CHANGE: { title: string; jobs: { provider: ComparedProvider; j
       { provider: "Bunny", job: "bunnyshieldrule", what: "Shield custom rule" },
       { provider: "Google", job: "googlearmor", what: "Cloud Armor" },
       { provider: "AWS", job: "awswaf", what: "WAF rule" },
+      { provider: "Azure", job: "azurefirewall", what: "Front Door WAF rule" },
       { provider: "Vercel", job: "vercelfirewall", what: "Firewall rule" },
     ],
   },

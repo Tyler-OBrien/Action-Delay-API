@@ -5,7 +5,7 @@
 export type Health = "good" | "elevated" | "bad";
 
 /** Changes that normally take minutes. A run of theirs still in progress says nothing until it passes this. */
-const SLOW_CHANGES: Record<string, number> = { googlelb: 5 * 60_000, googlearmor: 5 * 60_000 };
+const SLOW_CHANGES: Record<string, number> = { googlelb: 5 * 60_000, googlearmor: 5 * 60_000, azurepurge: 15 * 60_000, azurefirewall: 15 * 60_000 };
 
 /** How long a run may be in progress before it's shown: `usual`, or longer for a change that takes minutes. */
 export const inProgressAfterMs = (job: string | undefined, usual: number) => Math.max(SLOW_CHANGES[job ?? ""] ?? 0, usual);

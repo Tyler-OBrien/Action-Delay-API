@@ -53,6 +53,14 @@ routes = [ { pattern = "delay.aws.chaika.me/*", zone_name = "chaika.me" } ]
 [env.aws.vars]
 ADP_GRAPHQL_URL = "https://delay.cloudflare.chaika.me/api/internal/graphql"
 
+# The Azure site (pnpm build:azure), a route like the AWS one.
+[env.azure]
+name = "action-delay-api-website-azure"
+routes = [ { pattern = "delay.azure.chaika.me/*", zone_name = "chaika.me" } ]
+
+[env.azure.vars]
+ADP_GRAPHQL_URL = "https://delay.cloudflare.chaika.me/api/internal/graphql"
+
 # The Vercel site (pnpm build:vercel), a route like the AWS one.
 [env.vercel]
 name = "action-delay-api-website-vercel"

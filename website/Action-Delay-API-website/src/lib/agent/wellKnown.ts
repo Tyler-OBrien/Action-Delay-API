@@ -61,6 +61,11 @@ const AI_CATALOG = {
           "how long does a CloudFront invalidation take",
           "how has AWS WAF rule delay changed over the last month",
         ],
+        azure: [
+          "how long does an Azure DNS update take to propagate right now",
+          "how long does an Azure Front Door purge take",
+          "how has Azure Front Door firewall rule delay changed over the last month",
+        ],
         vercel: [
           "how long does a Vercel DNS update take to propagate right now",
           "how long does a Vercel cache purge take",

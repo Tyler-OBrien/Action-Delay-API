@@ -25,6 +25,9 @@ export const SITE_SUMMARY = forSite({
     "CloudFront function, a CloudFront purge, an AWS WAF rule) and times how long it takes to become visible from probe locations " +
     "around the world. It also measures response times of Lambda, S3 and CloudFront Functions. It is " +
     "independently run and not an AWS product.",
+  azure: "Action-Delay-API makes a real change through the Azure API every few minutes (a DNS record, a Front Door cache purge, a " +
+    "Front Door firewall rule), then measures how long it takes to be visible from probe locations around the " +
+    "world. It is independently run and not a Microsoft product.",
   vercel: "Action-Delay-API makes a real change through the Vercel API every few minutes (a DNS record, a cache purge by tag, a " +
     "firewall rule, a firewall redirect) and times how long it takes to become visible from probe locations around the " +
     "world. It is independently run and not a Vercel product.",

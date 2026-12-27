@@ -55,7 +55,7 @@ const { title, description, noindex, structured } = Astro.props;
 				{
 					name: 'get_status',
 					title: `Current ${PROVIDER} delays`,
-					description: `The latest propagation delay (milliseconds) and state of every ${PROVIDER} delay job monitored by Action-Delay-API: ${forSite({ cloudflare: 'DNS, Workers, WAF rules, cache purge and more', bunny: 'DNS, edge scripts, edge rules, Shield WAF rules, cache purge and storage replication', google: 'Cloud DNS, load balancers, Cloud Armor and cache purges', aws: 'Route 53, CloudFront functions, WAF rules and cache purges', vercel: 'DNS, cache purges, firewall rules and redirects' })}.`,
+					description: `The latest propagation delay (milliseconds) and state of every ${PROVIDER} delay job monitored by Action-Delay-API: ${forSite({ cloudflare: 'DNS, Workers, WAF rules, cache purge and more', bunny: 'DNS, edge scripts, edge rules, Shield WAF rules, cache purge and storage replication', google: 'Cloud DNS, load balancers, Cloud Armor and cache purges', aws: 'Route 53, CloudFront functions, WAF rules and cache purges', azure: 'DNS, Front Door purges and WAF rules', vercel: 'DNS, cache purges, firewall rules and redirects' })}.`,
 					inputSchema: { type: 'object', properties: {} },
 					execute: async () => {
 						const body = await (await fetch(`${API_URL}/v2/jobs/type/${DELAY_TYPE}`)).json();
@@ -65,7 +65,7 @@ const { title, description, noindex, structured } = Astro.props;
 				{
 					name: 'get_job',
 					title: 'Get a job',
-					description: `One monitored job by its internal name (such as ${forSite({ cloudflare: 'dns, worker, purge', bunny: 'bunnydns, bunnyedgescript, bunnypurge', google: 'googledns, googlearmor', aws: 'awsdns, awspurge', vercel: 'verceldns, vercelpurge' })}): what it measures and its last and current run in milliseconds.`,
+					description: `One monitored job by its internal name (such as ${forSite({ cloudflare: 'dns, worker, purge', bunny: 'bunnydns, bunnyedgescript, bunnypurge', google: 'googledns, googlearmor', aws: 'awsdns, awspurge', azure: 'azuredns, azurepurge', vercel: 'verceldns, vercelpurge' })}): what it measures and its last and current run in milliseconds.`,
 					inputSchema: { type: 'object', properties: { name: { type: 'string', description: 'The internal job name, as returned by get_status.' } }, required: ['name'] },
 					execute: async (input: { name?: string }) => {
 						const response = await fetch(`${API_URL}/v2/jobs/${encodeURIComponent(String(input?.name ?? ''))}`);

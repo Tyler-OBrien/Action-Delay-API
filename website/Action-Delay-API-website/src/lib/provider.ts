@@ -1,5 +1,5 @@
 // Which site this build is. The same code makes delay.chaika.me (Cloudflare), delay.gcp.chaika.me (Google Cloud),
-// delay.aws.chaika.me (AWS), delay.vercel.chaika.me (Vercel) and delay.bunny.chaika.me (Bunny): astro.config.mjs sets
+// delay.aws.chaika.me (AWS), delay.azure.chaika.me (Azure), delay.vercel.chaika.me (Vercel) and delay.bunny.chaika.me (Bunny): astro.config.mjs sets
 // __SITE__ from CLOUDFLARE_ENV, which also picks the Worker in wrangler.toml. Bunny's runs on Bunny Edge Scripting instead. The others have the pages that
 // make sense for any provider; Workers AI, routing and the comparison tool stay on the main one.
 
@@ -28,9 +28,10 @@ export const STEADY_JOB = forSite({
   bunny: { job: "bunnyedgerule", what: "Edge rule updates" },
   google: { job: "googledns", what: "Cloud DNS updates" },
   aws: { job: "awsdns", what: "Route 53 updates" },
+  azure: { job: "azuredns", what: "DNS updates" },
   vercel: { job: "verceldns", what: "DNS updates" },
 });
-const PERF_PREFIX = forSite({ cloudflare: "", bunny: "bunny-", google: "googlecloud-", aws: "aws-", vercel: "vercel-" });
+const PERF_PREFIX = forSite({ cloudflare: "", bunny: "bunny-", google: "googlecloud-", aws: "aws-", azure: "azure-", vercel: "vercel-" });
 /** Whether there are any performance tests of this provider. */
 export const HAS_PERF = SITE.perf !== false;
 /** Performance tests this site lists and has pages for. */

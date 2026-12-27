@@ -13,7 +13,7 @@ const { current } = Astro.props;
 				<a
 					href={site.key === current ? '/' : `${site.url}${matchingPath(Astro.url.pathname, site.provider)}`}
 					aria-current={site.key === current ? 'true' : undefined}
-				>{site.name}</a>
+				>{site.key === 'google' ? <Fragment>Google<span class="wide"> Cloud</span></Fragment> : site.name}</a>
 			</li>
 		))}
 	</ul>
@@ -35,9 +35,17 @@ const { current } = Astro.props;
 		list-style: none;
 	}
 
+	/* All six have to fit on a phone. */
+	@media (max-width: 28em) {
+		.wide {
+			display: none;
+		}
+	}
+
 	@media (max-width: 22em) {
 		ul {
 			gap: 0.4rem;
+			padding: 0 0.6rem;
 		}
 	}
 

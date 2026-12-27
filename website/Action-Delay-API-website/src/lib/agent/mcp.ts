@@ -24,7 +24,7 @@ const TOOLS = [
   {
     name: "get_status",
     title: `Current ${PROVIDER} delays`,
-    description: `The latest propagation delay and state of every delay job: ${forSite({ cloudflare: "DNS updates, Worker deploys, WAF and page rules, cache purge, certificates, custom hostnames and the analytics pipelines", bunny: "DNS updates, edge scripts, edge rules, Shield WAF rules, cache purge, storage replication and log forwarding", google: "Cloud DNS records, load balancer URL maps, Cloud Armor rules and Cloud CDN purges", aws: "Route 53 records, CloudFront functions, CloudFront purges and AWS WAF rules", vercel: "DNS records, cache purges by tag, firewall rules and firewall redirects" })}. Durations are milliseconds.`,
+    description: `The latest propagation delay and state of every delay job: ${forSite({ cloudflare: "DNS updates, Worker deploys, WAF and page rules, cache purge, certificates, custom hostnames and the analytics pipelines", bunny: "DNS updates, edge scripts, edge rules, Shield WAF rules, cache purge, storage replication and log forwarding", google: "Cloud DNS records, load balancer URL maps, Cloud Armor rules and Cloud CDN purges", aws: "Route 53 records, CloudFront functions, CloudFront purges and AWS WAF rules", azure: "DNS records, Front Door cache purges and Front Door firewall rules", vercel: "DNS records, cache purges by tag, firewall rules and firewall redirects" })}. Durations are milliseconds.`,
     inputSchema: object({}),
   },
   {
@@ -40,7 +40,7 @@ const TOOLS = [
     name: "get_job",
     title: "Get a job",
     description: "One job by name: what it measures, its last and current run, the last day's success rate, and for delay jobs the medians over 1, 30 and 90 days and the latest run at each probe location.",
-    inputSchema: object({ name: { type: "string", description: `The job's internalJobName, as returned by get_status or list_jobs, such as ${forSite({ cloudflare: "dns, worker or @cf/meta/llama-3.3-70b-instruct-fp8-fast", bunny: "bunnydns or bunny-scripts-uncached-10kb", google: "googledns or googlecloud-run-uncached-hello-world", aws: "awsdns or aws-lambda-uncached-hello-world", vercel: "verceldns or vercelpurge" })}.` } }, ["name"]),
+    inputSchema: object({ name: { type: "string", description: `The job's internalJobName, as returned by get_status or list_jobs, such as ${forSite({ cloudflare: "dns, worker or @cf/meta/llama-3.3-70b-instruct-fp8-fast", bunny: "bunnydns or bunny-scripts-uncached-10kb", google: "googledns or googlecloud-run-uncached-hello-world", aws: "awsdns or aws-lambda-uncached-hello-world", azure: "azuredns or azure-frontdoor-cached-static", vercel: "verceldns or vercelpurge" })}.` } }, ["name"]),
   },
   {
     name: "get_history",

@@ -55,6 +55,12 @@ const AWS_CATEGORIES: DelayCategory[] = [
   { key: "cache", name: "Cache", items: [{ jobName: "awspurge", name: "CloudFront Purge Delay" }] },
 ];
 
+const AZURE_CATEGORIES: DelayCategory[] = [
+  { key: "dns", name: "DNS", items: [{ jobName: "azuredns", name: "DNS Update Delay" }] },
+  { key: "cache", name: "Cache", items: [{ jobName: "azurepurge", name: "Front Door Purge Delay" }] },
+  { key: "security", name: "Security", items: [{ jobName: "azurefirewall", name: "Front Door WAF Rule Update Delay" }] },
+];
+
 const VERCEL_CATEGORIES: DelayCategory[] = [
   { key: "dns", name: "DNS", items: [{ jobName: "verceldns", name: "DNS Update Delay" }] },
   { key: "cache", name: "Cache", items: [{ jobName: "vercelpurge", name: "Cache Purge by Tag Delay" }] },
@@ -117,7 +123,7 @@ const CLOUDFLARE_CATEGORIES: DelayCategory[] = [
 ];
 
 /** The categories of the provider this site is about. */
-export const DELAY_CATEGORIES = forSite({ cloudflare: CLOUDFLARE_CATEGORIES, bunny: BUNNY_CATEGORIES, google: GOOGLE_CATEGORIES, aws: AWS_CATEGORIES, vercel: VERCEL_CATEGORIES });
+export const DELAY_CATEGORIES = forSite({ cloudflare: CLOUDFLARE_CATEGORIES, bunny: BUNNY_CATEGORIES, google: GOOGLE_CATEGORIES, aws: AWS_CATEGORIES, azure: AZURE_CATEGORIES, vercel: VERCEL_CATEGORIES });
 
 const GOOGLE_PROPAGATION = ["googledns", "googlearmor", "googlelb", "googlepurge"];
 
@@ -130,10 +136,11 @@ const GOOGLE_PROPAGATION = ["googledns", "googlearmor", "googlelb", "googlepurge
  */
 export const PROPAGATION_DELAY_JOBS = new Set<string>(forSite({
   // The main site had the Google jobs before they got a site of their own, and the providers without a site have no other
-  cloudflare: ["worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "purgetag", "customhostnames", "fastlypurge", "azuredns", "vultrdns", "godaddydns", ...GOOGLE_PROPAGATION],
+  cloudflare: ["worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "purgetag", "customhostnames", "fastlypurge", "vultrdns", "godaddydns", ...GOOGLE_PROPAGATION],
   bunny: ["bunnydns", "bunnyedgerule", "bunnyedgescript", "bunnypurge", "bunnystoragereplication", "bunnyshieldrule"],
   google: GOOGLE_PROPAGATION,
   aws: ["awsdns", "awsfunction", "awswaf", "awspurge"],
+  azure: ["azuredns", "azurepurge", "azurefirewall"],
   vercel: ["verceldns", "vercelpurge", "vercelfirewall", "vercelredirect"],
 }));
 
@@ -168,6 +175,7 @@ const PERF_PROVIDER_NAMES: Record<string, string> = {
   azure: "Azure",
   googlecloud: "Google Cloud",
   fastly: "Fastly",
+  vercel: "Vercel",
   fly: "Fly.io",
   backblaze: "Backblaze",
   turso: "Turso",
@@ -274,6 +282,9 @@ const PERF_WORKLOAD_RULES: [RegExp, string, string][] = [
   [/(^|-)compute(-|$)/, "Compute", "Compute & Functions"],
   [/(^|-)pages(-|$)/, "Pages", "Compute & Functions"],
   [/workerassets/, "Worker Assets", "Compute & Functions"],
+  [/googlecloud-cdn/, "Cloud CDN", "Compute & Functions"],
+  [/frontdoor/, "Front Door", "Compute & Functions"],
+  [/vercel-cached/, "CDN", "Compute & Functions"],
   [/python-worker/, "Python Workers", "Compute & Functions"],
   [/(^|-)worker(-|$)/, "Workers", "Compute & Functions"],
 ];
@@ -325,6 +336,8 @@ const PERF_SERVICE_LEAD: Record<string, string[]> = {
   Compute: ["compute"],
   Pages: ["pages"],
   "Worker Assets": ["workerassets"],
+  "Cloud CDN": ["cdn"],
+  "Front Door": ["frontdoor"],
   "Python Workers": ["python", "worker"],
   Workers: ["worker"],
 };

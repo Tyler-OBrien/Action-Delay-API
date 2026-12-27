@@ -33,6 +33,9 @@ add('perf-us-applications','applications','Prewarmed applications from US probes
 add('perf-static-delivery','assets','Static file delivery','Compare configured delivery paths for static files. Cache behavior and hosting architecture differ; values are descriptive.',[
   'cloudflare-pages-uncached-10kb','cloudflare-workerassets-uncached-10kb','cloudflare-workerassets-binding-uncached-10kb','bunny-ssdstorage-cached-10kb','bunny-highvolume-ssdstorage-cached-10kb','fly-tigris-uncached-10kb',
 ],'Delivery paths',{descriptive:true});
+add('perf-static-cdns','assets','Cached file at each CDN','A small file from the cache of each CDN, over an open connection. Bunny\'s and Cloudflare\'s are 10 kB, the others under 100 bytes; values are descriptive.',[
+  'googlecloud-cdn-cached-static','azure-frontdoor-cached-static','vercel-cached-static','bunny-ssdstorage-cached-10kb','cloudflare-workerassets-uncached-10kb',
+],'Providers',{descriptive:true});
 add('cache-workers-native','caching','Workers: native response caching','Native response cache enabled versus no-store on the same script. Cache-enabled requests are not guaranteed hits; local payload is 10,240 bytes.',[
   'cloudflare-worker-cached-10kb','cloudflare-worker-uncached-behind-cdn-10kb',
 ],'Native response cache');
