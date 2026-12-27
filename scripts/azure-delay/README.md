@@ -46,3 +46,7 @@ Microsoft.Network/frontDoorWebApplicationFirewallPolicies/write
 ## How often
 
 Front Door handles changes one after the other and refuses a purge while the last one isn't finished, so both jobs run every 20 minutes. A purge takes about 3 minutes and a firewall rule about 11, so the firewall job starts 5 minutes after the purge and is done before the next one. They ask every 10 to 30 seconds, because every request is billed.
+
+There is no test for other settings, on purpose. Changing a rule that sets a response header takes about 11 minutes too (measured by hand in December 2026), and a firewall change sent meanwhile waits for it: 15 minutes instead of 11. A purge doesn't wait. The three would only fit one after the other at one run every 30 minutes.
+
+While a firewall change rolls out, Front Door also answers slower: `azure-frontdoor-cached-static` shows 24 to 42 ms instead of 10 on the runs that fall in it.
