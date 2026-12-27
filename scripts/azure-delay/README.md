@@ -49,4 +49,4 @@ Front Door handles changes one after the other and refuses a purge while the las
 
 There is no test for other settings, on purpose. Changing a rule that sets a response header takes about 11 minutes too (measured by hand in December 2026), and a firewall change sent meanwhile waits for it: 15 minutes instead of 11. A purge doesn't wait. The three would only fit one after the other at one run every 30 minutes.
 
-While a firewall change rolls out, Front Door also answers slower: `azure-frontdoor-cached-static` shows 24 to 42 ms instead of 10 on the runs that fall in it.
+Front Door closes the connection after every request the firewall blocks. The firewall job's probes share connections with anything else that asks the same hostname from the same worker, so `azure-frontdoor-cached-static` showed 24 to 42 ms instead of 10 while that job ran. Front Door itself wasn't slower. Give other tests a hostname of their own: endpoints in the same profile are free.
