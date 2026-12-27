@@ -6,7 +6,7 @@ Its files are in a public Cloud Storage bucket, the one the Google and Vercel pu
 
 - `/azure-purge-probe`: Core replaces it on every run, then purges it.
 - `/firewall`: behind a firewall rule that blocks every `x-adp-probe` header but one.
-- `/static`: never changes.
+- `/static`: never changes. Asked for on a second endpoint without a firewall, see the end.
 
 A Standard profile costs $35 a month plus requests, however little it does.
 
@@ -23,9 +23,10 @@ az afd origin create -g $group --profile-name $profile --origin-group-name files
 ```
 
 - A rule set with one rule, for every request: always cache for a day, ignore the query. It doesn't apply to files with `no-store`, `no-cache` or `private`: Front Door never caches those (`x-cache: PRIVATE_NOSTORE`). So Core stores the purge file with `max-age=0`, which Front Door caches and Cloud Storage doesn't.
-- A route for `/*` with that rule set, HTTPS only, origin path `/$bucket`, linked to the default domain.
+- A route for `/*` with that rule set, HTTPS only, origin path `/$bucket`, linked to the default domain. Keep the `/*`: Front Door only passes on what the `*` stands for, so a route for exactly `/static` asks for the bucket itself and gets a 403.
 - A firewall policy (`az network front-door waf-policy create --sku Standard_AzureFrontDoor --mode Prevention`) with one custom rule. Core replaces the rule on every run, so only the policy's name matters.
-- A security policy that puts the firewall in front of the endpoint. `az afd security-policy create` changed its options, so create it in the portal or with `az rest`.
+- A second endpoint for `/static`, with the same route.
+- A security policy that puts the firewall in front of the first endpoint only. `az afd security-policy create` changed its options, so create it in the portal or with `az rest`.
 
 A new Front Door answers 404 with `x-cache: CONFIG_NOCACHE` until it has reached every location, which can take most of an hour.
 
@@ -49,4 +50,4 @@ Front Door handles changes one after the other and refuses a purge while the las
 
 There is no test for other settings, on purpose. Changing a rule that sets a response header takes about 11 minutes too (measured by hand in December 2026), and a firewall change sent meanwhile waits for it: 15 minutes instead of 11. A purge doesn't wait. The three would only fit one after the other at one run every 30 minutes.
 
-Front Door closes the connection after every request the firewall blocks. The firewall job's probes share connections with anything else that asks the same hostname from the same worker, so `azure-frontdoor-cached-static` showed 24 to 42 ms instead of 10 while that job ran. Front Door itself wasn't slower. Give other tests a hostname of their own: endpoints in the same profile are free.
+Front Door closes the connection after every request the firewall blocks. The firewall job's probes share connections with anything else that asks the same hostname from the same worker, so until December 27, 2026 `azure-frontdoor-cached-static` showed 24 to 42 ms instead of 10 while that job ran. Front Door itself wasn't slower. That's why it has a hostname of its own: endpoints in the same profile are free.
