@@ -120,6 +120,13 @@ for (const [id,provider,service,cache] of [
   ['googlecloud-cdn','Google Cloud','Cloud CDN','CDN caching enabled'],['azure-frontdoor','Microsoft Azure','Front Door','CDN caching enabled'],['vercel','Vercel','CDN','Service-managed caching'],
   ['fastly-cdn','Fastly','CDN','Kept for a day by the file\'s own headers'],['aws-cloudfront','Amazon','CloudFront','Kept for a day by the file\'s own headers'],
 ]) add(`${id}-cached-static`,provider,service,'assets','Static asset delivery',{payloadNote:'Under 100 bytes',access:'CDN',cache,backend:'Edge cache',note:`Runs every ${id === 'vercel' ? 20 : id === 'fastly-cdn' ? 5 : 10} minutes.`});
+for (const [prefix,provider,service,payload] of [
+  ['cloudflare-cdn','Cloudflare','CDN',{payloadBytes:10240}],['aws-cloudfront','Amazon','CloudFront',{payloadNote:'Under 100 bytes'}],
+  ['googlecloud-cdn','Google Cloud','Cloud CDN',{payloadNote:'Under 100 bytes'}],['fastly-compute','Fastly','Compute',{payloadNote:'Nominal 10 kB response'}],
+] as const) for (const version of [2,3]) add(`${prefix}-http${version}-nokeepalive`,provider,service,'assets','Small file',{
+  ...payload,variant:`HTTP/${version}`,backend:prefix === 'fastly-compute' ? 'Edge execution' : 'Edge cache',network:provider === 'Fastly' ? 'IPv4' : 'Automatic IP family',
+  warmup:'No probe warmup',connection:'Fresh connection',note:'Runs every 10 minutes. The time includes opening the connection, but not the DNS lookup.',
+});
 add('fly-tigris-uncached-10kb','Tigris','Public object delivery','assets','Static asset delivery',{payloadBytes:10000,backend:'Global service endpoint; object placement unknown',network:'Automatic IP family; ICN forced IPv4',cache:'Cache behavior unverified'});
 export const EXPERIMENTS: ReadonlyMap<string, Experiment> = new Map(entries.map(e=>[e.id,e]));
 export const experiment = (id: string) => EXPERIMENTS.get(id);

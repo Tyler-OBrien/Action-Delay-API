@@ -39,6 +39,8 @@ add('perf-static-delivery','assets','Static file delivery','Compare configured d
 add('perf-static-cdns','assets','Cached file at each CDN','A small file from the cache of each CDN, over an open connection. Bunny\'s and Cloudflare\'s are 10 kB, the others under 100 bytes; values are descriptive.',[
   'googlecloud-cdn-cached-static','aws-cloudfront-cached-static','azure-frontdoor-cached-static','vercel-cached-static','fastly-cdn-cached-static','bunny-ssdstorage-cached-10kb','cloudflare-workerassets-uncached-10kb',
 ],'Providers',{descriptive:true});
+add('perf-http3','assets','HTTP/2 and HTTP/3','The same small file over each, on a new connection every time. HTTP/3 needs one round trip less to connect. Compare the two of one CDN: the files differ between CDNs.',
+  ['cloudflare-cdn','aws-cloudfront','googlecloud-cdn','fastly-compute'].flatMap(cdn=>[2,3].map(version=>`${cdn}-http${version}-nokeepalive`)),'Protocols',{descriptive:true});
 for (const [id,label,description,sources] of [
   ['cloudflare','Cloudflare','A 10 kB static asset against a Worker that builds its answer.',['cloudflare-workerassets-uncached-10kb','cloudflare-worker-uncached-10kb']],
   ['bunny','Bunny','A 10 kB file from the CDN\'s cache against an Edge Script that builds its answer.',['bunny-ssdstorage-cached-10kb','bunny-scripts-uncached-10kb']],

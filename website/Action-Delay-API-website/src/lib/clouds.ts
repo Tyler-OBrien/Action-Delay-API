@@ -25,7 +25,7 @@ const dns = (name: string, about: string, ...jobs: string[]): Service => ({ name
 
 export const CLOUDS: { provider: string; services: Service[] }[] = [
   { provider: "Cloudflare", services: [
-    { name: "CDN", about: "worldwide", tests: ["cloudflare-worker-cached-"], page: "cloudflare-worker-cached-10kb" },
+    { name: "CDN", about: "worldwide", tests: ["cloudflare-worker-cached-", "cloudflare-cdn-"], page: "cloudflare-worker-cached-10kb" },
     { name: "Workers", about: "worldwide", tests: ["cloudflare-worker-uncached-", "cloudflare-python-worker-", "cloudflare-workerassets-", "cloudflare-pages-", "cloudflare-secretsstore-"], page: "cloudflare-worker-uncached-10kb" },
     { name: "KV", about: "storage, worldwide", tests: ["cloudflare-kv-"], page: "cloudflare-kv-cached-10kb" },
     { name: "R2", about: "storage, 6 regions", tests: ["cloudflare-r2-"], page: "cloudflare-r2-enam-download-10kb" },

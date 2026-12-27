@@ -53,6 +53,7 @@ const AWS_CATEGORIES: DelayCategory[] = [
   { key: "compute", name: "Edge Code", items: [{ jobName: "awsfunction", name: "CloudFront Function Deploy Delay" }] },
   { key: "security", name: "Security", items: [{ jobName: "awswaf", name: "WAF Rule Update Delay" }] },
   { key: "cache", name: "Cache", items: [{ jobName: "awspurge", name: "CloudFront Purge Delay" }] },
+  { key: "queues", name: "Queues", items: [{ jobName: "awsqueue", name: "SQS Delivery Delay" }] },
 ];
 
 const AZURE_CATEGORIES: DelayCategory[] = [
@@ -280,7 +281,7 @@ const PERF_WORKLOAD_RULES: [RegExp, string, string][] = [
   [/xenyth-os/, "Object Storage", "Object Storage"],
   [/lambda/, "Lambda", "Compute & Functions"],
   [/cloudfront-functions/, "CloudFront Functions", "Compute & Functions"],
-  [/cloudfront-cached/, "CloudFront", "Compute & Functions"],
+  [/cloudfront/, "CloudFront", "Compute & Functions"],
   [/googlecloud-run/, "Cloud Run", "Compute & Functions"],
   [/containerapp/, "Container Apps", "Compute & Functions"],
   [/magiccontainers/, "Magic Containers", "Compute & Functions"],
@@ -291,7 +292,7 @@ const PERF_WORKLOAD_RULES: [RegExp, string, string][] = [
   [/workerassets/, "Worker Assets", "Compute & Functions"],
   [/googlecloud-cdn/, "Cloud CDN", "Compute & Functions"],
   [/frontdoor/, "Front Door", "Compute & Functions"],
-  [/vercel-cached|fastly-cdn/, "CDN", "Compute & Functions"],
+  [/vercel-cached|fastly-cdn|cloudflare-cdn/, "CDN", "Compute & Functions"],
   [/vercel-functions/, "Edge Functions", "Compute & Functions"],
   [/python-worker/, "Python Workers", "Compute & Functions"],
   [/(^|-)worker(-|$)/, "Workers", "Compute & Functions"],
@@ -349,6 +350,7 @@ const PERF_SERVICE_LEAD: Record<string, string[]> = {
   Pages: ["pages"],
   "Worker Assets": ["workerassets"],
   "Cloud CDN": ["cdn"],
+  CDN: ["cdn"],
   "Front Door": ["frontdoor"],
   CloudFront: ["cloudfront"],
   "Edge Functions": ["functions"],
@@ -357,6 +359,8 @@ const PERF_SERVICE_LEAD: Record<string, string[]> = {
 };
 
 const PERF_OP_TOKENS = new Set(["upload", "download", "uploadanddownload"]);
+
+const PERF_TOKEN_NAMES: Record<string, string> = { http2: "HTTP/2", http3: "HTTP/3", nokeepalive: "New connection" };
 
 /** Read/write operation for a perf job, used to split a service into parents. */
 function perfOperation(name: string): "" | "Download" | "Upload" | "Up+Down" {
@@ -397,7 +401,7 @@ export function perfVariant(job: JobLike): {
     .split("-")
     .slice(1)
     .filter((t) => !PERF_OP_TOKENS.has(t) && !strip.has(t));
-  const variantLabel = toks.length ? toks.map(titleCase).join(" · ") : "default";
+  const variantLabel = toks.length ? toks.map((t) => PERF_TOKEN_NAMES[t] ?? titleCase(t)).join(" · ") : "default";
 
   return { category, service, provider, operation, parentKey, parentLabel, variantLabel };
 }

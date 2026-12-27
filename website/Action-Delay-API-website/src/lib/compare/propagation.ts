@@ -31,6 +31,8 @@ export const PROPAGATION_JOBS: Record<string, {label:string; purpose:string; con
   awsfunction: {label:'AWS CloudFront Functions · Deploy', purpose:'deployment', context:'Publishes a function that returns a new value and probes for it. Runs every 5 minutes and polls about once a second.'},
   workerlogs: {label:'Cloudflare Workers Logs', purpose:'log-delivery', context:'The age of the newest log event when checked.'},
   logpush: {label:'Cloudflare Logpush', purpose:'log-delivery', context:'The age of the newest log event received from a standard (not edge) HTTP Logpush job.'},
+  queue: {label:'Cloudflare Queues', purpose:'queue-delivery', context:'Sends one message a minute and notes when the Worker that receives it starts.'},
+  awsqueue: {label:'AWS SQS', purpose:'queue-delivery', context:'Sends one message a minute and notes when the Lambda function that receives it starts.'},
   bunnylogforwarder: {label:'Bunny Log Forwarding', purpose:'log-delivery', context:'The age of the newest log event received. Up to 5 seconds of it is our own batching.'},
 };
 export const propagationProvider = (id: string) => /^(google|aws|bunny|fastly|azure|vercel|vultr|godaddy)/.exec(id)?.[0] ?? 'cloudflare';
@@ -42,4 +44,5 @@ export const PROPAGATION_COMPARISONS = [
   {id:'propagation-redirects', label:'Redirect changes', description:'Google Load Balancer URL-map redirects, Bunny Edge Rules and Cloudflare Page Rules: how long until probes see the new redirect target? Polling intervals differ.', jobs:['googlelb','bunnyedgerule','pagerule']},
   {id:'propagation-edge-code', label:'Edge code deploys', description:'Cloudflare Workers, Bunny Edge Scripting and CloudFront Functions: how long until probes see the new code? Polling intervals differ.', jobs:['worker','bunnyedgescript','awsfunction']},
   {id:'propagation-logs', label:'Log delivery', description:'Workers Logs, Logpush and Bunny log forwarding: how old is the newest log event when we check? Batching differs.', jobs:['workerlogs','logpush','bunnylogforwarder']},
+  {id:'propagation-queues', label:'Message queues', description:'Cloudflare Queues and AWS SQS: how long until one message reaches the code that receives it? Both run in the US and get one message a minute.', jobs:['queue','awsqueue']},
 ];
