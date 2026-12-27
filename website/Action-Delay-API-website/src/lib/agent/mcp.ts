@@ -24,7 +24,7 @@ const TOOLS = [
   {
     name: "get_status",
     title: `Current ${PROVIDER} delays`,
-    description: `The latest propagation delay and state of every delay job: ${forSite({ cloudflare: "DNS updates, Worker deploys, WAF and page rules, cache purge, certificates, custom hostnames and the analytics pipelines", bunny: "DNS updates, edge scripts, edge rules, Shield WAF rules, cache purge, storage replication and log forwarding", google: "Cloud DNS records, load balancer URL maps, Cloud Armor rules and Cloud CDN purges", aws: "Route 53 records, CloudFront functions, CloudFront purges and AWS WAF rules", azure: "DNS records, Front Door cache purges and Front Door firewall rules", vercel: "DNS records, cache purges by tag, firewall rules and firewall redirects" })}. Durations are milliseconds.`,
+    description: `The latest propagation delay and state of every delay job: ${forSite({ cloudflare: "DNS updates, Worker deploys, WAF and page rules, cache purge, certificates, custom hostnames and the analytics pipelines", bunny: "DNS updates, edge scripts, edge rules, Shield WAF rules, cache purge, storage replication and log forwarding", google: "Cloud DNS records, load balancer URL maps, Cloud Armor rules and Cloud CDN purges", aws: "Route 53 records, CloudFront functions, CloudFront purges and AWS WAF rules", azure: "DNS records, Front Door cache purges and Front Door firewall rules", vercel: "DNS records, cache purges by tag and firewall rules" })}. Durations are milliseconds.`,
     inputSchema: object({}),
   },
   {

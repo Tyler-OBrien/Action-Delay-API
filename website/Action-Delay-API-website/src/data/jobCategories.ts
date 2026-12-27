@@ -64,7 +64,7 @@ const AZURE_CATEGORIES: DelayCategory[] = [
 const VERCEL_CATEGORIES: DelayCategory[] = [
   { key: "dns", name: "DNS", items: [{ jobName: "verceldns", name: "DNS Update Delay" }] },
   { key: "cache", name: "Cache", items: [{ jobName: "vercelpurge", name: "Cache Purge by Tag Delay" }] },
-  { key: "rules", name: "Firewall", items: [{ jobName: "vercelfirewall", name: "Firewall Rule Update Delay" }, { jobName: "vercelredirect", name: "Firewall Redirect Update Delay" }] },
+  { key: "rules", name: "Firewall", items: [{ jobName: "vercelfirewall", name: "Firewall Rule Update Delay" }] },
 ];
 
 /** Ordered delay-job categories. `jobName` here is the job's internalJobName. */
@@ -143,7 +143,7 @@ export const PROPAGATION_DELAY_JOBS = new Set<string>(forSite({
   google: GOOGLE_PROPAGATION,
   aws: ["awsdns", "awsfunction", "awswaf", "awspurge"],
   azure: ["azuredns", "azurepurge", "azurefirewall"],
-  vercel: ["verceldns", "vercelpurge", "vercelfirewall", "vercelredirect"],
+  vercel: ["verceldns", "vercelpurge", "vercelfirewall"],
 }));
 
 /** Jobs that exist in the API but should never be shown to users. */

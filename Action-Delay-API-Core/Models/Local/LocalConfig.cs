@@ -572,7 +572,6 @@ namespace Action_Delay_API_Core.Models.Local
 
         public VercelPurgeDelayJobConfig? Purge { get; set; }
         public VercelRuleDelayJobConfig? Firewall { get; set; }
-        public VercelRuleDelayJobConfig? Redirect { get; set; }
         public VercelDNSDelayJobConfig? DNS { get; set; }
     }
 

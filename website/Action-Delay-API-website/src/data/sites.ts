@@ -73,7 +73,6 @@ export const SAME_CHANGE: { title: string; jobs: { provider: ComparedProvider; j
       { provider: "Cloudflare", job: "pagerule", what: "Page Rule" },
       { provider: "Bunny", job: "bunnyedgerule", what: "Edge Rule" },
       { provider: "Google", job: "googlelb", what: "Load balancer URL map" },
-      { provider: "Vercel", job: "vercelredirect", what: "Firewall redirect" },
     ],
   },
 ];

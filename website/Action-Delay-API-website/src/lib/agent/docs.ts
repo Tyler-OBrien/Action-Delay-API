@@ -10,7 +10,7 @@ import { displayName, jobUrl, latest, type ApiJob, type Catalog, type Overall } 
 
 export const SKILL_NAME = isMain ? "action-delay-api" : `action-delay-api-${SITE_KEY}`;
 export const SKILL_DESCRIPTION = !isMain
-  ? `Look up how long ${PROVIDER} configuration changes (${forSite({ cloudflare: "", bunny: "DNS, edge scripts, edge rules, Shield WAF rules, cache purge, storage replication", google: "Cloud DNS, load balancer URL maps, Cloud Armor rules, Cloud CDN purges", aws: "Route 53, CloudFront functions, CloudFront purges, AWS WAF rules", azure: "DNS, Front Door purges, Front Door firewall rules", vercel: "DNS, cache purges by tag, firewall rules and redirects" })}) ` +
+  ? `Look up how long ${PROVIDER} configuration changes (${forSite({ cloudflare: "", bunny: "DNS, edge scripts, edge rules, Shield WAF rules, cache purge, storage replication", google: "Cloud DNS, load balancer URL maps, Cloud Armor rules, Cloud CDN purges", aws: "Route 53, CloudFront functions, CloudFront purges, AWS WAF rules", azure: "DNS, Front Door purges, Front Door firewall rules", vercel: "DNS, cache purges by tag, firewall rules" })}) ` +
     `currently take to go live, and their history${HAS_PERF ? `, plus response times of ${PROVIDER} services` : ""}, through the ` +
     "Action-Delay-API JSON API, search endpoint or MCP server."
   : "Look up how long Cloudflare configuration changes (DNS, Workers, WAF rules, cache purge and more) currently take " +

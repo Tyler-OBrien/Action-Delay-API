@@ -29,7 +29,7 @@ export const SITE_SUMMARY = forSite({
     "Front Door firewall rule), then measures how long it takes to be visible from probe locations around the " +
     "world. It is independently run and not a Microsoft product.",
   vercel: "Action-Delay-API makes a real change through the Vercel API every few minutes (a DNS record, a cache purge by tag, a " +
-    "firewall rule, a firewall redirect) and times how long it takes to become visible from probe locations around the " +
+    "firewall rule) and times how long it takes to become visible from probe locations around the " +
     "world. It is independently run and not a Vercel product.",
 });
 

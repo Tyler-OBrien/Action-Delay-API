@@ -30,7 +30,6 @@ public class VercelDelayJobTests : IDisposable
             Token = "token", TeamId = "team_abc", ProjectId = "prj_abc", Hostname = "tests.example.com",
             Purge = new VercelPurgeDelayJobConfig { ServiceAccountJson = "{}", BucketName = "bucket", ObjectName = "file" },
             Firewall = new VercelRuleDelayJobConfig { RuleId = "rule_block" },
-            Redirect = new VercelRuleDelayJobConfig { RuleId = "rule_redirect" },
             DNS = new VercelDNSDelayJobConfig { Token = "dns-token", ZoneName = "example.xyz", RecordName = "probe", NameServer = "ns1.example.net" },
         }
     });
@@ -95,17 +94,6 @@ public class VercelDelayJobTests : IDisposable
         var job = new VercelFirewallDelayJob(_broker.Object, _config, Mock.Of<ILogger<VercelFirewallDelayJob>>(), _queue.Object, Mock.Of<IClickHouseService>(), _context, StaticLocationProvider.From(_config));
 
         Assert.True((await job.RunLocation(new Location { Name = "loc1" }, CancellationToken.None)).Errored);
-    }
-
-    [Fact]
-    public async Task Redirect_IsDeployedOnceTheLocationHeaderChanges()
-    {
-        Answer(_ => Response(HttpStatusCode.TemporaryRedirect, "", ("location", (string?)_rule?["action"]!["mitigate"]!["redirect"]!["location"] ?? "https://old.example.com")));
-
-        await new VercelRedirectDelayJob(_broker.Object, _config, Mock.Of<ILogger<VercelRedirectDelayJob>>(), _queue.Object, Mock.Of<IClickHouseService>(), _context, StaticLocationProvider.From(_config)).BaseRun();
-
-        _broker.Verify(b => b.UpdateFirewallRule(It.IsAny<VercelDelayConfig>(), "rule_redirect", It.IsAny<JsonObject>(), It.IsAny<CancellationToken>()), Times.Once);
-        Assert.Equal(Status.STATUS_DEPLOYED, await StatusOf("vercelredirect"));
     }
 
     [Fact]

@@ -55,7 +55,7 @@ const { title, description, noindex, structured } = Astro.props;
 				{
 					name: 'get_status',
 					title: `Current ${PROVIDER} delays`,
-					description: `The latest propagation delay (milliseconds) and state of every ${PROVIDER} delay job monitored by Action-Delay-API: ${forSite({ cloudflare: 'DNS, Workers, WAF rules, cache purge and more', bunny: 'DNS, edge scripts, edge rules, Shield WAF rules, cache purge and storage replication', google: 'Cloud DNS, load balancers, Cloud Armor and cache purges', aws: 'Route 53, CloudFront functions, WAF rules and cache purges', azure: 'DNS, Front Door purges and WAF rules', vercel: 'DNS, cache purges, firewall rules and redirects' })}.`,
+					description: `The latest propagation delay (milliseconds) and state of every ${PROVIDER} delay job monitored by Action-Delay-API: ${forSite({ cloudflare: 'DNS, Workers, WAF rules, cache purge and more', bunny: 'DNS, edge scripts, edge rules, Shield WAF rules, cache purge and storage replication', google: 'Cloud DNS, load balancers, Cloud Armor and cache purges', aws: 'Route 53, CloudFront functions, WAF rules and cache purges', azure: 'DNS, Front Door purges and WAF rules', vercel: 'DNS, cache purges and firewall rules' })}.`,
 					inputSchema: { type: 'object', properties: {} },
 					execute: async () => {
 						const body = await (await fetch(`${API_URL}/v2/jobs/type/${DELAY_TYPE}`)).json();
