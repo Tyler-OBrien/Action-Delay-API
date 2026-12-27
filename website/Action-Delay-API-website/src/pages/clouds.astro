@@ -1,14 +1,15 @@
 ---
-// Unlinked, not indexed: a tick or a cross for the main services of each cloud, from the performance tests (lib/clouds.ts).
+// Unlinked, not indexed: a tick or a cross for the main services of each cloud, from all our tests (lib/clouds.ts).
 import Hero from "../components/Hero.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { cloudHealth, recentProblems, serviceName } from "../lib/clouds";
+import { cloudHealth, partNames, recentProblems, serviceName } from "../lib/clouds";
 
 export const prerender = false;
 
 Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
 const [health, problems] = await Promise.all([cloudHealth(), recentProblems()]);
-const failing = health?.clouds.flatMap((c) => c.checks.filter((s) => s.working === false).map((s) => serviceName(c.provider, s.name))) ?? [];
+const named = (service: string, parts: string[]) => (parts.length ? `${service} (${partNames(parts)})` : service);
+const failing = health?.clouds.flatMap((c) => c.checks.filter((s) => s.working === false).map((s) => named(serviceName(c.provider, s.name), s.failing))) ?? [];
 const utc = (iso: string) => `${iso.slice(11, 16)} UTC`;
 const percent = (worked: number, asked: number) => `${Math.floor((worked / asked) * 100)}%`;
 ---
@@ -30,15 +31,17 @@ const percent = (worked: number, asked: number) => `${Math.floor((worked / asked
                 <ul>
                   {cloud.checks.map((s) => (
                     <li>
-                      <a href={`/perf/${s.page}/`}>{s.name}</a>
+                      <a href={s.href}>{s.name}</a>
                       <span class="ms">{s.latency != null && `${Math.round(s.latency)} ms`}</span>
                       {s.working === null
                         ? <span class="mark">–<span class="sr-only">No results</span></span>
-                        : <span class:list={["mark", s.working ? "good" : "bad"]} title={`${percent(s.worked, s.asked)} of ${s.asked.toLocaleString("en-US")} requests worked`}>
+                        : <span class:list={["mark", s.working ? "good" : "bad"]} title={`${percent(s.worked, s.asked)} of ${s.asked.toLocaleString("en-US")} worked`}>
                             <span aria-hidden="true">{s.working ? "✓" : "✗"}</span><span class="sr-only">{s.working ? "Working" : "Not working"}</span>
                           </span>}
-                      <small>{s.about}</small>
-                      <small class="when">{s.working === false ? <span class="bad">{percent(s.worked, s.asked)} worked</span> : s.working === null ? "No results" : s.checkedAt && <time datetime={s.checkedAt}>{utc(s.checkedAt)}</time>}</small>
+                      {s.working === false
+                        ? <small class="bad">{s.failing.length > 0 && `${partNames(s.failing)}: `}{percent(s.worked, s.asked)} worked</small>
+                        : <small>{s.about}</small>}
+                      <small class="when">{s.working === null ? "No results" : s.checkedAt && <time datetime={s.checkedAt}>{utc(s.checkedAt)}</time>}</small>
                     </li>
                   ))}
                 </ul>
@@ -49,15 +52,16 @@ const percent = (worked: number, asked: number) => `${Math.floor((worked / asked
             <section class="problems">
               <h2>Problems in the last 24 hours</h2>
               <ul>
-                {problems.map((p) => <li>{p.service} <span class="none"><time datetime={p.from}>{utc(p.from)}</time> to <time datetime={p.to}>{utc(p.to)}</time></span></li>)}
+                {problems.map((p) => <li>{named(p.service, p.parts)} <span class="none"><time datetime={p.from}>{utc(p.from)}</time> to <time datetime={p.to}>{utc(p.to)}</time></span></li>)}
               </ul>
             </section>
           )}
         </Fragment>
       ) : <p class="surface p-4">The results are unavailable right now. Try again in a minute.</p>}
       <p class="note">
-        A tick means at least 80% of our requests worked in the last 10 minutes, or in the last 25 for tests that run less often.
-        Response times are the median of the test each name links to, with the time it last ran. The region is where a service runs. Those are tested from their own continent, except Cloud SQL, which is tested from everywhere. For AWS and many other services as Datadog sees them, there is <a href="https://updog.ai">Updog</a>.
+        A tick means at least 80% of our requests worked in each of a service's tests in the last 10 minutes, or in the last 35 for tests that run less often.
+        For config changes, the change has to be accepted and then show up at most of our locations. Response times are medians, with the time of the last test. For R2 and D1 it's the middle one of the six regions.
+        The region is where a service runs. Those are tested from their own continent, except Cloud SQL, which is tested from everywhere. For AWS and many other services as Datadog sees them, there is <a href="https://updog.ai">Updog</a>.
       </p>
     </main>
   </div>
@@ -89,7 +93,7 @@ const percent = (worked: number, asked: number) => `${Math.floor((worked / asked
   a:hover, a:focus-visible { text-decoration: underline; }
   small, .none, .note { font-size: var(--fs-sm); color: var(--gray-300); }
   .good { color: var(--status-good); }
-  .bad { color: var(--status-bad); }
+  .bad, small.bad { color: var(--status-bad); }
   .note { max-width: 80ch; }
   .note a { text-decoration: underline; }
 </style>
