@@ -84,7 +84,7 @@ All monitoring logic lives in `Jobs/`. The class hierarchy is:
    - `PropagationJobs/Google/`, `PropagationJobs/AWS/`, `PropagationJobs/Fastly/`, `PropagationJobs/Azure/`, `PropagationJobs/Vercel/`, `PropagationJobs/Vultr/`, `PropagationJobs/GoDaddy/`: these providers bill or limit every probe, so their jobs run every
      `RunEveryMinutes` (default 1, slots aligned to the clock) and AWS polls about once a second. `awswaf` blocks every country and
      then removes the rule, because CloudFront's free plan only takes rules by country or IP
-   - `Performance/`: GenericDownloadBaseJob, GenericUploadBaseJob, S3 variants. A download test can have `RunEveryMinutes` too, for CDNs that bill or limit requests, and `StartSecond`: the first location asks at that
+   - `Performance/`: GenericDownloadBaseJob, GenericUploadBaseJob, S3 variants. A download test can have `RunEveryMinutes` too, for CDNs that bill or limit requests, `HttpType` (3 = HTTP/3, for the tests that end in `-http2-nokeepalive` and `-http3-nokeepalive`), and `StartSecond`: the first location asks at that
      second and the others follow one second apart, instead of all within a moment. For the AWS account's limit of 10 Lambda copies at once (`scripts/perf/dbs/aws`), the small Azure app, and databases that answer one request after the other (Turso, and D1's expensive query took twice as long with six at once)
    - `SimpleJob/`: CertificateDelayJob, LogpushDelayJob, WorkerAnalyticsJob, QueueDelayJob (one message through Cloudflare Queues, Worker in `scripts/queue-delay`), etc.
    - `AI/`: WorkersAIJob

@@ -161,6 +161,22 @@ public class PerfJobOutcomeTests : IDisposable
             It.Is<Location>(location => location.Name == "location1"), It.IsAny<CancellationToken>(), It.IsAny<int>()), Times.Never);
     }
 
+    [Fact]
+    public async Task AnHttp3TestAsksTheWorkerForHttp3OnANewConnection()
+    {
+        // Without either of the two, the test would quietly measure the same thing as its HTTP/2 twin.
+        NATSHttpRequest? sent = null;
+        _queueMock
+            .Setup(x => x.HTTP(It.IsAny<NATSHttpRequest>(), It.IsAny<Location>(), It.IsAny<CancellationToken>(), It.IsAny<int>()))
+            .Callback<NATSHttpRequest, Location, CancellationToken, int>((request, _, _, _) => sent = request)
+            .ReturnsAsync(Result.Ok(new SerializableHttpResponse()));
+
+        await NewJob().BaseRunLocation(_configMock.Object.Value.Locations[0],
+            new() { Name = "h3", Endpoint = "https://example.invalid/object", HttpType = 3, NoConnectionKeepAlive = true }, null, CancellationToken.None);
+
+        Assert.Equal((3, false), (sent!.HttpType, sent.EnableConnectionReuse));
+    }
+
     // Deliberately no success-path test here. GenericDownloadBaseJob.BaseRun contains an unconditional
     // Task.Delay(5000), so every test in this class costs five seconds; the success branch is a plain
     // ternary already covered directly by RunOutcomeClassificationTests, and is not worth that.

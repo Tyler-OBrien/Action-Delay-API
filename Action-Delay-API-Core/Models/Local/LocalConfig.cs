@@ -173,6 +173,9 @@ namespace Action_Delay_API_Core.Models.Local
         
         public bool NoConnectionKeepAlive { get; set; }
 
+        // 3 = HTTP/3 only, 1 = HTTP/1.1 only. Null = HTTP/2 where the server has it.
+        public int? HttpType { get; set; }
+
         public int? CountOfRequests { get; set; }
 
         // Fire at the start of the run instead of taking a slot in the minute, e.g. for cold start tests.
