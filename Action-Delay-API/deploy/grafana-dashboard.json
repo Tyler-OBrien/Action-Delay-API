@@ -353,7 +353,8 @@
             "stacking": {
               "mode": "none",
               "group": "A"
-            }
+            },
+            "axisSoftMax": 1
           }
         },
         "overrides": [
@@ -849,6 +850,20 @@
       "options": {
         "showHeader": true
       }
+    }
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "action-delay-api"
+      ],
+      "title": "Action Delay API",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
     }
   ]
 }

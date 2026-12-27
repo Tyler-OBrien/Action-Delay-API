@@ -1,0 +1,1650 @@
+{
+  "uid": "adp-status",
+  "title": "Action Delay API / Status",
+  "description": "Is everything working? One look at every part.",
+  "tags": [
+    "action-delay-api"
+  ],
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": true,
+  "refresh": "1m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timezone": "",
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "action-delay-api"
+      ],
+      "title": "Action Delay API",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "REST APIs",
+      "description": "The three servers that answer the website.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "count(count by (host) (process_start_time_seconds{job=\"action-delay-api\",host=~\"action-delay-api|action-delay-api-nl|sgp-.*\"}))",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: of 3",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 3
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "–",
+          "links": [
+            {
+              "title": "Details",
+              "url": "/d/adp-rest-api"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 2,
+      "gridPos": {
+        "x": 3,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "Failing jobs",
+      "description": "Jobs whose newest finished run failed.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "count(min by (name,type) (adp_job_last_run_ok) == 0) or count(min by (name,type) (adp_job_last_run_ok)) * 0",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "–",
+          "links": [
+            {
+              "title": "Details",
+              "url": "/d/adp-jobs"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "Stopped jobs",
+      "description": "Jobs without a new run for more than an hour. The certificate job runs too rarely to count, and the AI models count as one, because they come and go.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "sum((max by (name,type) (adp_job_last_run_timestamp_seconds{type!=\"AI\",name!=\"cert\"}) < bool (time() - 3600)) or label_replace(max(max by (name,type) (adp_job_last_run_timestamp_seconds{type=\"AI\"})) < bool (time() - 3600), \"name\", \"all AI models\", \"\", \"\"))",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "–",
+          "links": [
+            {
+              "title": "Details",
+              "url": "/d/adp-jobs"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "gridPos": {
+        "x": 9,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "Locations",
+      "description": "As the health checks see them.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "count(min by (location) (adp_location_healthy) == 0) or count(adp_location_healthy) * 0",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: down",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "Workers",
+      "description": "The programs that test from each location.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "count(up{job=\"adp-worker\"} == 0) or count(up{job=\"adp-worker\"}) * 0",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: down",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "–",
+          "links": [
+            {
+              "title": "Details",
+              "url": "/d/adp-go-workers"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 6,
+      "gridPos": {
+        "x": 15,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "Postgres",
+      "description": "The copies: US to NL, and NL to Singapore.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "sum(pg_replication_slots_slot_is_active{instance=~\"action-delay-api(-nl)?:9187\",slot_name=~\"adp_.*\"})",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: of 2",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 2
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "–",
+          "links": [
+            {
+              "title": "Details",
+              "url": "/d/adp-postgres-copies"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 7,
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "ClickHouse",
+      "description": "The database of the results, on each of the three servers.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "sum(up{job=\"clickhouse\",instance=~\"action-delay-api(-nl)?:.*|sgp-.*-core:.*\"})",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: of 3",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 3
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "–",
+          "links": [
+            {
+              "title": "Details",
+              "url": "/d/adp-clickhouse"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 8,
+      "gridPos": {
+        "x": 21,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "Probe site",
+      "description": "The public site, asked through its public address.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "min(looking_glass_up)",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Down",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Up",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "noValue": "–",
+          "links": [
+            {
+              "title": "Details",
+              "url": "/d/adp-probe-site"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 9,
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 11
+      },
+      "type": "table",
+      "title": "Jobs that need a look",
+      "description": "The last run failed, or there was no new run for more than an hour.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "label_replace((max by (name,type) (adp_job_last_run_timestamp_seconds) * 1000 and on (name,type) (min by (name,type) (adp_job_last_run_ok) == 0)), \"problem\", \"Last run failed\", \"\", \"\") or label_replace((max by (name,type) (adp_job_last_run_timestamp_seconds{type!=\"AI\",name!=\"cert\"}) < time() - 3600) * 1000, \"problem\", \"No new run\", \"\", \"\") or label_replace(label_replace((max by (type) (adp_job_last_run_timestamp_seconds{type=\"AI\"}) < time() - 3600) * 1000, \"name\", \"All AI models\", \"\", \"\"), \"problem\", \"No new run\", \"\", \"\")",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "name": 0,
+              "type": 1,
+              "problem": 2,
+              "Value": 3
+            },
+            "renameByName": {
+              "name": "Job",
+              "type": "Type",
+              "problem": "Problem",
+              "Value": "Last run"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Last run",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": false
+          },
+          "noValue": "Every job is fine"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last run"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsLocal"
+              },
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Type"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 140
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Problem"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 10,
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 11
+      },
+      "type": "geomap",
+      "title": "Locations",
+      "description": "Green: fine. Orange: IPv4 or IPv6 is down. Red: down.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "min by (location,place,provider,latitude,longitude) (adp_location_healthy)",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "latitude",
+                "destinationType": "number"
+              },
+              {
+                "targetField": "longitude",
+                "destinationType": "number"
+              }
+            ]
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "location": 0,
+              "place": 1,
+              "provider": 2,
+              "Value": 3
+            },
+            "renameByName": {
+              "location": "Location",
+              "place": "Place",
+              "provider": "Provider",
+              "Value": "State"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.5
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Down",
+                  "index": 0
+                },
+                "0.5": {
+                  "text": "Partly down",
+                  "index": 1
+                },
+                "1": {
+                  "text": "Fine",
+                  "index": 2
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "view": {
+          "id": "coords",
+          "lat": 22,
+          "lon": 10,
+          "zoom": 1.6,
+          "allLayers": true
+        },
+        "controls": {
+          "showZoom": true,
+          "mouseWheelZoom": false,
+          "showAttribution": true,
+          "showScale": false,
+          "showMeasure": false,
+          "showDebug": false
+        },
+        "tooltip": {
+          "mode": "details"
+        },
+        "basemap": {
+          "type": "geojson",
+          "name": "Countries",
+          "config": {
+            "src": "public/maps/countries.geojson",
+            "style": {
+              "color": {
+                "fixed": "#4a4f5a"
+              },
+              "opacity": 0.5,
+              "lineWidth": 1,
+              "size": {
+                "fixed": 1
+              }
+            }
+          }
+        },
+        "layers": [
+          {
+            "type": "markers",
+            "name": "Locations",
+            "tooltip": true,
+            "location": {
+              "mode": "coords",
+              "latitude": "latitude",
+              "longitude": "longitude"
+            },
+            "config": {
+              "showLegend": false,
+              "style": {
+                "size": {
+                  "fixed": 6,
+                  "min": 2,
+                  "max": 15
+                },
+                "color": {
+                  "field": "State",
+                  "fixed": "dark-green"
+                },
+                "opacity": 0.9,
+                "symbol": {
+                  "mode": "fixed",
+                  "fixed": "img/icons/marker/circle.svg"
+                },
+                "lineWidth": 1
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 8,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "Failing jobs by type",
+      "description": "Counted by the newest finished run of each job.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "count by (type) (min by (name,type) (adp_job_last_run_ok) == 0)",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{type}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 70,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisSoftMax": 1
+          },
+          "min": 0,
+          "noValue": "No job failed in this time",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "gridPos": {
+        "x": 8,
+        "y": 15,
+        "w": 8,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "Failed tests at the locations",
+      "description": "Share of all tests the workers ran.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "sum(rate(adp_worker_requests_total{outcome!=\"ok\"}[$__rate_interval])) / sum(rate(adp_worker_requests_total[$__rate_interval]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "Failed"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3987e5"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "gridPos": {
+        "x": 16,
+        "y": 15,
+        "w": 8,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "Website requests per second",
+      "description": "Requests to the REST API, without health checks.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "sum(rate(adp_api_request_duration_seconds_count{job=\"action-delay-api\",host=\"action-delay-api\"}[5m]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "US"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "B",
+          "expr": "sum(rate(adp_api_request_duration_seconds_count{job=\"action-delay-api\",host=\"action-delay-api-nl\"}[5m]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "NL"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "C",
+          "expr": "sum(rate(adp_api_request_duration_seconds_count{job=\"action-delay-api\",host=~\"sgp-.*\"}[5m]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "Singapore"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "US"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e0812b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Singapore"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c45fb0"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 8,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "Failed answers per minute",
+      "description": "5xx answers of the REST API. Should be 0.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "sum(rate(adp_api_request_duration_seconds_count{job=\"action-delay-api\",host=\"action-delay-api\",status=~\"5..\"}[5m])) * 60 or 0 * sum(rate(adp_api_request_duration_seconds_count{job=\"action-delay-api\",host=\"action-delay-api\"}[5m]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "US"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "B",
+          "expr": "sum(rate(adp_api_request_duration_seconds_count{job=\"action-delay-api\",host=\"action-delay-api-nl\",status=~\"5..\"}[5m])) * 60 or 0 * sum(rate(adp_api_request_duration_seconds_count{job=\"action-delay-api\",host=\"action-delay-api-nl\"}[5m]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "NL"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "C",
+          "expr": "sum(rate(adp_api_request_duration_seconds_count{job=\"action-delay-api\",host=~\"sgp-.*\",status=~\"5..\"}[5m])) * 60 or 0 * sum(rate(adp_api_request_duration_seconds_count{job=\"action-delay-api\",host=~\"sgp-.*\"}[5m]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "Singapore"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMax": 1
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "US"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e0812b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Singapore"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c45fb0"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "gridPos": {
+        "x": 8,
+        "y": 23,
+        "w": 8,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "Results stored per second",
+      "description": "New rows in ClickHouse. All three should move together.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "sum(rate(ClickHouseProfileEvents_InsertedRows{instance=\"action-delay-api:9363\"}[5m]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "US"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "B",
+          "expr": "sum(rate(ClickHouseProfileEvents_InsertedRows{instance=\"action-delay-api-nl:9364\"}[5m]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "NL"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "C",
+          "expr": "sum(rate(ClickHouseProfileEvents_InsertedRows{instance=~\"sgp-.*-core:9364\"}[5m]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "Singapore"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMax": 1
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "US"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e0812b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Singapore"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c45fb0"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "gridPos": {
+        "x": 16,
+        "y": 23,
+        "w": 8,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "Errors in the logs",
+      "description": "By program, on all servers.",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "fleet-victorialogs"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "fleet-victorialogs"
+          },
+          "refId": "A",
+          "expr": "app:~\"^(action-delay-api|adp-)\" level:in(error, fatal) | stats by (app) count() errors",
+          "editorMode": "code",
+          "queryType": "statsRange",
+          "legendFormat": "{{app}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 70,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisSoftMax": 1
+          },
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 10,
+        "h": 9
+      },
+      "type": "table",
+      "title": "Alerts",
+      "description": "Alerts of the three servers, the workers and the databases that are firing now.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "max by (alertname,instance,severity) (ALERTS{alertstate=\"firing\",instance=~\"action-delay-api(-nl)?:.*|sgp-.*-core:.*\"} or ALERTS{alertstate=\"firing\",alertname=~\"Adp.*|Log.*\"})",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true
+            },
+            "indexByName": {
+              "alertname": 0,
+              "instance": 1,
+              "severity": 2
+            },
+            "renameByName": {
+              "alertname": "Alert",
+              "instance": "Server",
+              "severity": "Severity"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": false
+          },
+          "noValue": "No alert is firing"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 18,
+      "gridPos": {
+        "x": 10,
+        "y": 31,
+        "w": 14,
+        "h": 9
+      },
+      "type": "logs",
+      "title": "Newest errors",
+      "description": "From all programs of the Action Delay API.",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "fleet-victorialogs"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "fleet-victorialogs"
+          },
+          "refId": "A",
+          "expr": "app:~\"^(action-delay-api|adp-)\" level:in(error, fatal)",
+          "editorMode": "code",
+          "queryType": "instant",
+          "maxLines": 50
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false,
+        "sortOrder": "Descending"
+      }
+    }
+  ]
+}

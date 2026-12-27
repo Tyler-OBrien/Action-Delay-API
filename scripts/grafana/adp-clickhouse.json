@@ -1,0 +1,1512 @@
+{
+  "uid": "adp-clickhouse",
+  "title": "Action Delay API / ClickHouse",
+  "description": "The database with all results, on US, NL and Singapore. Each has its own full copy.",
+  "tags": [
+    "action-delay-api",
+    "clickhouse"
+  ],
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": true,
+  "refresh": "1m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timezone": "",
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "action-delay-api"
+      ],
+      "title": "Action Delay API",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "Running since",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "time() * 1000 - ClickHouseAsyncMetrics_Uptime{instance=\"action-delay-api:9363\"} * 1000",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "US"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "B",
+          "expr": "time() * 1000 - ClickHouseAsyncMetrics_Uptime{instance=\"action-delay-api-nl:9364\"} * 1000",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "NL"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "C",
+          "expr": "time() * 1000 - ClickHouseAsyncMetrics_Uptime{instance=~\"sgp-.*-core:9364\"} * 1000",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "Singapore"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "time:YYYY-MM-DD HH:mm",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "vertical"
+      }
+    },
+    {
+      "id": 2,
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "Disk used",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "ClickHouseAsyncMetrics_DiskUsed{instance=\"action-delay-api:9363\",disk=\"default\"} / (ClickHouseAsyncMetrics_DiskUsed{instance=\"action-delay-api:9363\",disk=\"default\"} + ClickHouseAsyncMetrics_DiskAvailable{instance=\"action-delay-api:9363\",disk=\"default\"})",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "US"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "B",
+          "expr": "ClickHouseAsyncMetrics_DiskUsed{instance=\"action-delay-api-nl:9364\",disk=\"default\"} / (ClickHouseAsyncMetrics_DiskUsed{instance=\"action-delay-api-nl:9364\",disk=\"default\"} + ClickHouseAsyncMetrics_DiskAvailable{instance=\"action-delay-api-nl:9364\",disk=\"default\"})",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "NL"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "C",
+          "expr": "ClickHouseAsyncMetrics_DiskUsed{instance=~\"sgp-.*-core:9364\",disk=\"default\"} / (ClickHouseAsyncMetrics_DiskUsed{instance=~\"sgp-.*-core:9364\",disk=\"default\"} + ClickHouseAsyncMetrics_DiskAvailable{instance=~\"sgp-.*-core:9364\",disk=\"default\"})",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "Singapore"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 0.9
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "vertical"
+      }
+    },
+    {
+      "id": 3,
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "Rows in the tables",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "ClickHouseAsyncMetrics_TotalRowsOfMergeTreeTables{instance=\"action-delay-api:9363\"}",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "US"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "B",
+          "expr": "ClickHouseAsyncMetrics_TotalRowsOfMergeTreeTables{instance=\"action-delay-api-nl:9364\"}",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "NL"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "C",
+          "expr": "ClickHouseAsyncMetrics_TotalRowsOfMergeTreeTables{instance=~\"sgp-.*-core:9364\"}",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "Singapore"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value_and_name",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "vertical"
+      }
+    },
+    {
+      "id": 4,
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 8,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "Rows stored per second",
+      "description": "All three should move together.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "sum(rate(ClickHouseProfileEvents_InsertedRows{instance=\"action-delay-api:9363\"}[5m]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "US"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "B",
+          "expr": "sum(rate(ClickHouseProfileEvents_InsertedRows{instance=\"action-delay-api-nl:9364\"}[5m]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "NL"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "C",
+          "expr": "sum(rate(ClickHouseProfileEvents_InsertedRows{instance=~\"sgp-.*-core:9364\"}[5m]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "Singapore"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMax": 1
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "US"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e0812b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Singapore"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c45fb0"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "gridPos": {
+        "x": 8,
+        "y": 4,
+        "w": 8,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "Questions per second",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "sum(rate(ClickHouseProfileEvents_SelectQuery{instance=\"action-delay-api:9363\"}[5m]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "US"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "B",
+          "expr": "sum(rate(ClickHouseProfileEvents_SelectQuery{instance=\"action-delay-api-nl:9364\"}[5m]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "NL"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "C",
+          "expr": "sum(rate(ClickHouseProfileEvents_SelectQuery{instance=~\"sgp-.*-core:9364\"}[5m]))",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "Singapore"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMax": 1
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "US"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e0812b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Singapore"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c45fb0"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "gridPos": {
+        "x": 16,
+        "y": 4,
+        "w": 8,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "Average time per question",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "sum(rate(ClickHouseProfileEvents_SelectQueryTimeMicroseconds{instance=\"action-delay-api:9363\"}[5m])) / sum(rate(ClickHouseProfileEvents_SelectQuery{instance=\"action-delay-api:9363\"}[5m]) > 0) / 1e6",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "US"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "B",
+          "expr": "sum(rate(ClickHouseProfileEvents_SelectQueryTimeMicroseconds{instance=\"action-delay-api-nl:9364\"}[5m])) / sum(rate(ClickHouseProfileEvents_SelectQuery{instance=\"action-delay-api-nl:9364\"}[5m]) > 0) / 1e6",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "NL"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "C",
+          "expr": "sum(rate(ClickHouseProfileEvents_SelectQueryTimeMicroseconds{instance=~\"sgp-.*-core:9364\"}[5m])) / sum(rate(ClickHouseProfileEvents_SelectQuery{instance=~\"sgp-.*-core:9364\"}[5m]) > 0) / 1e6",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "Singapore"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "US"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e0812b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Singapore"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c45fb0"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 8,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "Failed questions and inserts per minute",
+      "description": "Should be 0.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "sum(rate(ClickHouseProfileEvents_FailedQuery{instance=\"action-delay-api:9363\"}[5m])) * 60",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "US"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "B",
+          "expr": "sum(rate(ClickHouseProfileEvents_FailedQuery{instance=\"action-delay-api-nl:9364\"}[5m])) * 60",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "NL"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "C",
+          "expr": "sum(rate(ClickHouseProfileEvents_FailedQuery{instance=~\"sgp-.*-core:9364\"}[5m])) * 60",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "Singapore"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMax": 1
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "US"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e0812b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Singapore"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c45fb0"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "gridPos": {
+        "x": 8,
+        "y": 12,
+        "w": 8,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "Memory",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "ClickHouseAsyncMetrics_MemoryResident{instance=\"action-delay-api:9363\"}",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "US"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "B",
+          "expr": "ClickHouseAsyncMetrics_MemoryResident{instance=\"action-delay-api-nl:9364\"}",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "NL"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "C",
+          "expr": "ClickHouseAsyncMetrics_MemoryResident{instance=~\"sgp-.*-core:9364\"}",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "Singapore"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "US"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e0812b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Singapore"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c45fb0"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "gridPos": {
+        "x": 16,
+        "y": 12,
+        "w": 8,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "Parts in the fullest partition",
+      "description": "Many parts mean that merging can't keep up. Above 1,000, inserts slow down.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "ClickHouseAsyncMetrics_MaxPartCountForPartition{instance=\"action-delay-api:9363\"}",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "US"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "B",
+          "expr": "ClickHouseAsyncMetrics_MaxPartCountForPartition{instance=\"action-delay-api-nl:9364\"}",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "NL"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "C",
+          "expr": "ClickHouseAsyncMetrics_MaxPartCountForPartition{instance=~\"sgp-.*-core:9364\"}",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "Singapore"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMax": 1
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "US"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e0812b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Singapore"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c45fb0"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 8,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "Processor",
+      "description": "Processors in use.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "sum(rate(ClickHouseProfileEvents_UserTimeMicroseconds{instance=\"action-delay-api:9363\"}[5m]) + rate(ClickHouseProfileEvents_SystemTimeMicroseconds{instance=\"action-delay-api:9363\"}[5m])) / 1e6",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "US"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "B",
+          "expr": "sum(rate(ClickHouseProfileEvents_UserTimeMicroseconds{instance=\"action-delay-api-nl:9364\"}[5m]) + rate(ClickHouseProfileEvents_SystemTimeMicroseconds{instance=\"action-delay-api-nl:9364\"}[5m])) / 1e6",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "NL"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "C",
+          "expr": "sum(rate(ClickHouseProfileEvents_UserTimeMicroseconds{instance=~\"sgp-.*-core:9364\"}[5m]) + rate(ClickHouseProfileEvents_SystemTimeMicroseconds{instance=~\"sgp-.*-core:9364\"}[5m])) / 1e6",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "Singapore"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMax": 1
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "US"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e0812b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Singapore"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c45fb0"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "gridPos": {
+        "x": 8,
+        "y": 20,
+        "w": 8,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "Merges",
+      "description": "Running at that moment.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "ClickHouseMetrics_Merge{instance=\"action-delay-api:9363\"}",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "US"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "B",
+          "expr": "ClickHouseMetrics_Merge{instance=\"action-delay-api-nl:9364\"}",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "NL"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "C",
+          "expr": "ClickHouseMetrics_Merge{instance=~\"sgp-.*-core:9364\"}",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "Singapore"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMax": 1
+          },
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "US"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e0812b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Singapore"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c45fb0"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "gridPos": {
+        "x": 16,
+        "y": 20,
+        "w": 8,
+        "h": 8
+      },
+      "type": "timeseries",
+      "title": "Size of the tables",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "JiVXmw9nz"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "A",
+          "expr": "ClickHouseAsyncMetrics_TotalBytesOfMergeTreeTables{instance=\"action-delay-api:9363\"}",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "US"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "B",
+          "expr": "ClickHouseAsyncMetrics_TotalBytesOfMergeTreeTables{instance=\"action-delay-api-nl:9364\"}",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "NL"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "JiVXmw9nz"
+          },
+          "refId": "C",
+          "expr": "ClickHouseAsyncMetrics_TotalBytesOfMergeTreeTables{instance=~\"sgp-.*-core:9364\"}",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "legendFormat": "Singapore"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "decbytes",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "US"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e0812b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Singapore"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c45fb0"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    }
+  ]
+}
