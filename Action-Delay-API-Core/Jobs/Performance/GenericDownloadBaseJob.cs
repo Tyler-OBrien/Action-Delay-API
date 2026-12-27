@@ -52,7 +52,8 @@ namespace Action_Delay_API_Core.Jobs.Performance
             var listOfJobNames = new List<string>(prefetchJobData.Select(job => job.InternalJobName));
             var prefetchJobLocsData = await _dbContext.JobLocations.AsTracking().Where(job => listOfJobNames.Contains(job.InternalJobName)).ToListAsync();
 
-            var getDownloadTasks = _config.PerfConfig!.BasicDownloadJobList;
+            var startedUtc = DateTime.UtcNow;
+            var getDownloadTasks = _config.PerfConfig!.BasicDownloadJobList.Where(job => job.IsDue(startedUtc)).ToList();
 
             var schedule = new PerfSplaySchedule(_config.PerfConfig!, RunLocations, DateTime.UtcNow);
 

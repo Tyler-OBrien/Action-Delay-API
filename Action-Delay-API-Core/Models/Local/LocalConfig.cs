@@ -160,6 +160,11 @@ namespace Action_Delay_API_Core.Models.Local
 
         // Fire at the start of the run instead of taking a slot in the minute, e.g. for cold start tests.
         public bool DisableSplay { get; set; }
+
+        // For targets billed or limited per request, aligned to the clock: 10 runs at :00, :10, :20. Null = every minute.
+        public int? RunEveryMinutes { get; set; }
+
+        public bool IsDue(DateTime nowUtc) => nowUtc.Ticks / TimeSpan.TicksPerMinute % Math.Max(1, RunEveryMinutes ?? 1) == 0;
     }
 
 

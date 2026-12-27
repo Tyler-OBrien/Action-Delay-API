@@ -49,6 +49,13 @@ public class PerfSplayTests
         Assert.True(sorted[^1] < TimeSpan.FromSeconds(45));
     }
 
+    [Theory]
+    [InlineData(null, 7, true)]
+    [InlineData(10, 20, true)]
+    [InlineData(10, 25, false)]
+    public void ATestWithAnIntervalRunsOnlyInItsMinutes(int? every, int minute, bool due) =>
+        Assert.Equal(due, new DownloadJobGeneric { RunEveryMinutes = every }.IsDue(new DateTime(2027, 1, 1, 12, minute, 1, DateTimeKind.Utc)));
+
     [Fact]
     public void RepeatedRequestsAreSpreadAcrossTheWindow()
     {
