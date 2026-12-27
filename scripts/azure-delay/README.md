@@ -34,6 +34,16 @@ A new Front Door answers 404 with `x-cache: CONFIG_NOCACHE` until it has reached
 
 The `azure-storage-enam-*` performance tests upload and download 10 kB in a storage account of their own (Standard LRS, East US, no public access), in a container named `perf` with a 10 kB file named `10kb`. Core signs every request in its headers with the account's key (`AzureStorageKey` of the test). Don't use a signed address (SAS) instead: addresses end up in error messages, which are public. The upload test also needs the header `x-ms-blob-type: BlockBlob`. Both run every 5 minutes.
 
+## Cosmos DB
+
+The `azure-cosmosdb-enam-containerapp` performance test reads one small item, `{"id": "1", "value": "..."}`, through the `/cosmos` address of the container app in `scripts/perf/containers/aspnet`. App and database are both in East US 2.
+
+- An account in the free tier (one per subscription: 1000 RU/s and 25 GB), with keys switched off (`disableLocalAuth`) and a total limit of 1000 RU/s, so it can't cost anything. Database `perf` with 400 RU/s, container `read-test` with the partition key `/id`.
+- The app signs in as itself (system-assigned identity) with the built-in role "Cosmos DB Built-in Data Reader" on just that container.
+- The app's settings: `COSMOS_ENDPOINT`, and `APIKEY_SHA256`, the SHA-256 of Core's key. Without the right key `/cosmos` answers 404.
+- Its image has a tag of its own, `cosmos`. `latest` is also used elsewhere.
+- In Core's settings the test has a `StartSecond`, so it doesn't share the small app with `azure-containerapp-uncached-hello-world`.
+
 ## Access
 
 Core signs in with the identity it already has for Azure DNS. Give it a custom role with these actions only, on just the profile and the firewall policy:
