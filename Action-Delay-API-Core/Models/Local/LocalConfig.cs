@@ -70,6 +70,8 @@ namespace Action_Delay_API_Core.Models.Local
         public VultrDelayConfig? VultrDelay { get; set; }
         public GoDaddyDelayConfig? GoDaddyDelay { get; set; }
         public FastlyPurgeDelayJobConfig? FastlyPurgeJob { get; set; }
+
+        public FastlyDelayConfig? FastlyDelay { get; set; }
         public BunnyEdgeScriptDelayJobConfig? BunnyEdgeScriptJob { get; set; }
         public BunnyEdgeRuleDelayJobConfig? BunnyEdgeRuleJob { get; set; }
         public BunnyUploadReplicationDelayJobConfig? BunnyUploadReplicationJob { get; set; }
@@ -504,6 +506,27 @@ namespace Action_Delay_API_Core.Models.Local
         public string Hostname { get; set; }
 
         // Every probe is billed, see BaseJob.RunEveryMinutes. Null = 5.
+        public int? RunEveryMinutes { get; set; }
+    }
+
+    /// <summary>The services in scripts/fastly-delay. One token for both jobs; each job is on when its section is there and not disabled.</summary>
+    public class FastlyDelayConfig
+    {
+        public string Token { get; set; }
+
+        public FastlyServiceDelayJobConfig? Config { get; set; }
+        public FastlyServiceDelayJobConfig? Dictionary { get; set; }
+    }
+
+    public class FastlyServiceDelayJobConfig : BaseConfig
+    {
+        public string ServiceId { get; set; }
+        public string Hostname { get; set; }
+
+        // Only for the dictionary job.
+        public string? DictionaryId { get; set; }
+
+        // Every probe is billed, see BaseJob.RunEveryMinutes. Null = 30 for the config, 20 for the dictionary.
         public int? RunEveryMinutes { get; set; }
     }
 

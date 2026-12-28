@@ -1,7 +1,7 @@
 // The sites, one per provider, and which page of another site matches the one being read.
 
-export type SiteKey = "cloudflare" | "bunny" | "google" | "aws" | "azure" | "vercel";
-export type Provider = "Cloudflare" | "Bunny" | "Google" | "AWS" | "Azure" | "Vercel";
+export type SiteKey = "cloudflare" | "bunny" | "google" | "aws" | "azure" | "vercel" | "fastly";
+export type Provider = "Cloudflare" | "Bunny" | "Google" | "AWS" | "Azure" | "Vercel" | "Fastly";
 
 /** `perf: false` for a provider without performance tests: its site has no page for them. */
 export const SITES: { key: SiteKey; name: string; provider: Provider; url: string; perf?: false }[] = [
@@ -11,10 +11,11 @@ export const SITES: { key: SiteKey; name: string; provider: Provider; url: strin
   { key: "aws", name: "AWS", provider: "AWS", url: "https://delay.aws.chaika.me" },
   { key: "azure", name: "Azure", provider: "Azure", url: "https://delay.azure.chaika.me" },
   { key: "vercel", name: "Vercel", provider: "Vercel", url: "https://delay.vercel.chaika.me" },
+  { key: "fastly", name: "Fastly", provider: "Fastly", url: "https://delay.fastly.chaika.me" },
 ];
 
 /** Compared with the others, with their job pages on the main site, but no site of their own and not in the switcher. */
-export const GUESTS = ["Fastly", "Vultr", "GoDaddy"] as const;
+export const GUESTS = ["Vultr", "GoDaddy"] as const;
 export type ComparedProvider = Provider | (typeof GUESTS)[number];
 
 /** The API's job types that measure how long a change takes. */
@@ -73,6 +74,7 @@ export const SAME_CHANGE: { title: string; jobs: { provider: ComparedProvider; j
       { provider: "Cloudflare", job: "pagerule", what: "Page Rule" },
       { provider: "Bunny", job: "bunnyedgerule", what: "Edge Rule" },
       { provider: "Google", job: "googlelb", what: "Load balancer URL map" },
+      { provider: "Fastly", job: "fastlyconfig", what: "New service version" },
     ],
   },
 ];

@@ -28,24 +28,24 @@ const { current } = Astro.props;
 
 	ul {
 		display: flex;
-		gap: min(1.5rem, 3.2vw);
+		gap: 1.5rem;
 		max-width: 83rem;
 		margin: 0 auto;
 		padding: 0 1.5rem;
 		list-style: none;
 	}
 
-	/* All six have to fit on a phone. */
-	@media (max-width: 28em) {
+	/* All seven have to fit on a phone. */
+	@media (max-width: 34em) {
 		.wide {
 			display: none;
 		}
-	}
 
-	@media (max-width: 22em) {
 		ul {
-			gap: 0.4rem;
-			padding: 0 0.6rem;
+			gap: 0;
+			justify-content: space-between;
+			padding: 0 0.75rem;
+			font-size: min(1em, 3.5vw);
 		}
 	}
 

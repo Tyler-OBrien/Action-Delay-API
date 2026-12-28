@@ -71,6 +71,11 @@ const AI_CATALOG = {
           "how long does a Vercel cache purge take",
           "how has Vercel firewall rule delay changed over the last month",
         ],
+        fastly: [
+          "how long does a Fastly service update take to go live right now",
+          "how long does a Fastly purge take",
+          "how fast is Fastly Compute",
+        ],
       }),
     },
     {

@@ -5,7 +5,7 @@ const { matchingPath, SAME_CHANGE, SITES } = await import('../src/data/sites.ts'
 const cases = [
   ['/', 'Bunny', '/'], ['/delay/', 'Google', '/delay/'], ['/delay', 'Google', '/delay/'], ['/delay/overview/', 'Bunny', '/delay/overview/'],
   ['/job/dns/', 'Google', '/job/googledns/'], ['/job/googledns', 'Cloudflare', '/job/dns/'], ['/job/bunnyshieldrule/', 'Google', '/job/googlearmor/'],
-  ['/job/purge/', 'Google', '/job/googlepurge/'], ['/job/googlelb/', 'Cloudflare', '/job/pagerule/'], ['/job/bunnyedgerule/', 'AWS', '/delay/'], ['/job/fastlypurge/', 'Bunny', '/job/bunnypurge/'], ['/job/azuredns/', 'Bunny', '/job/bunnydns/'], ['/job/googlelb/', 'Vercel', '/delay/'], ['/job/vultrdns/', 'AWS', '/job/awsdns/'], ['/job/godaddydns/', 'Bunny', '/job/bunnydns/'],
+  ['/job/purge/', 'Google', '/job/googlepurge/'], ['/job/googlelb/', 'Cloudflare', '/job/pagerule/'], ['/job/bunnyedgerule/', 'AWS', '/delay/'], ['/job/fastlypurge/', 'Bunny', '/job/bunnypurge/'], ['/job/azuredns/', 'Bunny', '/job/bunnydns/'], ['/job/googlelb/', 'Vercel', '/delay/'], ['/job/pagerule/', 'Fastly', '/job/fastlyconfig/'], ['/job/fastlydictionary/', 'Cloudflare', '/delay/'], ['/job/dns/', 'Fastly', '/delay/'], ['/job/vultrdns/', 'AWS', '/job/awsdns/'], ['/job/godaddydns/', 'Bunny', '/job/bunnydns/'],
   ['/job/worker/', 'AWS', '/job/awsfunction/'], ['/job/awswaf/', 'Bunny', '/job/bunnyshieldrule/'], ['/job/awsfunction/', 'Google', '/delay/'],
   ['/job/vercelpurge/', 'Cloudflare', '/job/purge/'], ['/job/purgetag/', 'Vercel', '/job/vercelpurge/'], ['/perf/', 'Vercel', '/perf/'], ['/job/googlepurge/', 'Azure', '/job/azurepurge/'], ['/job/azurefirewall/', 'Cloudflare', '/job/waf/'], ['/job/worker/', 'Azure', '/delay/'],
   ['/perf/googlecloud-run-uncached-hello-world/', 'Cloudflare', '/perf/'], ['/locations/AMS/', 'Bunny', '/locations/'],
@@ -14,7 +14,7 @@ const cases = [
 for (const [from, to, expected] of cases) assert.equal(matchingPath(from, to), expected, `${from} to ${to}`);
 
 for (const { title, jobs } of SAME_CHANGE) assert(jobs.some((j) => j.provider === 'Cloudflare'), `${title} needs a Cloudflare job`);
-assert.deepEqual(SITES.map((s) => s.key), ['cloudflare', 'bunny', 'google', 'aws', 'azure', 'vercel']);
+assert.deepEqual(SITES.map((s) => s.key), ['cloudflare', 'bunny', 'google', 'aws', 'azure', 'vercel', 'fastly']);
 
 // Without the build's setting this is the main site, which has every page
 const { isMain, notOnThisSite, ownPerfTest, DELAY_TYPE } = await import('../src/lib/provider.ts');

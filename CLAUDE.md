@@ -127,7 +127,7 @@ All config lives under `"Base"` in `appsettings.json`. Each job type has its own
 - `VercelAPIBroker` — Vercel DNS; cache purges and firewall rules of one small test project (`scripts/vercel-delay`). The free plan pauses the account past 1 million requests a month
 - `VultrAPIBroker` — Vultr DNS, over IPv4 because the key only works from listed addresses
 - `GoDaddyAPIBroker` — GoDaddy DNS, one call per run because an account gets 20,000 a month. The token lasts a year at most
-- `FastlyBroker` — purges by URL. Fastly takes these without a token, so there is none
+- `FastlyBroker` — purges by URL (Fastly takes these without a token), and changes two small services (`scripts/fastly-delay`): a new version with one line changed, and a dictionary value. Fastly keeps every version for good
 - `ColoDataBroker` — fetches Cloudflare PoP/colo metadata
 
 ### Adding a New Propagation Job

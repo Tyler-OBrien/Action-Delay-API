@@ -17,7 +17,7 @@ const changes = forSite({
   bunny: "DNS, edge rules, edge scripts, cache purges and more",
   google: "Cloud DNS, load balancers, Cloud Armor and cache purges",
   aws: "Route 53, CloudFront functions, WAF rules and cache purges",
-  azure: "DNS, Front Door purges and firewall rules", vercel: "DNS, cache purges and firewall rules",
+  azure: "DNS, Front Door purges and firewall rules", vercel: "DNS, cache purges and firewall rules", fastly: "service configs, dictionaries, cache purges and log delivery",
 });
 ---
 
@@ -26,7 +26,7 @@ const changes = forSite({
   description={`Live propagation-delay status for ${PROVIDER} configuration changes, measured from distributed probe locations worldwide.`}
   structured={[
     { "@type": "WebSite", name: SITE_NAME, url: `${SITE_URL}/`, description: SITE_DESCRIPTION },
-    { "@type": "Dataset", name: `${PROVIDER} configuration propagation delay`, description: SITE_SUMMARY, url: `${SITE_URL}/`, isAccessibleForFree: true, temporalCoverage: forSite({ cloudflare: "2023-07/..", bunny: "2024-11/..", google: "2026-07/..", aws: "2026-12/..", azure: "2026-12/..", vercel: "2026-12/.." }), distribution: [{ "@type": "DataDownload", encodingFormat: "application/json", contentUrl: `${API_URL}/v2/jobs/type/${DELAY_TYPE}` }] },
+    { "@type": "Dataset", name: `${PROVIDER} configuration propagation delay`, description: SITE_SUMMARY, url: `${SITE_URL}/`, isAccessibleForFree: true, temporalCoverage: forSite({ cloudflare: "2023-07/..", bunny: "2024-11/..", google: "2026-07/..", aws: "2026-12/..", azure: "2026-12/..", vercel: "2026-12/..", fastly: "2026-12/.." }), distribution: [{ "@type": "DataDownload", encodingFormat: "application/json", contentUrl: `${API_URL}/v2/jobs/type/${DELAY_TYPE}` }] },
   ]}
 >
   <div class="stack gap-20">

@@ -68,6 +68,15 @@ const VERCEL_CATEGORIES: DelayCategory[] = [
   { key: "rules", name: "Firewall", items: [{ jobName: "vercelfirewall", name: "Firewall Rule Update Delay" }] },
 ];
 
+const FASTLY_CATEGORIES: DelayCategory[] = [
+  { key: "config", name: "Service Config", items: [
+    { jobName: "fastlyconfig", name: "Config Update Delay" },
+    { jobName: "fastlydictionary", name: "Dictionary Update Delay" },
+  ] },
+  { key: "cache", name: "Cache", items: [{ jobName: "fastlypurge", name: "Purge by URL Delay" }] },
+  { key: "logging", name: "Logging", items: [{ jobName: "fastlylogs", name: "Log Delivery Delay" }] },
+];
+
 /** Ordered delay-job categories. `jobName` here is the job's internalJobName. */
 const CLOUDFLARE_CATEGORIES: DelayCategory[] = [
   {
@@ -125,9 +134,10 @@ const CLOUDFLARE_CATEGORIES: DelayCategory[] = [
 ];
 
 /** The categories of the provider this site is about. */
-export const DELAY_CATEGORIES = forSite({ cloudflare: CLOUDFLARE_CATEGORIES, bunny: BUNNY_CATEGORIES, google: GOOGLE_CATEGORIES, aws: AWS_CATEGORIES, azure: AZURE_CATEGORIES, vercel: VERCEL_CATEGORIES });
+export const DELAY_CATEGORIES = forSite({ cloudflare: CLOUDFLARE_CATEGORIES, bunny: BUNNY_CATEGORIES, google: GOOGLE_CATEGORIES, aws: AWS_CATEGORIES, azure: AZURE_CATEGORIES, vercel: VERCEL_CATEGORIES, fastly: FASTLY_CATEGORIES });
 
 const GOOGLE_PROPAGATION = ["googledns", "googlearmor", "googlelb", "googlepurge"];
+const FASTLY_PROPAGATION = ["fastlyconfig", "fastlydictionary", "fastlypurge"];
 
 /**
  * Delay jobs that measure config propagation to the edge: the subclasses of
@@ -138,13 +148,14 @@ const GOOGLE_PROPAGATION = ["googledns", "googlearmor", "googlelb", "googlepurge
  * are kept out of fleet-wide and regional aggregates.
  */
 export const PROPAGATION_DELAY_JOBS = new Set<string>(forSite({
-  // The main site had the Google jobs before they got a site of their own, and the providers without a site have no other
-  cloudflare: ["worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "purgetag", "customhostnames", "fastlypurge", "vultrdns", "godaddydns", ...GOOGLE_PROPAGATION],
+  // The main site had the Google and Fastly jobs before they got sites of their own, and the providers without a site have no other
+  cloudflare: ["worker", "wfp", "dns", "dnsfree", "waf", "pagerule", "purge", "purgetag", "customhostnames", ...FASTLY_PROPAGATION, "vultrdns", "godaddydns", ...GOOGLE_PROPAGATION],
   bunny: ["bunnydns", "bunnyedgerule", "bunnyedgescript", "bunnypurge", "bunnystoragereplication", "bunnyshieldrule"],
   google: GOOGLE_PROPAGATION,
   aws: ["awsdns", "awsfunction", "awswaf", "awspurge"],
   azure: ["azuredns", "azurepurge", "azurefirewall"],
   vercel: ["verceldns", "vercelpurge", "vercelfirewall"],
+  fastly: FASTLY_PROPAGATION,
 }));
 
 /** Jobs that exist in the API but should never be shown to users. */

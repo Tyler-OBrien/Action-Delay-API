@@ -31,6 +31,10 @@ export const SITE_SUMMARY = forSite({
   vercel: "Action-Delay-API makes a real change through the Vercel API every few minutes (a DNS record, a cache purge by tag, a " +
     "firewall rule) and times how long it takes to become visible from probe locations around the " +
     "world. It is independently run and not a Vercel product.",
+  fastly: "Action-Delay-API makes a real change through the Fastly API every few minutes (a new version of a service, a " +
+    "dictionary value, a cache purge) and times how long it takes to become visible from probe locations around the " +
+    "world. It also measures log delivery and response times of Compute, the CDN, KV storage and Object Storage. It is " +
+    "independently run and not a Fastly product.",
 });
 
 /** The public API. It is read-only, needs no key and answers JSON. */

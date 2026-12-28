@@ -18,6 +18,7 @@ pnpm build:google     # The same for the Google Cloud site (delay.gcp.chaika.me)
 pnpm build:aws        # The same for the AWS site (delay.aws.chaika.me)
 pnpm build:azure      # The same for the Azure site (delay.azure.chaika.me)
 pnpm build:vercel     # The same for the Vercel site (delay.vercel.chaika.me)
+pnpm build:fastly     # The same for the Fastly site (delay.fastly.chaika.me)
 pnpm build:bunny      # The same for the Bunny site (delay.bunny.chaika.me), into ./dist-bunny
 pnpm deploy:bunny     # Upload and publish ./dist-bunny (needs the bunny CLI, signed in)
 pnpm preview          # Preview production build locally
@@ -36,20 +37,20 @@ pnpm pagespreview     # Preview via Wrangler (simulates CF Pages environment)
 - `plotly.js-basic-dist-min` is bundled inline (not external) due to SSR/Vite requirements — configured in `astro.config.mjs` under `vite.ssr.noExternal`
 - All Preact graph components must use `client:only="preact"` directive
 
-**Six sites from this code:** delay.chaika.me (Cloudflare), delay.gcp.chaika.me (Google Cloud, Worker `action-delay-api-website-google`),
+**Seven sites from this code:** delay.chaika.me (Cloudflare), delay.gcp.chaika.me (Google Cloud, Worker `action-delay-api-website-google`),
 delay.aws.chaika.me (AWS, Worker `action-delay-api-website-aws`), delay.azure.chaika.me (Azure, Worker `action-delay-api-website-azure`), delay.vercel.chaika.me (Vercel, Worker
-`action-delay-api-website-vercel`) and delay.bunny.chaika.me (Bunny Edge Scripting, see "Deployment").
-`CLOUDFLARE_ENV=google`, `aws`, `azure`, `vercel` or `bunny` at build time sets `__SITE__` (and picks `[env.*]` in `wrangler.toml`);
-`src/lib/provider.ts` turns that into `isMain`, `forSite({ cloudflare, bunny, google, aws, azure, vercel })`, `PROVIDER`, `API_URL`,
+`action-delay-api-website-vercel`), delay.fastly.chaika.me (Fastly, Worker `action-delay-api-website-fastly`) and delay.bunny.chaika.me (Bunny Edge Scripting, see "Deployment").
+`CLOUDFLARE_ENV=google`, `aws`, `azure`, `vercel`, `fastly` or `bunny` at build time sets `__SITE__` (and picks `[env.*]` in `wrangler.toml`);
+`src/lib/provider.ts` turns that into `isMain`, `forSite({ cloudflare, bunny, google, aws, azure, vercel, fastly })`, `PROVIDER`, `API_URL`,
 `DELAY_TYPE` etc. Use those rather than writing "Cloudflare", `CloudflareDelay` or the API's address in a shared page. The others have status, delay,
 performance (`PerfOwn.astro`, the tests named after them, such as `googlecloud-` or `azure-`; a site without any has no page, see `HAS_PERF`), locations (no PoP or routing columns) and about; `notOnThisSite`
 lists what they answer with a 404. Texts for agents, sitemap and icons (`public/og-*.png`, `public/*.webmanifest`) follow the same switch.
 
-**Switcher:** `SiteSwitcher.astro` (Cloudflare | Bunny | Google Cloud | AWS | Azure | Vercel, above the menu) links each page to the matching one on the other sites
+**Switcher:** `SiteSwitcher.astro` (Cloudflare | Bunny | Google Cloud | AWS | Azure | Vercel | Fastly, above the menu) links each page to the matching one on the other sites
 (`matchingPath` in `src/data/sites.ts`; a job goes to the same change's job, see `SAME_CHANGE`). Checks: `pnpm test:sites`.
 
-**Slow changes:** load balancer, Cloud Armor and Front Door changes take minutes, so `SLOW_CHANGES` in `data/jobHealth.ts` keeps showing their last finished
-run until one in progress passes 5 minutes (15 for Front Door).
+**Slow changes:** load balancer, Cloud Armor, Front Door and Fastly service changes take up to minutes, so `SLOW_CHANGES` in `data/jobHealth.ts` keeps showing their last finished
+run until one in progress passes 5 minutes (15 for Front Door, 3 for Fastly).
 
 **Cron** is measured as the time since its previous run; its delay is what's over a minute. Use `jobDuration` (`lib/duration.ts`) for any delay job's time.
 
@@ -306,8 +307,8 @@ All requests go to `https://delay.cloudflare.chaika.me`. Key endpoints:
 ## Deployment
 
 - Deploys to Cloudflare Workers (not Pages) via `wrangler.toml`
-- **`pnpm exec wrangler deploy` deploys whichever site was built last.** Google: `pnpm build:google && pnpm exec wrangler deploy`, AWS, Azure and Vercel the same
-  with `build:aws`, `build:azure` and `build:vercel`, then `pnpm build` to put `dist` back. A change to shared code needs all six deploys
+- **`pnpm exec wrangler deploy` deploys whichever site was built last.** Google: `pnpm build:google && pnpm exec wrangler deploy`, AWS, Azure, Vercel and Fastly the same
+  with `build:aws`, `build:azure`, `build:vercel` and `build:fastly`, then `pnpm build` to put `dist` back. A change to shared code needs all seven deploys
 - **Bunny:** `pnpm build:bunny && pnpm deploy:bunny`. How that build differs, its edge rules, rollback and troubleshooting are in
   `README.md`. It has no edge cache, so `edgeCache()` keeps answers in the script's memory there
 - Bindings: `AI` (Workers AI) and the `ADP_GRAPHQL_URL` var, both used only by

@@ -68,3 +68,11 @@ routes = [ { pattern = "delay.vercel.chaika.me/*", zone_name = "chaika.me" } ]
 
 [env.vercel.vars]
 ADP_GRAPHQL_URL = "https://delay.cloudflare.chaika.me/api/internal/graphql"
+
+# The Fastly site (pnpm build:fastly), a route like the AWS one.
+[env.fastly]
+name = "action-delay-api-website-fastly"
+routes = [ { pattern = "delay.fastly.chaika.me/*", zone_name = "chaika.me" } ]
+
+[env.fastly.vars]
+ADP_GRAPHQL_URL = "https://delay.cloudflare.chaika.me/api/internal/graphql"

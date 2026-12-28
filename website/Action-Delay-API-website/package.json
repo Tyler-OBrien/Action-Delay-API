@@ -10,6 +10,7 @@
     "build:aws": "CLOUDFLARE_ENV=aws pnpm build",
     "build:azure": "CLOUDFLARE_ENV=azure pnpm build",
     "build:vercel": "CLOUDFLARE_ENV=vercel pnpm build",
+    "build:fastly": "CLOUDFLARE_ENV=fastly pnpm build",
     "build:bunny": "CLOUDFLARE_ENV=bunny pnpm build && node scripts/bunny.mjs bundle",
     "deploy:bunny": "node scripts/bunny.mjs deploy",
     "preview": "astro preview",
