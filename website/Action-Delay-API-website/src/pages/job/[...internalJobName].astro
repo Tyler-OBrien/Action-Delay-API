@@ -15,6 +15,7 @@ import HistoryTable from '../../components/HistoryTable.astro';
 import { dailyHistory, withLatestMedian } from '../../lib/history';
 import RunReplay from '../../components/displays/RunReplay.jsx';
 import Providers from '../../components/displays/Providers.astro';
+import { NEAREST_TEXT } from '../../lib/compare/propagation';
 import { PROPAGATION_DELAY_JOBS } from '../../data/jobCategories';
 import { providerChanges } from '../../lib/providers';
 import { API_URL, DELAY_TYPE, isMain, PROVIDER } from '../../lib/provider';
@@ -57,6 +58,7 @@ const enc = job.internalJobName;
 			<Hero title={job?.jobName} align="start">
 				<p>{job?.jobDescription}</p>
 				{["dns", "dnsfree"].includes(job.internalJobName) && <p>Machines that were asked shortly before a change can keep giving the old answer for up to about 30 seconds.</p>}
+				{NEAREST_TEXT.has(job.internalJobName) && <p>Since 28 December 2026 the new text comes from the nearest of our three servers, before that from one place.</p>}
 				<span role="status" id="websocket-conn-status">Live updates: disconnected</span>
 			</Hero>
 			<JobDetailHeader job={job} stats={quickAnalyticsData} type="job" showRangeSelector />

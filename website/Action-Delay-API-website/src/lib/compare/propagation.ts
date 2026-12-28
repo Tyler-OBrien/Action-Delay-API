@@ -1,4 +1,7 @@
 /** Delay jobs that measure the same thing at more than one provider, with original collection identifiers. */
+/** Purge tests whose text our own API serves. Azure's takes minutes, so where the text comes from makes no difference. */
+export const NEAREST_TEXT = new Set(['purge', 'purgetag', 'bunnypurge', 'fastlypurge', 'vercelpurge']);
+const NEAREST = ' Since 28 December 2026 the new text comes from the nearest of our three servers, before that from one place.';
 export const PROPAGATION_JOBS: Record<string, {label:string; purpose:string; context:string}> = {
   googledns: {label:'Google Cloud DNS', purpose:'dns-update', context:'Updates a TXT record and probes for the new value.'},
   awsdns: {label:'AWS Route 53', purpose:'dns-update', context:'Updates a TXT record and probes for the new value. Runs every 2 minutes.'},
@@ -17,14 +20,14 @@ export const PROPAGATION_JOBS: Record<string, {label:string; purpose:string; con
   bunnyedgerule: {label:'Bunny Edge Rules · Redirect', purpose:'redirect-update', context:'Updates a redirect target and probes for the new Location header.'},
   googlepurge: {label:'Google Cloud CDN · Purge', purpose:'purge', context:'Replaces a cached file, invalidates its URL and probes for the new text. Runs every 20 minutes.'},
   awspurge: {label:'AWS CloudFront · Purge', purpose:'purge', context:'Replaces a cached file, invalidates its path and probes for the new text. Runs every 20 minutes.'},
-  bunnypurge: {label:'Bunny · Purge by URL', purpose:'purge', context:'Changes a cached response, purges its URL and probes for the new text.'},
+  bunnypurge: {label:'Bunny · Purge by URL', purpose:'purge', context:`Changes a cached response, purges its URL and probes for the new text.${NEAREST}`},
   azurepurge: {label:'Azure Front Door · Purge', purpose:'purge', context:'Replaces a cached file, purges its path and probes for the new text. Runs every 20 minutes.'},
-  fastlypurge: {label:'Fastly · Purge by URL', purpose:'purge', context:'Replaces a cached file, purges its URL and probes for the new text. Runs every 5 minutes.'},
-  vercelpurge: {label:'Vercel · Purge by tag', purpose:'purge', context:'Replaces a cached file, purges its cache tag and probes for the new text. Runs every 30 minutes.'},
+  fastlypurge: {label:'Fastly · Purge by URL', purpose:'purge', context:`Replaces a cached file, purges its URL and probes for the new text. Runs every 5 minutes.${NEAREST}`},
+  vercelpurge: {label:'Vercel · Purge by tag', purpose:'purge', context:`Replaces a cached file, purges its cache tag and probes for the new text. Runs every 30 minutes.${NEAREST}`},
   azurefirewall: {label:'Azure Front Door WAF', purpose:'custom-rule-update', context:'Updates a rule blocking every header value but one, and probes with the new value until it gets through. Runs every 20 minutes.'},
   vercelfirewall: {label:'Vercel Firewall', purpose:'custom-rule-update', context:'Updates a rule blocking every header value but one, and probes with the new value until it gets through. Runs every 30 minutes.'},
-  purge: {label:'Cloudflare · Purge by URL', purpose:'purge', context:'Changes a cached response, purges its URL and probes for the new text.'},
-  purgetag: {label:'Cloudflare · Purge by tag', purpose:'purge', context:'Changes a cached response, purges its cache tag and probes for the new text.'},
+  purge: {label:'Cloudflare · Purge by URL', purpose:'purge', context:`Changes a cached response, purges its URL and probes for the new text.${NEAREST}`},
+  purgetag: {label:'Cloudflare · Purge by tag', purpose:'purge', context:`Changes a cached response, purges its cache tag and probes for the new text.${NEAREST}`},
   pagerule: {label:'Cloudflare Page Rules · Redirect', purpose:'redirect-update', context:'Updates a redirect target and probes for the new Location header. Polling intervals differ from Google Load Balancer.'},
   worker: {label:'Cloudflare Workers · Deploy', purpose:'deployment', context:'Updates a script that returns fixed text and probes for the new text.'},
   bunnyedgescript: {label:'Bunny Edge Scripting · Deploy', purpose:'deployment', context:'Updates a script that returns fixed text and probes for the new text.'},
