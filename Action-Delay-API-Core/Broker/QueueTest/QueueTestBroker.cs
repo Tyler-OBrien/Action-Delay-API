@@ -19,13 +19,19 @@ namespace Action_Delay_API_Core.Broker.QueueTest
             _logger = logger;
         }
 
-        public Task<Result<SentQueueMessage>> Send(string endpoint, string apiKey, CancellationToken token) =>
-            Ask<SentQueueMessage>(HttpMethod.Post, $"{endpoint}/send", apiKey, "Sending a queue message", token);
+        public Task<Result<SentQueueMessage>> SendMessage(string endpoint, string apiKey, string id, CancellationToken token) =>
+            Ask(HttpMethod.Post, $"{endpoint}/send?id={Uri.EscapeDataString(id)}", apiKey, "Sending a queue message",
+                async response => (await response.Content.ReadFromJsonAsync<SentQueueMessage>(token))!, token);
 
-        public Task<Result<ReceivedQueueMessage>> GetReceived(string endpoint, string apiKey, string messageId, CancellationToken token) =>
-            Ask<ReceivedQueueMessage>(HttpMethod.Get, $"{endpoint}/result?id={Uri.EscapeDataString(messageId)}", apiKey, "Looking up a queue message", token);
+        public Task<Result<SentQueueMessage>> RequestPage(string endpoint, string apiKey, string id, int attempt, CancellationToken token)
+        {
+            var sentAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var timer = Stopwatch.StartNew();
+            return Ask(HttpMethod.Get, $"{endpoint}/?id={Uri.EscapeDataString(id)}&attempt={attempt}", apiKey, "Asking Fastly for a page",
+                _ => Task.FromResult(new SentQueueMessage(sentAt, timer.Elapsed.TotalMilliseconds)), token);
+        }
 
-        private async Task<Result<T>> Ask<T>(HttpMethod method, string url, string apiKey, string what, CancellationToken token)
+        private async Task<Result<SentQueueMessage>> Ask(HttpMethod method, string url, string apiKey, string what, Func<HttpResponseMessage, Task<SentQueueMessage>> read, CancellationToken token)
         {
             var timer = Stopwatch.StartNew();
             try
@@ -34,7 +40,7 @@ namespace Action_Delay_API_Core.Broker.QueueTest
                 request.Headers.Add("APIKEY", apiKey);
                 using var response = await _httpClient.SendAsync(request, token);
                 if (response.IsSuccessStatusCode)
-                    return (await response.Content.ReadFromJsonAsync<T>(token))!;
+                    return await read(response);
 
                 var body = (await response.Content.ReadAsStringAsync(token)).Truncate(200);
                 _logger.LogCritical("{what}: answered {status}: {body}", what, (int)response.StatusCode, body);

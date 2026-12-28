@@ -4,21 +4,21 @@ using Action_Delay_API_Core.Models.Errors;
 using Action_Delay_API_Core.Models.Local;
 using Action_Delay_API_Core.Models.Services;
 using Action_Delay_API_Core.Services.Locations;
+using FluentResults;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Action_Delay_API_Core.Jobs.SimpleJob
 {
     /// <summary>
-    /// Sends one message to a Cloudflare queue and waits until its consumer has seen it. The Worker in
-    /// <c>scripts/queue-delay</c> takes both times, so asking for the result doesn't add to the delay.
+    /// Sends one message to a Cloudflare queue and waits until its consumer has seen it. The consumer, the Worker in
+    /// <c>scripts/queue-delay</c>, reports to our REST API (<c>/v2/externaljob/Arrivals</c>), which notes the time in this
+    /// job's row of the JobData table. The Worker takes both times, so neither the report nor our looking adds to the delay.
     /// A message that never arrives stays a run in progress.
     /// </summary>
     public class QueueDelayJob : BaseJob
     {
-        /// <summary>Failed look-ups in a row before the run counts as our failure: they say nothing about the queue.</summary>
-        public const int MaxFailedLookups = 10;
-
-        private readonly IQueueTestBroker _broker;
+        protected readonly IQueueTestBroker _broker;
 
         public QueueDelayJob(IQueueTestBroker broker, IOptions<LocalConfig> config, ILogger<QueueDelayJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider) : base(config, logger, clickHouse, dbContext, queue, locationProvider)
         {
@@ -35,15 +35,22 @@ namespace Action_Delay_API_Core.Jobs.SimpleJob
 
         protected virtual Models.Local.QueueDelayJob? Settings => _config.QueueDelayJob;
 
+        /// <summary>For a service that may lose what we send: how long to wait before sending it once more. Null never does.</summary>
+        protected virtual TimeSpan? ResendAfter => null;
+
+        protected virtual Task<Result<SentQueueMessage>> Send(string id, int attempt) =>
+            _broker.SendMessage(Settings!.Endpoint, Settings.API_Key, id, CancellationToken.None);
+
         public override async Task RunAction()
         {
-            var config = Settings!;
-
-            // A quiet queue seems to look for new messages about every 5 seconds. Always sending at the same second would
-            // measure one point of that cycle, and draw a slow wave as the two drift apart.
+            // A quiet queue seems to look for new messages about every 5 seconds, and Fastly sends its log every 5. Always
+            // sending at the same second would measure one point of that cycle, and draw a slow wave as the two drift apart.
             await Wait(TimeSpan.FromMilliseconds(Random.Shared.Next(5000)));
 
-            var send = await _broker.Send(config.Endpoint, config.API_Key, CancellationToken.None);
+            var id = Guid.NewGuid().ToString();
+            await ExpectArrival(id);
+
+            var send = await Send(id, attempt: 1);
             if (send.IsFailed)
                 throw send.Errors.FirstOrDefault() as CustomAPIError ?? new CustomAPIError("Failure sending a queue message");
 
@@ -51,30 +58,46 @@ namespace Action_Delay_API_Core.Jobs.SimpleJob
             JobData.CurrentRunStatus = Status.STATUS_UNDEPLOYED;
             await TrySave(true);
 
-            var received = await WaitUntilReceived(config, send.Value);
-            if (received.Attempts > 1)
-                throw new InvalidOperationException($"Message {send.Value.Id} took {received.Attempts} attempts to save, so when it first arrived is unknown");
+            var (receivedAt, attempt) = await WaitForArrival(id);
+            if (attempt > 1)
+                throw new InvalidOperationException($"Message {id} took {attempt} attempts to arrive, so when it first arrived is unknown");
 
-            JobData.CurrentRunLengthMs = (ulong)Math.Max(received.ReceivedAt - received.SentAt, 0);
+            JobData.CurrentRunLengthMs = (ulong)Math.Max(receivedAt - send.Value.SentAt, 0);
             JobData.CurrentRunStatus = Status.STATUS_DEPLOYED;
             await InsertRunResult();
         }
 
-        private async Task<ReceivedQueueMessage> WaitUntilReceived(Models.Local.QueueDelayJob config, SentQueueMessage message)
+        /// <summary>The API only takes an arrival with this id, while the metadata is empty.</summary>
+        private async Task ExpectArrival(string id)
+        {
+            var row = await _dbContext.GenericJobData.FirstOrDefaultAsync(data => data.JobName == InternalName);
+            if (row == null)
+                _dbContext.GenericJobData.Add(row = new GenericJobData { JobName = InternalName });
+            row.Value = id;
+            row.Metadata = "";
+            row.LastUpdated = DateTime.UtcNow;
+            await _dbContext.SaveChangesAsync();
+        }
+
+        private async Task<(long ReceivedAt, int Attempt)> WaitForArrival(string id)
         {
             var started = DateTime.UtcNow;
-            for (var failed = 0; ;)
+            var resendAt = ResendAfter;
+            while (true)
             {
                 var waited = DateTime.UtcNow - started;
                 await Wait(waited < TimeSpan.FromSeconds(15) ? TimeSpan.FromMilliseconds(500) : TimeSpan.FromSeconds(5));
 
-                var result = await _broker.GetReceived(config.Endpoint, config.API_Key, message.Id, CancellationToken.None);
-                if (result.IsSuccess && result.Value.Received)
-                    return result.Value;
+                // "<unix milliseconds> <attempt>", written by saveArrivals in the REST API
+                var arrival = await _dbContext.GenericJobData.AsNoTracking().Where(data => data.JobName == InternalName).Select(data => data.Metadata).SingleAsync();
+                if (arrival.Split(' ') is [var receivedAt, var attempt])
+                    return (long.Parse(receivedAt), int.Parse(attempt));
 
-                failed = result.IsSuccess ? 0 : failed + 1;
-                if (failed == MaxFailedLookups)
-                    throw new InvalidOperationException($"Could not look up message {message.Id}: {result.Errors.FirstOrDefault()?.Message}");
+                if (waited >= resendAt)
+                {
+                    await Send(id, attempt: 2);
+                    resendAt = waited + ResendAfter;
+                }
 
                 if (waited < TimeSpan.FromSeconds(15)) continue;
                 JobData.CurrentRunLengthMs = (ulong)waited.TotalMilliseconds;

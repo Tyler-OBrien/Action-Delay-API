@@ -92,6 +92,7 @@ namespace Action_Delay_API_Core.Models.Local
         public WorkerLogsDelayJob? WorkerLogsDelayJob { get; set; }
         public QueueDelayJob? QueueDelayJob { get; set; }
         public QueueDelayJob? AWSQueueDelayJob { get; set; }
+        public QueueDelayJob? FastlyLogDelayJob { get; set; }
 
         public CustomHostnamesDelayJob? CustomHostnamesDelayJob { get; set; }
         public CertificateRenewalDelayJob? CertRenewalDelayJob { get; set; }
@@ -309,7 +310,7 @@ namespace Action_Delay_API_Core.Models.Local
 
     }
 
-    /// <summary>The Worker in scripts/queue-delay, or the Lambda function in scripts/queue-delay-aws.</summary>
+    /// <summary>The Worker in scripts/queue-delay, the Lambda function in scripts/queue-delay-aws or the service in scripts/fastly-log-delay.</summary>
     public class QueueDelayJob : BaseConfig
     {
         // Without a slash at the end

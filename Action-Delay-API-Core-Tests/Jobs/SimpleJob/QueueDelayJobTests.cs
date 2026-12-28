@@ -1,5 +1,4 @@
 using Action_Delay_API_Core.Broker.QueueTest;
-using Action_Delay_API_Core.Jobs.SimpleJob;
 using Action_Delay_API_Core.Models.Database.Clickhouse;
 using Action_Delay_API_Core.Models.Database.Postgres;
 using Action_Delay_API_Core.Models.Errors;
@@ -17,77 +16,82 @@ namespace Action_Delay_API_Core_Tests.Jobs.SimpleJob;
 
 public class QueueDelayJobTests : IDisposable
 {
-    private readonly ActionDelayDatabaseContext _context = new(new DbContextOptionsBuilder<ActionDelayDatabaseContext>()
-        .UseInMemoryDatabase($"TestDb_{Guid.NewGuid()}").Options);
+    private readonly DbContextOptions<ActionDelayDatabaseContext> _database = new DbContextOptionsBuilder<ActionDelayDatabaseContext>()
+        .UseInMemoryDatabase($"TestDb_{Guid.NewGuid()}").Options;
+    private readonly ActionDelayDatabaseContext _context;
     private readonly Mock<IQueueTestBroker> _broker = new();
     private readonly Mock<IClickHouseService> _clickHouse = new();
+    private readonly List<string> _sentIds = [];
 
-    private static readonly ReceivedQueueMessage OnItsWay = new(false);
+    public QueueDelayJobTests() => _context = new ActionDelayDatabaseContext(_database);
 
-    private class InstantJob(IQueueTestBroker broker, IOptions<LocalConfig> config, IClickHouseService clickHouse, ActionDelayDatabaseContext context)
+    /// <summary>Doesn't wait. Before each look at the database, <paramref name="beforeLook"/> plays the REST API.</summary>
+    private class InstantJob(IQueueTestBroker broker, IOptions<LocalConfig> config, IClickHouseService clickHouse, ActionDelayDatabaseContext context, TimeSpan? resendAfter, Func<int, Task> beforeLook)
         : QueueJob(broker, config, Mock.Of<ILogger<QueueJob>>(), Mock.Of<IQueue>(), clickHouse, context, StaticLocationProvider.From(config))
     {
-        protected override Task Wait(TimeSpan time) => Task.CompletedTask;
+        private int _waits;
+        protected override TimeSpan? ResendAfter => resendAfter;
+
+        // The first wait is the one before sending
+        protected override Task Wait(TimeSpan time) => _waits++ == 0 ? Task.CompletedTask : beforeLook(_waits - 1);
     }
 
-    private InstantJob Job() => new(_broker.Object, Options.Create(new LocalConfig { QueueDelayJob = new QueueConfig { Endpoint = "https://queue.test", API_Key = "key" } }), _clickHouse.Object, _context);
+    private InstantJob Job(Func<int, Task> beforeLook, TimeSpan? resendAfter = null) =>
+        new(_broker.Object, Options.Create(new LocalConfig { QueueDelayJob = new QueueConfig { Endpoint = "https://queue.test", API_Key = "key" } }), _clickHouse.Object, _context, resendAfter, beforeLook);
 
-    private void Sends() => _broker.Setup(b => b.Send("https://queue.test", "key", It.IsAny<CancellationToken>()))
-        .ReturnsAsync(Result.Ok(new SentQueueMessage("abc", 1_000, 42)));
+    private void Sends() => _broker.Setup(b => b.SendMessage("https://queue.test", "key", Capture.In(_sentIds), It.IsAny<CancellationToken>()))
+        .ReturnsAsync(Result.Ok(new SentQueueMessage(1_000, 42)));
 
-    private void LooksUp(params Result<ReceivedQueueMessage>[] answers)
+    /// <summary>What the REST API's saveArrivals does, on a connection of its own.</summary>
+    private async Task Arrives(string arrival)
     {
-        var setup = _broker.SetupSequence(b => b.GetReceived("https://queue.test", "key", "abc", It.IsAny<CancellationToken>()));
-        foreach (var answer in answers) setup = setup.ReturnsAsync(answer);
+        await using var api = new ActionDelayDatabaseContext(_database);
+        var row = await api.GenericJobData.SingleAsync(data => data.JobName == "queue");
+        Assert.Equal((_sentIds[0], ""), (row.Value, row.Metadata)); // the row was ready before the message went out
+        row.Metadata = arrival;
+        await api.SaveChangesAsync();
     }
 
     private Task<JobData> Saved() => _context.JobData.AsNoTracking().SingleAsync();
 
     [Fact]
-    public async Task TheDelayIsTheTimeTheWorkerMeasuredAndFailedLookupsDoNotEndTheRun()
+    public async Task TheDelayIsTheTimeBetweenTheTwoReportedMoments()
     {
         Sends();
-        LooksUp(OnItsWay, Result.Fail("D1 is busy"), OnItsWay, new ReceivedQueueMessage(true, 1_000, 3_345, 1));
+        _context.GenericJobData.Add(new GenericJobData { JobName = "queue", Value = "the run before", Metadata = "900 1" });
+        await _context.SaveChangesAsync();
 
-        await Job().BaseRun();
+        await Job(look => look == 3 ? Arrives("3345 1") : Task.CompletedTask).BaseRun();
 
         var job = await Saved();
         Assert.Equal(("Deployed", 2_345UL), (job.CurrentRunStatus, job.CurrentRunLengthMs));
         _clickHouse.Verify(c => c.InsertRun(It.Is<ClickhouseJobRun>(run => run.RunLength == 2_345 && run.RunStatus == "Deployed" && run.ResponseLatency == 42),
             It.IsAny<List<ClickhouseJobLocationRun>>(), It.IsAny<ClickhouseAPIError?>()), Times.Once);
+        Assert.Single(_sentIds);
     }
 
     [Fact]
     public async Task AQueueThatRefusesTheMessageIsAnApiError()
     {
-        _broker.Setup(b => b.Send(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        _broker.Setup(b => b.SendMessage(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result.Fail<SentQueueMessage>(new CustomAPIError("refused", 502, "HTTP 502", "", 10)));
 
-        await Assert.ThrowsAsync<CustomAPIError>(() => Job().BaseRun());
+        await Assert.ThrowsAsync<CustomAPIError>(() => Job(_ => Task.CompletedTask).BaseRun());
 
         Assert.Equal("API_Error", (await Saved()).CurrentRunStatus);
     }
 
     [Fact]
-    public async Task AMessageThatWasSavedLateHasNoUsableTime()
+    public async Task WhatNeverArrivesIsSentAgainAndTheRunFails()
     {
         Sends();
-        LooksUp(new ReceivedQueueMessage(true, 1_000, 90_000, 2));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Job().BaseRun());
-
-        Assert.Equal("Errored", (await Saved()).CurrentRunStatus);
-    }
-
-    [Fact]
-    public async Task LookupsThatKeepFailingAreOurFailure()
-    {
-        Sends();
-        LooksUp(Enumerable.Repeat(Result.Fail<ReceivedQueueMessage>("D1 is down"), QueueJob.MaxFailedLookups).ToArray());
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Job().BaseRun());
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Job(look => look == 2 ? Arrives("703000 2") : Task.CompletedTask, resendAfter: TimeSpan.Zero).BaseRun());
 
         Assert.Equal("Errored", (await Saved()).CurrentRunStatus);
+        Assert.Equal(2, _sentIds.Count);
+        Assert.Equal(_sentIds[0], _sentIds[1]);
     }
 
     public void Dispose() => _context.Dispose();

@@ -6,11 +6,11 @@ workers_dev = false
 # A route with its own DNS record (AAAA 100::, proxied): the zone has no Workers custom domains left
 routes = [{ pattern = "queue-delay.chaika.me/*", zone_name = "chaika.me" }]
 
+[vars]
+ARRIVALS_URL = "https://delay.cloudflare.chaika.me/v2/externaljob/Arrivals" # our REST API
+
 [observability.logs]
 enabled = true
-
-[triggers]
-crons = ["17 4 * * *"] # deletes old rows
 
 [[queues.producers]]
 queue = "action-delay-api-queue-delay"
@@ -22,8 +22,3 @@ queue = "action-delay-api-queue-delay"
 max_batch_size = 1
 max_batch_timeout = 0
 max_retries = 10
-
-[[d1_databases]]
-binding = "DB"
-database_name = "action-delay-api-queue-delay"
-database_id = "39d072bd-86a3-4c66-924a-3e450bf3b65d"

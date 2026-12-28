@@ -86,7 +86,7 @@ All monitoring logic lives in `Jobs/`. The class hierarchy is:
      then removes the rule, because CloudFront's free plan only takes rules by country or IP
    - `Performance/`: GenericDownloadBaseJob, GenericUploadBaseJob, S3 variants. A download test can have `RunEveryMinutes` too, for CDNs that bill or limit requests, `HttpType` (3 = HTTP/3, for the tests that end in `-http2-nokeepalive` and `-http3-nokeepalive`), and `StartSecond`: the first location asks at that
      second and the others follow one second apart, instead of all within a moment. For the AWS account's limit of 10 Lambda copies at once (`scripts/perf/dbs/aws`), the small Azure app, and databases that answer one request after the other (Turso, and D1's expensive query took twice as long with six at once)
-   - `SimpleJob/`: CertificateDelayJob, LogpushDelayJob, WorkerAnalyticsJob, QueueDelayJob (one message through Cloudflare Queues, Worker in `scripts/queue-delay`) and AWSQueueDelayJob (the same through SQS, function in `scripts/queue-delay-aws`), etc.
+   - `SimpleJob/`: CertificateDelayJob, LogpushDelayJob, WorkerAnalyticsJob, QueueDelayJob (one message through Cloudflare Queues, Worker in `scripts/queue-delay`), AWSQueueDelayJob (the same through SQS, function in `scripts/queue-delay-aws`) and FastlyLogDelayJob (one request's log line, service in `scripts/fastly-log-delay`); the receivers report to the REST API's `/v2/externaljob/Arrivals`, etc.
    - `AI/`: WorkersAIJob
 
 Jobs are auto-discovered via reflection at startup — any class inheriting `BaseJob` with a public constructor is registered and scheduled. Each job declares its own `TargetExecutionSecond` (when within each minute it fires) and `Enabled` flag (typically gated by presence of config).

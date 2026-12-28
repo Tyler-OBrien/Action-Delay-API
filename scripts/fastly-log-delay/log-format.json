@@ -1,0 +1,1 @@
+{"job":"fastlylogs","id":"%{json.escape(subfield(req.url.qs, "id", "&"))}V","attempt":%{std.atoi(subfield(req.url.qs, "attempt", "&"))}V}

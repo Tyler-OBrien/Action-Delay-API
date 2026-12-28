@@ -9,7 +9,7 @@ namespace Action_Delay_API_Core.Jobs.SimpleJob
 {
     /// <summary>
     /// The queue test at AWS: one message to an SQS queue that calls a Lambda function. The function in
-    /// <c>scripts/queue-delay-aws</c> answers like the Cloudflare Worker, so only the names differ.
+    /// <c>scripts/queue-delay-aws</c> works like the Cloudflare Worker, so only the names differ.
     /// </summary>
     public class AWSQueueDelayJob : QueueDelayJob
     {
