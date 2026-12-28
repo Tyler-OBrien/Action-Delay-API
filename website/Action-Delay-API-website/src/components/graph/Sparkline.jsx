@@ -31,13 +31,12 @@ function cssStatusColor(health) {
 // Map a series of {x,y} to a smoothed line + matching area path, normalized to the viewbox.
 function buildPaths(points, xMin, xSpan) {
   const ys = points.map((p) => p.y);
-  const min = Math.min(...ys);
-  const max = Math.max(...ys);
-  const span = max - min || 1;
+  // From zero, so a change looks as big as it is.
+  const max = Math.max(...ys) || 1;
   const n = points.length;
   const pts = points.map((p, i) => {
     const px = xSpan > 0 ? ((p.x - xMin) / xSpan) * W : n === 1 ? W / 2 : (i / (n - 1)) * W;
-    const py = H - PAD - ((p.y - min) / span) * (H - PAD * 2);
+    const py = H - PAD - (p.y / max) * (H - PAD * 2);
     return [px, py];
   });
   const line = pts

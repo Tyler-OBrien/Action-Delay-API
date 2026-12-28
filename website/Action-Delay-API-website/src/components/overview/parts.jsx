@@ -3,12 +3,12 @@ import { formatValue } from "../../lib/compare/scale";
 
 export const fmt = (ms) => formatValue(ms, "ms");
 
-/** Inline SVG sparkline over plain numbers. No axes: shape only. */
+/** Inline SVG sparkline over plain numbers, from zero, so a change looks as big as it is. */
 export function MiniSpark({ values, width = 84, height = 22, color = "var(--accent-regular)", label }) {
   const ys = (values ?? []).filter(Number.isFinite);
   if (ys.length < 2) return <span class="text-gray text-xs">—</span>;
-  const min = Math.min(...ys), max = Math.max(...ys), span = max - min || 1;
-  const pts = ys.map((y, i) => `${((i / (ys.length - 1)) * width).toFixed(1)},${(height - 2 - ((y - min) / span) * (height - 4)).toFixed(1)}`);
+  const max = Math.max(...ys) || 1;
+  const pts = ys.map((y, i) => `${((i / (ys.length - 1)) * width).toFixed(1)},${(height - 2 - (y / max) * (height - 4)).toFixed(1)}`);
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label ?? "7-day trend"} class="block">
       <polyline points={pts.join(" ")} fill="none" stroke={color} stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
