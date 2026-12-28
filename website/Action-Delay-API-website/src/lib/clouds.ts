@@ -227,7 +227,7 @@ export const cloudHealth = () => cached<CloudHealth>("clouds/4", async () => {
       .then(async (r) => ((await r.json()) as GetJobs).data.map((job) => [prefix + job.internalJobName, String(job.currentRunTime)] as const))
       .catch(() => []);
   const [data, ...runs] = await Promise.all([
-    graphql<Answer<Count>>(`{ ${query("recent", now - 10 * MINUTE, now, 1, "jobName outcome count")} ${query("longer", now - 25 * MINUTE, now, 1, "jobName outcome count")} }`),
+    graphql<Answer<Count>>(`{ ${query("recent", now - 10 * MINUTE, now, 1, "jobName outcome count")} ${query("longer", now - 35 * MINUTE, now, 1, "jobName outcome count")} }`),
     runsOf("Perf"),
     ...["Cloudflare", "AWS", "Google", "Azure", "Vercel", "Bunny", "Vultr", "GoDaddy"].map((provider) => runsOf(`${provider}Delay`, "dns:")),
   ]);
