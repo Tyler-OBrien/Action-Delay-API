@@ -48,7 +48,7 @@ The worker reads an `appsettings.json` (the C# worker's format; YAML is not supp
   host's metadata endpoint, local services, the tailnet), whether given as an IP literal, a
   `DNSResolveOverride`, a DNS server or a DNS answer. List CIDRs here to allow some, e.g. a test network.
 - `DNSResolvers`: IP addresses of the resolvers that look up probe targets, tried in order. When empty,
-  Cloudflare (`1.1.1.1`) and then Control D. The host's own resolvers are never used for probes.
+  Google (`8.8.8.8`), Quad9 (`9.9.9.11`) and then Control D (`76.76.2.0`). The host's own resolvers are never used for probes.
 
 ## Running
 

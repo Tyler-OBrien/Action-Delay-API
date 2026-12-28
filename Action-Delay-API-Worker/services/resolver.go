@@ -122,10 +122,12 @@ func checkTargets(hosts ...string) error {
 	return nil
 }
 
-// Default DNS servers (Cloudflare + ControlD like the C# version), tried in order until one answers.
+// Default DNS servers, tried in order until one answers: Google, Quad9 (9.9.9.11), Control D. The first two pass on
+// part of our address, so CDNs answer with a server near us. Not Cloudflare's: when its network moved, the results of
+// every other CDN moved with it. Quad9 doesn't answer in France.
 var (
-	defaultDNSServersV4 = []string{"1.1.1.1:53", "76.76.2.0:53"}
-	defaultDNSServersV6 = []string{"[2606:4700:4700::1111]:53", "[2606:1a40::]:53"}
+	defaultDNSServersV4 = []string{"8.8.8.8:53", "9.9.9.11:53", "76.76.2.0:53"}
+	defaultDNSServersV6 = []string{"[2001:4860:4860::8888]:53", "[2620:fe::11]:53", "[2606:1a40::]:53"}
 )
 
 // SetDNSResolvers replaces the built-in resolvers (config DNSResolvers), for a host that cannot use
