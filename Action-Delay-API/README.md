@@ -79,5 +79,6 @@ program as well.
   A visitor who left before the answer counts as status 499.
 - The API starts and keeps answering what it can when Postgres, ClickHouse, NATS or the receiver of
   the traces is down.
-- `/v1/cache`, `/v1/cache-tag` and `/v1/cache-bunny` are read by the purge tests. They come straight
-  from the database, because a stored answer would falsify the results.
+- `/v1/cache`, `/v1/cache-tag`, `/v1/cache-bunny` and `/v1/purge-text/{job}` are read by the purge
+  tests. They come straight from the database, because a stored answer would falsify the results. Core
+  writes a text, asks every server until it has it, and only then purges.

@@ -101,6 +101,7 @@ func (s *Server) Handler(metrics prometheus.Registerer) *echo.Echo {
 	e.GET("/v1/cache", s.purgeText("purge", ""))
 	e.GET("/v1/cache-tag", s.purgeText("purgetag", "delay-purge-tag"))
 	e.GET("/v1/cache-bunny", s.purgeText("bunnypurge", ""))
+	e.GET("/v1/purge-text/:job", s.sharedPurgeText)
 
 	e.POST("/v2/externaljob/SendJobResult", s.saveResult, needKey(s.APIKey))
 	e.POST("/v2/externaljob/IngestMetrics", s.saveRows, needKey(s.APIKey))

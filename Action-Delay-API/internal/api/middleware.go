@@ -118,7 +118,7 @@ var fixedWords = func() map[string]string {
 	for word := range strings.FieldsSeq("v1 v2 health swagger jobs type streamdeck locations colos iata iataregion idregion incidents" +
 		" OverallAnalytics analytics erroranalytics successrate region coloanalytics requestRoutingRegionAnalytics signalr negotiate" +
 		" compat CompatibleWorkerScriptDeploymentAnalytics CompatibleWorkerScriptDeploymentCurrentRun quick QuickAnalytics CurrentInfo" +
-		" cache cache-tag cache-bunny externaljob SendJobResult IngestMetrics Arrivals") {
+		" cache cache-tag cache-bunny purge-text externaljob SendJobResult IngestMetrics Arrivals") {
 		words[strings.ToLower(word)] = word
 	}
 	return words

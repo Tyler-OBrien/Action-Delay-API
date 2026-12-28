@@ -95,6 +95,7 @@ func TestAnswers(t *testing.T) {
 		{"/v2/jobs/worker/locations/XXX", 404, `"location_not_found"`},
 		{"/v2/locations/XXX", 404, `"location_not_found"`},
 		{"/v1/quick/QuickAnalytics/nope", 404, `"job_not_found"`},
+		{"/v1/purge-text/queue", 404, `"job_not_found"`}, // not a purge: its row holds something else
 
 		{"/v2/jobs/worker/locations/ams/analytics" + metric, 200,
 			`{"data":{"points":[{"timePeriod":"2026-12-26T10:00:00Z","medianRunLength":700}],"locationName":"AMS","jobName":"worker","groupByMinutesInterval":15}}`},

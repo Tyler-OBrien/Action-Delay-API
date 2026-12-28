@@ -90,3 +90,18 @@ func (s *Server) purgeText(job, tag string) echo.HandlerFunc {
 		return c.String(http.StatusOK, text)
 	}
 }
+
+// The jobs whose text can be read under /v1/purge-text.
+var purgeJobs = []string{"purge", "purgetag", "bunnypurge", "fastlypurge", "vercelpurge", "azurepurge"}
+
+// sharedPurgeText is the same for every CDN, from whichever of our servers is nearest to it. Core
+// asks here too, until each server has a new text, before it purges.
+func (s *Server) sharedPurgeText(c *echo.Context) error {
+	job := c.Param("job")
+	if !slices.Contains(purgeJobs, job) {
+		return errJob
+	}
+	// Each CDN is told to cache it anyway. Not no-store: Azure Front Door never caches that.
+	c.Response().Header().Set("Cache-Control", "public, max-age=0")
+	return s.purgeText(job, "")(c)
+}
