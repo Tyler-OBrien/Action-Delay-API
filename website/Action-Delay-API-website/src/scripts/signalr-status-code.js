@@ -1,5 +1,5 @@
 import { inProgressAfterMs } from '../data/jobHealth';
-import { statusDuration as runLengthDisplayFormat } from '../lib/duration';
+import { jobDuration as runLengthDisplayFormat } from '../lib/duration';
 import { API_URL, DELAY_TYPE, PROVIDER } from '../lib/provider';
 const connection = new signalR.HubConnectionBuilder()
   .withUrl(`${API_URL}/v2/jobs/signalr`, {

@@ -51,6 +51,8 @@ lists what they answer with a 404. Texts for agents, sitemap and icons (`public/
 **Slow changes:** load balancer, Cloud Armor and Front Door changes take minutes, so `SLOW_CHANGES` in `data/jobHealth.ts` keeps showing their last finished
 run until one in progress passes 5 minutes (15 for Front Door).
 
+**Cron** is measured as the time since its previous run; its delay is what's over a minute. Use `jobDuration` (`lib/duration.ts`) for any delay job's time.
+
 **Site sections:**
 - `/` — landing page with monitoring type overview cards
 - `/delay` — Cloudflare propagation delay jobs grid with filter, stats bar (overall analytics), incident badges

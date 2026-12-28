@@ -20,11 +20,12 @@ function read(kind: JobKind, job: string, from: number, to: number): Promise<Pla
   return request;
 }
 
-/** `initial` is the last 24 hours, already in the page. While a new range loads, the old figures stay with `loading` set. */
-export function usePlaces(jobName: string, kind: JobKind, initial: PlaceTime[] | null) {
+/** Nothing is read without a `jobName`. `initial` is the last 24 hours, already in the page. While a new range loads, the old figures stay with `loading` set. */
+export function usePlaces(jobName: string | null, kind: JobKind, initial: PlaceTime[] | null) {
   const range = useSharedRange();
   const [state, setState] = useState({ places: initial, label: rangeWords(DEFAULT_RANGE), loading: false, failed: false });
   useEffect(() => {
+    if (!jobName) return;
     const label = rangeWords(range);
     if (initial && 'preset' in range && range.preset === DEFAULT_RANGE.preset) {
       setState({ places: initial, label, loading: false, failed: false });

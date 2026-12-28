@@ -1,5 +1,5 @@
 ---
-import { formatDuration as formatTime, durationParts as formatTimeReturnUnit, rawDuration } from '../lib/duration';
+import { cronRun, formatDuration as formatTime, durationParts as formatTimeReturnUnit, jobDuration, rawDuration } from '../lib/duration';
 import { percent } from '../lib/places';
 import { API_ERROR } from '../lib/provider';
 import type { Job } from '../../models/cloudflare/job';
@@ -30,26 +30,29 @@ let peakPeriod, dailyMedian, getJobMedian, monthlyMedian, peakPeriodTxt, quarter
 stats?.forEach((item: any) => {
 	switch (item.period) {
 		case "Last 1 Day":
-			dailyMedian = formatTime(parseInt(item.median_run_length));
+			dailyMedian = jobDuration(job.internalJobName, parseInt(item.median_run_length));
 			if (item.median_run_length && parseInt(item.median_run_length) > 0)
 				getJobMedian = parseInt(item.median_run_length);
 			break;
 		case "Last 30 Days":
-			monthlyMedian = formatTime(parseInt(item.median_run_length));
+			monthlyMedian = jobDuration(job.internalJobName, parseInt(item.median_run_length));
 			break;
 		case "Last 90 Days":
-			quarterlyMedian = formatTime(parseInt(item.median_run_length));
+			quarterlyMedian = jobDuration(job.internalJobName, parseInt(item.median_run_length));
 			break;
 		default:
-			peakPeriod = formatTime(parseInt(item.median_run_length));
+			peakPeriod = jobDuration(job.internalJobName, parseInt(item.median_run_length));
 			peakPeriodTxt = `From ${new Date(item.period + "Z").toLocaleTimeString()} - ${new Date(new Date(item.period + "Z").getTime() + parseInt(item.median_run_length)).toLocaleTimeString()}`;
 	}
 });
 
+// Half of cron's runs come a little early, so its median delay is always 0.
+if (job.internalJobName === 'cron') dailyMedian = monthlyMedian = quarterlyMedian = undefined;
+
 let runTimeToUse = job.currentRunTime;
 if (job.currentRunStatus === "Deployed" || job.currentRunStatus === "Success") {
 	if (job.internalJobName === "cron") {
-		delayTxtUnit = "Last Event: " + formatTime(new Date().getTime() - new Date(job.currentRunTime).getTime()) + " ago";
+		delayTxt = cronRun(job.currentRunLengthMs);
 	} else {
 		[delayTxt, delayTxtUnit] = formatTimeReturnUnit(displayedMs = job.currentRunLengthMs);
 	}
@@ -83,13 +86,12 @@ if (job.currentRunStatus === "Deployed" || job.currentRunStatus === "Success") {
 
 /** Only delay pages are kept up to date after they load. */
 const live = type === "job";
-const noLastUpdate = job.internalJobName === "cron";
 const lastUpdatedTxt = formatTime(new Date().getTime() - new Date(runTimeToUse ?? '').getTime()) + " ago";
 
 const health = jobHealth(job);
 const dot = dotClass(health);
 // Only a change that takes a while is worth predicting.
-const predictedMs = type === "job" ? shownRun(job).length : null;
+const predictedMs = type === "job" && job.internalJobName !== "cron" ? shownRun(job).length : null;
 const predicted = predictedMs && predictedMs > 0
 	? formatTimeReturnUnit(predictedMs).join(' ')
 	: '';
@@ -113,12 +115,10 @@ const predicted = predictedMs && predictedMs > 0
 
 	<!-- Stat chips -->
 	<div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-		{noLastUpdate ? null : (
-			<div class="flex flex-col">
-				<span class="text-gray text-xs">{live ? 'Last update' : 'Measured at'}</span>
-				<span class="font-semibold" id={`lastUpdate${job.internalJobName}`}>{live ? lastUpdatedTxt : `${new Date(runTimeToUse ?? '').toISOString().slice(11, 16)} UTC`}</span>
-			</div>
-		)}
+		<div class="flex flex-col">
+			<span class="text-gray text-xs">{live ? 'Last update' : 'Measured at'}</span>
+			<span class="font-semibold" id={`lastUpdate${job.internalJobName}`}>{live ? lastUpdatedTxt : `${new Date(runTimeToUse ?? '').toISOString().slice(11, 16)} UTC`}</span>
+		</div>
 		{tokensPerSecond != null && (
 			<div class="flex flex-col">
 				<span class="text-gray text-xs">Speed, 24 h</span>

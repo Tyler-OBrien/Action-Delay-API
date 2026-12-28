@@ -57,7 +57,8 @@ if (quickAnalyticsResponse.ok) {
 		<header class="wrapper stack gap-3">
 			<a class="back-link" href="/delay/"><Icon icon="arrow-left" />{PROVIDER} Delay</a>
 			<Hero title={job?.jobName} align="start">
-				<p>{job?.jobDescription}</p>
+				{job?.jobDescription && <p>{job.jobDescription}</p>}
+				{job.internalJobName === "cron" && <p>A Worker that runs once a minute. The delay is how much longer than a minute it took to run again.</p>}
 				{["dns", "dnsfree"].includes(job.internalJobName) && <p>Machines that were asked shortly before a change can keep giving the old answer for up to about 30 seconds.</p>}
 				{NEAREST_TEXT.has(job.internalJobName) && <p>Since 28 December 2026 the new text comes from the nearest of our three servers, before that from one place.</p>}
 			</Hero>
@@ -73,7 +74,7 @@ if (quickAnalyticsResponse.ok) {
 				<div slot="fallback" class="surface chart-space" aria-busy="true"></div>
 			</OverTime>
 			<div class="pair">
-				<HistoryTable rows={history} noun="delay" />
+				<HistoryTable rows={history} noun="delay" job={job.internalJobName} />
 				<div class="stack gap-6">
 					{propagates && <JobTimeOfDay jobName={job.internalJobName} kind="job" client:only="preact" />}
 					<Failures jobName={job.internalJobName} kind="job" client:load />

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toRow } from "../../lib/overviewRows";
 import { PROVIDER } from "../../lib/provider";
+import { cronLate, jobDuration } from "../../lib/duration";
 import { MiniSpark, StatusCounts, TimeOfDay, Tile, Trend, fmt } from "./parts";
 
 // Summary, time-of-day strip and sortable leaderboard for /delay and /ai.
@@ -62,12 +63,13 @@ const COLUMNS = {
 };
 
 function sortValue(row, stat, key) {
+  const time = (ms) => (row.id === "cron" && ms != null ? cronLate(ms) : ms);
   switch (key) {
     case "name": return row.name.toLowerCase();
-    case "current": return row.state === "error" ? Infinity : row.currentMs;
-    case "median": return stat?.median;
-    case "p90": return stat?.p90;
-    case "p99": return stat?.p99;
+    case "current": return row.state === "error" ? Infinity : time(row.currentMs);
+    case "median": return time(stat?.median);
+    case "p90": return time(stat?.p90);
+    case "p99": return time(stat?.p99);
     case "tail": return stat?.median ? (stat.p99 ?? NaN) / stat.median : null;
     case "trend": return stat?.trendPercent;
     case "errors": return stat?.errors24h;
@@ -122,7 +124,7 @@ function CurrentCell({ row }) {
   if (row.currentMs == null) return <span class="text-gray">—</span>;
   return (
     <span class={row.state === "running" ? "text-[var(--status-elevated)]" : ""}>
-      {fmt(row.currentMs)}
+      {jobDuration(row.id, row.currentMs)}
       {row.state === "running" && <span class="block text-[10px] uppercase tracking-wide">in progress</span>}
     </span>
   );
@@ -161,9 +163,9 @@ function Leaderboard({ kind, rows, stats, groups, loading, metricNote }) {
     const muted = loading ? "animate-pulse text-gray" : "";
     switch (key) {
       case "current": return <CurrentCell row={row} />;
-      case "median": return <span class={`font-semibold ${muted}`}>{loading ? "…" : fmt(stat?.median)}</span>;
-      case "p90": return <span class={muted}>{loading ? "…" : fmt(stat?.p90)}</span>;
-      case "p99": return <span class={muted}>{loading ? "…" : fmt(stat?.p99)}</span>;
+      case "median": return <span class={`font-semibold ${muted}`}>{loading ? "…" : jobDuration(row.id, stat?.median)}</span>;
+      case "p90": return <span class={muted}>{loading ? "…" : jobDuration(row.id, stat?.p90)}</span>;
+      case "p99": return <span class={muted}>{loading ? "…" : jobDuration(row.id, stat?.p99)}</span>;
       case "tail": {
         const t = sortValue(row, stat, "tail");
         return Number.isFinite(t) ? <span class={t >= 3 ? "text-[var(--status-elevated)]" : ""}>{t.toFixed(1)}×</span> : <span class="text-gray">—</span>;

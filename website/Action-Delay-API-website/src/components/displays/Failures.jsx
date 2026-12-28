@@ -18,7 +18,7 @@ function clock(ms) {
  */
 export default function Failures({ jobName, kind, initial = null }) {
   const failures = useFailures(jobName);
-  const { places } = usePlaces(jobName, kind, initial);
+  const { places } = usePlaces(kind === 'job' ? null : jobName, kind, initial);
   const range = rangeWords(useSharedRange());
   const success = successOf(places ?? []);
   const noun = kind === 'job' ? 'run' : 'request';

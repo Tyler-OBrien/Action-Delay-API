@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Plotly from 'plotly.js-basic-dist-min';
 import { REGION_NAMES, REGION_ORDER } from '../../lib/compare/catalog';
-import { formatDuration } from '../../lib/duration';
+import { cronLate, formatDuration } from '../../lib/duration';
 import { useFailures } from '../../lib/failures';
 import { INSIGHT_SOURCES, queryCompare, specWindow, useSharedRange } from '../../lib/jobInsights';
 import { DEFAULT_RANGE, isCustom, rangeWords, setSharedRange } from '../../lib/timeRange';
@@ -48,6 +48,7 @@ export default function OverTime({ jobName, kind = 'job', regions = {} }) {
   /** Lines switched off or on by hand, by label. */
   const [chosen, setChosen] = useState({});
   const manyRegions = Object.keys(regions).length > 1;
+  const cron = kind === 'job' && jobName === 'cron';
   const views = [
     ['all', manyRegions || kind !== 'job' ? 'All locations' : 'Delay'],
     ...(manyRegions ? [['regions', 'By region']] : []),
@@ -59,10 +60,11 @@ export default function OverTime({ jobName, kind = 'job', regions = {} }) {
     setData(null);
     setFailed(false);
     const wanted = lines(view, kind, jobName, regions);
-    queryCompare({ ...specWindow(range), maxPoints: 120, series: wanted.map((l) => l.series) })
+    // A cron run is a second early or late at random, so shorter steps would only show that.
+    queryCompare({ ...specWindow(range), maxPoints: cron ? 24 : 120, series: wanted.map((l) => l.series) })
       .then((series) => {
         if (!alive) return;
-        setData(wanted.map((l, i) => ({ ...l, points: (series.find((s) => s.label === l.series.label) ?? series[i])?.points ?? [] })).filter((l) => l.points.length));
+        setData(wanted.map((l, i) => ({ ...l, points: ((series.find((s) => s.label === l.series.label) ?? series[i])?.points ?? []).map((p) => (cron && p.y != null ? { ...p, y: cronLate(p.y) } : p)) })).filter((l) => l.points.length));
       })
       .catch((error) => { console.warn('over time:', error.message); if (alive) setFailed(true); });
     return () => { alive = false; };
@@ -70,7 +72,7 @@ export default function OverTime({ jobName, kind = 'job', regions = {} }) {
 
   const hidden = useMemo(() => {
     const median = data?.find((l) => l.label === 'Median');
-    const starts = (l) => !median || top(l.points) <= DWARFS * top(median.points);
+    const starts = (l) => cron || !median || top(l.points) <= DWARFS * top(median.points);
     return new Set((data ?? []).filter((l) => !(chosen[l.label] ?? starts(l))).map((l) => l.label));
   }, [data, chosen]);
 

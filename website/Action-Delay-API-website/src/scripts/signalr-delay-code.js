@@ -1,5 +1,5 @@
 import { inProgressAfterMs } from '../data/jobHealth';
-import { formatDuration as formatTime, durationParts as formatTimeReturnUnit, rawDuration } from '../lib/duration';
+import { cronRun, formatDuration as formatTime, durationParts as formatTimeReturnUnit, jobDuration, rawDuration } from '../lib/duration';
 import { API_ERROR, API_URL, DELAY_TYPE } from '../lib/provider';
 // Strip any stale value-good|elevated|bad class — the value text is no longer color-coded.
 function applyHealthClass(el) {
@@ -169,18 +169,18 @@ async function handleJobUpdateData(internalJobNameUpdate) {
   quickAnalyticsData?.forEach((item) => {
     switch (item.period) {
       case "Last 1 Day":
-        dailyMedian = formatTime(parseInt(item.median_run_length));
+        dailyMedian = jobDuration(job.internalJobName, parseInt(item.median_run_length));
         if (item.median_run_length && parseInt(item.median_run_length) > 0)
           getJobMedian = parseInt(item.median_run_length);
         break;
       case "Last 30 Days":
-        monthlyMedian = formatTime(parseInt(item.median_run_length));
+        monthlyMedian = jobDuration(job.internalJobName, parseInt(item.median_run_length));
         break;
       case "Last 90 Days":
-        quarterlyMedian = formatTime(parseInt(item.median_run_length));
+        quarterlyMedian = jobDuration(job.internalJobName, parseInt(item.median_run_length));
         break;
       default:
-        peakPeriod = formatTime(parseInt(item.median_run_length));
+        peakPeriod = jobDuration(job.internalJobName, parseInt(item.median_run_length));
         peakPeriodTxt = `From ${new Date(
           item.period + "Z"
         ).toLocaleTimeString()} - ${new Date(
@@ -195,20 +195,7 @@ async function handleJobUpdateData(internalJobNameUpdate) {
 
   if (job.currentRunStatus === "Deployed") {
     if (job.internalJobName === "cron") {
-      delayTxtUnit =
-        "Last Event: " +
-        formatTime(new Date() - new Date(job.currentRunTime)) +
-        " ago";
-      /*
-        if (job.currentRunLengthMs < 120000) {
-            cronId.textContent = "Healthy";
-            cronId.className =  cronId.className.replaceAll("highlightYellow", "") + 'highlightGreen';
-        }
-        else {
-            cronId.textContent = "Delayed";
-            pending.className =  cronId.className.replaceAll("highlightGreen", "") + 'sub-header highlightYellow';
-        }
-		*/
+      delayTxt = cronRun(job.currentRunLengthMs);
     } else {
       [delayTxt, delayTxtUnit] = formatTimeReturnUnit(displayedMs = job.currentRunLengthMs);
     }
@@ -246,14 +233,9 @@ async function handleJobUpdateData(internalJobNameUpdate) {
     runLengthToUse = job.lastRunLengthMs;
   }
 
-  let noLastUpdate = false;
-
   lastUpdatedTxt =
     formatTime(new Date() - new Date(new Date(runTimeToUse).getTime())) +
     " ago";
-  if (job.internalJobName === "cron") {
-    noLastUpdate = true;
-  }
   if (
     pending.textContent == "" &&
     (job.currentRunStatus == "Pending" || job.currentRunStatus == "Undeployed")
@@ -263,11 +245,9 @@ async function handleJobUpdateData(internalJobNameUpdate) {
     pending.classList = "text-center mb-2 h-4";
   }
 
-  if (noLastUpdate == false) {
-    document.getElementById(
-      `lastUpdate${job.internalJobName}`
-    ).innerText = `Last Update: ${lastUpdatedTxt}`;
-  }
+  document.getElementById(
+    `lastUpdate${job.internalJobName}`
+  ).innerText = `Last Update: ${lastUpdatedTxt}`;
 
   const delayNumberEl = document.getElementById(`delayNumber${job.internalJobName}`);
   delayNumberEl.innerText = `${delayTxt}`;

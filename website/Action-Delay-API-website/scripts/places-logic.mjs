@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { cronLate, cronRun, jobDuration } from '../src/lib/duration.ts';
 import { countFailures, failureText } from '../src/lib/failures.ts';
 import { HEIGHT, mapX, mapY, roundTimes, timeScale, viewOf, WIDTH } from '../src/lib/flatMap.ts';
 import { percent, placesByRegion, successOf, swarm, within } from '../src/lib/places.ts';
@@ -52,4 +53,13 @@ assert.deepEqual(failures.times.map((t) => t.count), [3, 4]);
 assert.equal(groupOf('cloudflare-worker-uncached-10kb').id, 'perf-variant-compute-functions-uncached-10kb');
 assert.equal(groupOf('cloudflare-kv-upload-100b')?.breakdown, 'Payload sizes');
 assert.equal(groupOf('no-such-test'), undefined);
+// Cron: the delay is what's over a minute since the run before.
+assert.equal(jobDuration('cron', 59_187), '0 ms');
+assert.equal(jobDuration('cron', 60_475), '475 ms');
+assert.equal(jobDuration('worker', 61_000), '1.02 min');
+assert.equal(jobDuration('cron', undefined), '—');
+assert.equal(cronRun(59_187), 'On time');
+assert.equal(cronRun(68_000), 'Delayed by 8.00 s');
+assert.equal(cronRun(undefined), '—');
+assert.equal(cronLate(52_000), 0);
 console.log('Job page logic checks passed.');

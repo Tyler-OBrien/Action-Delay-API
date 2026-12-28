@@ -1,5 +1,5 @@
 ---
-import { formatDuration } from '../lib/duration';
+import { jobDuration } from '../lib/duration';
 import { dayLabel, type DayRow } from '../lib/history';
 import './displays/displays.css';
 
@@ -7,9 +7,13 @@ interface Props {
 	rows: DayRow[];
 	/** What the figures measure, e.g. "Delay". */
 	noun: string;
+	/** The delay job the rows are of. */
+	job?: string;
 	heading?: string;
 }
-const { rows, noun, heading = 'Last 7 days' } = Astro.props;
+const { rows, noun, job = '', heading = 'Last 7 days' } = Astro.props;
+/** Half of cron's runs come a little early, so its median and fastest are always 0. */
+const onlySlowest = job === 'cron';
 const hasRange = rows.some((r) => r.min != null || r.max != null);
 ---
 
@@ -20,18 +24,18 @@ const hasRange = rows.some((r) => r.min != null || r.max != null);
 			<thead>
 				<tr>
 					<th scope="col">Day (UTC)</th>
-					<th scope="col">Median {noun.toLowerCase()}</th>
-					{hasRange && <th scope="col">Fastest</th>}
-					{hasRange && <th scope="col">Slowest</th>}
+					{!onlySlowest && <th scope="col">Median {noun.toLowerCase()}</th>}
+					{hasRange && !onlySlowest && <th scope="col">Fastest</th>}
+					{hasRange && <th scope="col">{onlySlowest ? `Longest ${noun}` : "Slowest"}</th>}
 				</tr>
 			</thead>
 			<tbody>
 				{[...rows].reverse().map((r) => (
 					<tr>
 						<td>{dayLabel(r.day)}</td>
-						<td>{formatDuration(r.median)}</td>
-						{hasRange && <td class="text-gray">{formatDuration(r.min)}</td>}
-						{hasRange && <td class="text-gray">{formatDuration(r.max)}</td>}
+						{!onlySlowest && <td>{jobDuration(job, r.median)}</td>}
+						{hasRange && !onlySlowest && <td class="text-gray">{jobDuration(job, r.min)}</td>}
+						{hasRange && <td class="text-gray">{jobDuration(job, r.max)}</td>}
 					</tr>
 				))}
 			</tbody>

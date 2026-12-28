@@ -1,5 +1,5 @@
 ---
-import { formatDuration as formatTime, durationParts as formatTimeReturnUnit, rawDuration } from '../lib/duration';
+import { cronRun, formatDuration as formatTime, durationParts as formatTimeReturnUnit, jobDuration, rawDuration } from '../lib/duration';
 import { API_ERROR } from '../lib/provider';
 import type { Job } from '../../models/cloudflare/job';
 import type { QuickStats } from '../../models/cloudflare/quickstat';
@@ -33,37 +33,30 @@ let peakPeriod, dailyMedian, getJobMedian, monthlyMedian, peakPeriodTxt, quarter
 quickAnalyticsData?.forEach((item) => {
 switch (item.period) {
 case "Last 1 Day":
-    dailyMedian = formatTime(parseInt(item.median_run_length));
+    dailyMedian = jobDuration(job.internalJobName, parseInt(item.median_run_length));
     if (item.median_run_length && (parseInt(item.median_run_length)) > 0)
 			getJobMedian = parseInt(item.median_run_length);
     break;
 case "Last 30 Days":
-    monthlyMedian = formatTime(parseInt(item.median_run_length));
+    monthlyMedian = jobDuration(job.internalJobName, parseInt(item.median_run_length));
     break;
 case "Last 90 Days":
-    quarterlyMedian = formatTime(parseInt(item.median_run_length));
+    quarterlyMedian = jobDuration(job.internalJobName, parseInt(item.median_run_length));
     break;
 default:
-    peakPeriod = formatTime(parseInt(item.median_run_length));
+    peakPeriod = jobDuration(job.internalJobName, parseInt(item.median_run_length));
 	peakPeriodTxt  = `From ${new Date(item.period + "Z").toLocaleTimeString()} - ${new Date(new Date(item.period + "Z").getTime() + parseInt(item.median_run_length)).toLocaleTimeString()}`
 }
 })
+
+// Half of cron's runs come a little early, so its median delay is always 0.
+if (job.internalJobName === 'cron') dailyMedian = monthlyMedian = quarterlyMedian = undefined;
 
 var runTimeToUse = job.currentRunTime;
 var runLengthToUse = job.currentRunLengthMs;
 if (job.currentRunStatus === "Deployed" || job.currentRunStatus === "Success") {
     if (job.internalJobName === "cron") {
-        delayTxtUnit = "Last Event: " + formatTime(new Date().getTime() - new Date(job.currentRunTime).getTime()) + " ago"
-		/*
-        if (job.currentRunLengthMs < 120000) {
-            cronId.textContent = "Healthy";
-            cronId.className =  cronId.className.replaceAll("highlightYellow", "") + 'highlightGreen';
-        }
-        else {
-            cronId.textContent = "Delayed";
-            pending.className =  cronId.className.replaceAll("highlightGreen", "") + 'sub-header highlightYellow';
-        }
-		*/
+        delayTxt = cronRun(job.currentRunLengthMs);
     }
     else {
 		[delayTxt, delayTxtUnit] = formatTimeReturnUnit(displayedMs = job.currentRunLengthMs);
@@ -103,12 +96,7 @@ else
 	runLengthToUse = job.lastRunLengthMs;
 }
 
-let noLastUpdate = false;
-
 lastUpdatedTxt = formatTime(new Date().getTime() - new Date(runTimeToUse ?? '').getTime()) + " ago";
-if (job.internalJobName === "cron") {
-	noLastUpdate = true;
-}
 
 const hasIncident = Astro.props.hasIncident ?? false;
 const health = jobHealth(job, hasIncident);
@@ -138,13 +126,13 @@ const sparkErrorEndpoint = type === "ai" ? `v2/jobs/${sparkEnc}/erroranalytics` 
 
     <div class="text-3xl font-bold text-center mb-1" id=`delayNumberOuter${job.internalJobName}`><span class="text-3xl font-bold text-center" tabindex="0" data-raw={displayedMs == null ? undefined : rawDuration(displayedMs)} id=`delayNumber${job.internalJobName}`>{delayTxt}</span> <span class="text-lg" id=`delayUnit${job.internalJobName}`>{delayTxtUnit}</span>{type === "ai" && (<span class="inline-flex items-center justify-center w-4 h-4 ml-1 rounded-full border border-gray-400 text-gray-500 dark:text-gray-400 text-[10px] align-middle cursor-help" title="For 100 output tokens">?</span>)}</div>
 	<div class=`${pending.className} text-center mb-1 h-4` id=`pending${job.internalJobName}`>{pending.textContent}</div>
-	{noLastUpdate ? null : (<div class="text-gray text-xs text-center mb-3" id=`lastUpdate${job.internalJobName}`>Last Update: {lastUpdatedTxt}</div>)}
+	<div class="text-gray text-xs text-center mb-3" id=`lastUpdate${job.internalJobName}`>Last Update: {lastUpdatedTxt}</div>
 
     <div class="mt-1 mb-3">
         <Sparkline endpoint={sparkEndpoint} metric={sparkMetric} errorEndpoint={sparkErrorEndpoint} health={health} client:visible />
     </div>
 
-    <div class="mt-auto flex justify-center gap-6 border-t pt-3">
+    {(dailyMedian || monthlyMedian || quarterlyMedian) && <div class="mt-auto flex justify-center gap-6 border-t pt-3">
         {dailyMedian && (
           <div class="text-center">
             <div class="text-gray text-xs">1 Day</div>
@@ -163,17 +151,17 @@ const sparkErrorEndpoint = type === "ai" ? `v2/jobs/${sparkEnc}/erroranalytics` 
             <div class="font-semibold" id=`median${job.internalJobName}`>{quarterlyMedian}</div>
           </div>
         )}
-    </div>
+    </div>}
 
 	{!peakPeriod ? null : (
-    <div class="text-center mt-3">
+    <div class={`text-center ${dailyMedian ? "mt-3" : "mt-auto border-t pt-3"}`}>
         <span class="text-gray text-xs">24H Peak: </span>
         <span class="text-gray text-xs font-semibold" id=`peak${job.internalJobName}`>{peakPeriod}</span>
         <div class="text-gray text-xs" id=`peak-period${job.internalJobName}`>{peakPeriodTxt}</div>
     </div>
 	)}
 
-    {type === 'delay' && job.predictedDelayLengthMs && job.predictedDelayLengthMs > 0 && (
+    {type === 'delay' && job.internalJobName !== 'cron' && job.predictedDelayLengthMs && job.predictedDelayLengthMs > 0 && (
       <div class="text-gray text-xs text-center mt-2 italic">
         Predicted: ~{formatTimeReturnUnit(shownRun(job).length).join(' ')}
       </div>

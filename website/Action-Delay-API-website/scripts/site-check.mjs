@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import ts from 'typescript';
-import { formatDuration, durationParts, rawDuration, statusDuration } from '../src/lib/duration.ts';
+import { formatDuration, durationParts, rawDuration, jobDuration } from '../src/lib/duration.ts';
 const require = createRequire(import.meta.url);
 const tools = createRequire(path.join(process.env.COMPARE_TEST_TOOLS ?? process.cwd(), 'package.json'));
 const { transform } = await import(createRequire(require.resolve('astro/package.json')).resolve('@astrojs/compiler'));
@@ -31,9 +31,10 @@ for (const [value, expected] of [[0,'0 ms'],[999,'999 ms'],[1000,'1.00 s'],[6000
  assert.equal(durationParts(value).filter(Boolean).join(' '), expected);
 }
 assert.equal(rawDuration(1610), '1,610 ms');
-assert.equal(statusDuration('cron', 61000), '1.00 s');
-assert.equal(statusDuration('worker', 61000), '1.02 min');
-assert.equal(statusDuration('cron', 0), '0 ms');
+assert.equal(jobDuration('cron', 59187), '0 ms');
+assert.equal(jobDuration('cron', 68000), '8.00 s');
+assert.equal(jobDuration('worker', 61000), '1.02 min');
+assert.equal(jobDuration('cron', undefined), '—');
 const head = await read('src/components/MainHead.astro');
 const headScript = head.match(/<script is:inline>([\s\S]*?)<\/script>/)[1];
 for (const theme of ['light','dark']) {
