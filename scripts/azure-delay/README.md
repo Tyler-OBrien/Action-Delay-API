@@ -2,9 +2,10 @@
 
 The Front Door behind Core's `azurepurge` and `azurefirewall` jobs (`AzureDelay.FrontDoor` in its settings) and the `azure-frontdoor-cached-static` performance test. The `azuredns` job doesn't use it.
 
-Its files are in a public Cloud Storage bucket, the one the Google and Vercel purge tests use, so there is no storage account:
+- `/purge-text/azurepurge`: a text from our REST API. Core replaces it on every run, then purges it.
 
-- `/azure-purge-probe`: Core replaces it on every run, then purges it.
+The other two are files in a public Cloud Storage bucket, the one the Google purge test uses, so there is no storage account:
+
 - `/firewall`: behind a firewall rule that blocks every `x-adp-probe` header but one.
 - `/static`: never changes. Asked for on a second endpoint without a firewall, see the end.
 
@@ -22,8 +23,9 @@ az afd origin create -g $group --profile-name $profile --origin-group-name files
   --host-name storage.googleapis.com --origin-host-header storage.googleapis.com --enabled-state Enabled --http-port 80 --https-port 443 --priority 1 --weight 1000
 ```
 
-- A rule set with one rule, for every request: always cache for a day, ignore the query. It doesn't apply to files with `no-store`, `no-cache` or `private`: Front Door never caches those (`x-cache: PRIVATE_NOSTORE`). So Core stores the purge file with `max-age=0`, which Front Door caches and Cloud Storage doesn't.
+- A rule set with one rule, for every request: always cache for a day, ignore the query. It doesn't apply to files with `no-store`, `no-cache` or `private`: Front Door never caches those (`x-cache: PRIVATE_NOSTORE`). So our API sends the purge text with `max-age=0`.
 - A route for `/*` with that rule set, HTTPS only, origin path `/$bucket`, linked to the default domain. Keep the `/*`: Front Door only passes on what the `*` stands for, so a route for exactly `/static` asks for the bucket itself and gets a 403.
+- A route for `/purge-text/*`, also with that rule set and HTTPS only, origin path `/v1/purge-text`, to an origin group of its own: `delay.cloudflare.chaika.me`, sent that name as the host header.
 - A firewall policy (`az network front-door waf-policy create --sku Standard_AzureFrontDoor --mode Prevention`) with one custom rule. Core replaces the rule on every run, so only the policy's name matters.
 - A second endpoint for `/static`, with the same route.
 - A third endpoint for the WebSocket monitor, with a route for `/ws` to an origin group of its own: the monitor's target, sent its own name as the host header. No caching (Front Door drops the `Upgrade` header then) and no firewall. The target's server has to let in the address ranges of the service tag `AzureFrontDoor.Backend`, or Front Door answers 504.

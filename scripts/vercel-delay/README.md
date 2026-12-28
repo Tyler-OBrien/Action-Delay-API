@@ -2,10 +2,10 @@
 
 The Vercel project behind Core's `vercelpurge` and `vercelfirewall` jobs (`VercelDelay` in its settings). It has no code. The `verceldns` job doesn't use it: that one changes a TXT record in a domain of its own, added to Vercel with its DNS zone turned on. Vercel doesn't take a subdomain for that, and a token limited to a project can't reach it.
 
-- `/purge`: a file from a public Cloud Storage bucket, cached by Vercel under the tag `purge-probe`. Core replaces the file with `no-store`, or Google would cache it too. The `Vercel-CDN-Cache-Control` header makes Vercel cache it anyway.
+- `/purge`: a text from our REST API (`/v1/purge-text/vercelpurge`), cached by Vercel under the tag `purge-probe`. The `Vercel-CDN-Cache-Control` header makes Vercel cache it although the API says `max-age=0`.
 - `/firewall`: a page behind a firewall rule that blocks every request without the right `x-adp-probe` header.
 
-To set it up, put the bucket in `vercel.json`, run `vercel deploy --prod`, turn on the project's firewall and add a custom rule. Core replaces its contents on every run, so only its ID matters. The project has to be reachable without signing in.
+To set it up, run `vercel deploy --prod`, turn on the project's firewall and add a custom rule. Core replaces its contents on every run, so only its ID matters. The project has to be reachable without signing in.
 
 Give Core an access token limited to this one project (Account Settings, Tokens, then pick the project under Scope). It can purge and edit the firewall, and reaches nothing else in the account.
 

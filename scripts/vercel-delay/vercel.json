@@ -3,7 +3,7 @@
   "routes": [
     {
       "src": "^/purge$",
-      "dest": "https://storage.googleapis.com/YOUR_BUCKET/vercel-purge-probe",
+      "dest": "https://delay.cloudflare.chaika.me/v1/purge-text/vercelpurge",
       "headers": { "Vercel-Cache-Tag": "purge-probe", "Vercel-CDN-Cache-Control": "max-age=86400" }
     },
     { "src": "^/firewall$", "dest": "/index.html" }
