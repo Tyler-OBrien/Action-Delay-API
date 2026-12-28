@@ -34,6 +34,7 @@ export const PROPAGATION_JOBS: Record<string, {label:string; purpose:string; con
   queue: {label:'Cloudflare Queues', purpose:'queue-delivery', context:'Sends one message a minute and notes when the Worker that receives it starts.'},
   awsqueue: {label:'AWS SQS', purpose:'queue-delivery', context:'Sends one message a minute and notes when the Lambda function that receives it starts.'},
   bunnylogforwarder: {label:'Bunny Log Forwarding', purpose:'log-delivery', context:'The age of the newest log event received. Up to 5 seconds of it is our own batching.'},
+  fastlylogs: {label:'Fastly Log Streaming', purpose:'log-delivery', context:'Sends one request a minute and notes when its log line arrives. Fastly is set to send its log every second; its default is 5.'},
 };
 export const propagationProvider = (id: string) => /^(google|aws|bunny|fastly|azure|vercel|vultr|godaddy)/.exec(id)?.[0] ?? 'cloudflare';
 export const PROPAGATION_COMPARISONS = [
@@ -43,6 +44,6 @@ export const PROPAGATION_COMPARISONS = [
   {id:'propagation-purge', label:'Cache purges', description:'Cloud CDN and CloudFront invalidations, Azure Front Door purges, purges by tag at Vercel and Cloudflare, and by URL at Fastly, Bunny and Cloudflare: how long until probes get the new text?', jobs:['googlepurge','awspurge','azurepurge','fastlypurge','vercelpurge','bunnypurge','purge','purgetag']},
   {id:'propagation-redirects', label:'Redirect changes', description:'Google Load Balancer URL-map redirects, Bunny Edge Rules and Cloudflare Page Rules: how long until probes see the new redirect target? Polling intervals differ.', jobs:['googlelb','bunnyedgerule','pagerule']},
   {id:'propagation-edge-code', label:'Edge code deploys', description:'Cloudflare Workers, Bunny Edge Scripting and CloudFront Functions: how long until probes see the new code? Polling intervals differ.', jobs:['worker','bunnyedgescript','awsfunction']},
-  {id:'propagation-logs', label:'Log delivery', description:'Workers Logs, Logpush and Bunny log forwarding: how old is the newest log event when we check? Batching differs.', jobs:['workerlogs','logpush','bunnylogforwarder']},
+  {id:'propagation-logs', label:'Log delivery', description:'Workers Logs, Logpush and Bunny log forwarding: how old is the newest log event when we check? For Fastly: how long until the log line of one request arrives? Batching differs.', jobs:['workerlogs','logpush','bunnylogforwarder','fastlylogs']},
   {id:'propagation-queues', label:'Message queues', description:'Cloudflare Queues and AWS SQS: how long until one message reaches the code that receives it? Both run in the US and get one message a minute.', jobs:['queue','awsqueue']},
 ];
