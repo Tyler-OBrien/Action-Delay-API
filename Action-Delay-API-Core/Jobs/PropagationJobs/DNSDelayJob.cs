@@ -59,9 +59,9 @@ namespace Action_Delay_API_Core.Jobs
                 > 120 => 10,
                 > 60 => 4,
                 > 30 => 2,
-                > 5 => 0.5,
-                > 2 => 0.25,
-                _ => 0.1,
+                // No closer: each Cloudflare server keeps its last answer for up to about 30 seconds, so in a small
+                // data centre asking more often keeps the old one alive (Lima took 9 s instead of 4.6 s).
+                _ => 0.5,
             };
             return TimeSpan.FromSeconds(secondsUntilNextAlarm);
         }
