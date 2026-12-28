@@ -7,13 +7,14 @@ import JobDetailHeader from '../../components/JobDetailHeader.astro';
 import { jobStructured } from '../../lib/site';
 import HistoryTable from '../../components/HistoryTable.astro';
 import { dailyHistory, typicalTimes, withLatestMedian } from '../../lib/history';
-import PercentileBands from '../../components/insights/PercentileBands.jsx';
-import LocationBreakdown from '../../components/insights/LocationBreakdown.jsx';
+import Failures from '../../components/displays/Failures.jsx';
+import OverTime from '../../components/displays/OverTime.jsx';
+import PlaceTable from '../../components/displays/PlaceTable.jsx';
+import { placeTimesToday } from '../../lib/placesServer';
 import JobTimeOfDay from '../../components/insights/JobTimeOfDay.jsx';
 import StoppedNotice from '../../components/StoppedNotice.astro';
 import { aiStats } from '../../lib/aiModels';
 import { isStopped } from '../../lib/stopped';
-import ErrorBreakdown from '../../components/insights/ErrorBreakdown.jsx';
 
 interface Props {
 	internalJobName: string;
@@ -26,15 +27,16 @@ const jobResp = await fetch("https://delay.cloudflare.chaika.me/v2/jobs/" + inte
 if (jobResp.status === 404) return Astro.rewrite("/404");
 const job: Job = (await jobResp.json()).data;
 
-const [typical, history, stats] = await Promise.all([
+const stopped = isStopped(job);
+const [typical, history, stats, places] = await Promise.all([
 	typicalTimes('ai'),
 	dailyHistory(job.internalJobName, 'ai'),
 	aiStats(),
+	stopped ? null : placeTimesToday('ai', job.internalJobName),
 ]);
 const medians = typical.filter((row) => row.job_name.toLowerCase() === job.internalJobName.toLowerCase());
 
 const enc = job.internalJobName.replaceAll("/", "%2F");
-const stopped = isStopped(job);
 
 // 24h success rate for the header chip. Gracefully omitted if the endpoint
 // isn't available yet (pre-deploy) or returns no data.
@@ -68,20 +70,17 @@ try {
 		</header>
 
 		{!stopped && <div class="wrapper stack gap-6">
-			<!-- Each section holds its loaded height until its island mounts, so the page doesn't jump. -->
-			<PercentileBands jobName={job.internalJobName} kind="ai" title="Latency" client:only="preact">
-				<div slot="fallback" class="surface" style="min-height: 550px" aria-busy="true"></div>
-			</PercentileBands>
-			<LocationBreakdown jobName={job.internalJobName} kind="ai" client:only="preact">
-				<div slot="fallback" class="surface" style="min-height: 201px" aria-busy="true"></div>
-			</LocationBreakdown>
-			<JobTimeOfDay jobName={job.internalJobName} kind="ai" client:only="preact">
-				<div slot="fallback" class="surface" style="min-height: 153px" aria-busy="true"></div>
-			</JobTimeOfDay>
-			<ErrorBreakdown jobName={job.internalJobName} kind="ai" label={job.jobName} client:only="preact">
-				<div slot="fallback" class="surface" style="min-height: 323px" aria-busy="true"></div>
-			</ErrorBreakdown>
-			<HistoryTable rows={history} noun="Latency" />
+			<OverTime jobName={job.internalJobName} kind="ai" client:only="preact">
+				<div slot="fallback" class="surface chart-space" aria-busy="true"></div>
+			</OverTime>
+			<div class="pair">
+				<HistoryTable rows={history} noun="response time" />
+				<div class="stack gap-6">
+					<JobTimeOfDay jobName={job.internalJobName} kind="ai" client:only="preact" />
+					<Failures jobName={job.internalJobName} kind="ai" initial={places} client:load />
+				</div>
+			</div>
+			<PlaceTable jobName={job.internalJobName} kind="ai" initial={places} client:load />
 		</div>}
 	</main>
 </BaseLayout>

@@ -146,7 +146,7 @@ export const REGION_COLORS = {
   AS: "#10b981",
   OC: "#f59e0b",
   SA: "#ef4444",
-  AF: "#14b8a6",
+  AF: "#64748b",
   ME: "#ec4899",
 };
 
@@ -156,7 +156,7 @@ const REGION_FALLBACK = [
   "#10b981",
   "#f59e0b",
   "#ef4444",
-  "#14b8a6",
+  "#64748b",
   "#ec4899",
 ];
 
@@ -187,7 +187,7 @@ export const COMPARE_COLORS = [
 
 // Region series arrive labeled with their display name, so map back to the code
 // REGION_COLORS is keyed by. Keeps a comparison chart's regional colors matching
-// the ones RegionGraph already uses.
+// the ones on the job pages.
 const REGION_CODE_BY_NAME = {
   "north america": "NA",
   europe: "EU",

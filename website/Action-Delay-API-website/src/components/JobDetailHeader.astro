@@ -1,9 +1,9 @@
 ---
 import { formatDuration as formatTime, durationParts as formatTimeReturnUnit, rawDuration } from '../lib/duration';
+import { percent } from '../lib/places';
 import { API_ERROR } from '../lib/provider';
 import type { Job } from '../../models/cloudflare/job';
 import { inProgressAfterMs, jobHealth, dotClass, shownRun } from '../data/jobHealth';
-import Sparkline from './graph/Sparkline.jsx';
 import SharedRangeSelector from './graph/SharedRangeSelector.jsx';
 
 interface Props {
@@ -81,15 +81,15 @@ if (job.currentRunStatus === "Deployed" || job.currentRunStatus === "Success") {
 	runTimeToUse = job.lastRunTime;
 }
 
+/** Only delay pages are kept up to date after they load. */
+const live = type === "job";
 const noLastUpdate = job.internalJobName === "cron";
 const lastUpdatedTxt = formatTime(new Date().getTime() - new Date(runTimeToUse ?? '').getTime()) + " ago";
 
 const health = jobHealth(job);
 const dot = dotClass(health);
-const sparkEndpoint = `v2/jobs/${job.internalJobName.replaceAll("/", "%2F")}/analytics`;
-// Perf/AI jobs only record API latency (their run-length series is empty/zero).
-const sparkMetric = type === "perf" || type === "ai" ? "MedianApiResponseLatency" : "MedianRunLength";
-const { length: predictedMs } = shownRun(job);
+// Only a change that takes a while is worth predicting.
+const predictedMs = type === "job" ? shownRun(job).length : null;
 const predicted = predictedMs && predictedMs > 0
 	? formatTimeReturnUnit(predictedMs).join(' ')
 	: '';
@@ -107,10 +107,7 @@ const predicted = predictedMs && predictedMs > 0
 					<span class="inline-flex items-center justify-center w-4 h-4 ml-1 rounded-full border border-gray-400 text-gray-500 dark:text-gray-400 text-[10px] align-middle cursor-help" title="For 100 output tokens">?</span>
 				)}
 			</div>
-			<div class={`${pending.className} text-xs mt-1 h-4`} id={`pending${job.internalJobName}`}>{pending.textContent}</div>
-		</div>
-		<div class="hidden sm:flex flex-col items-center w-32 shrink-0">
-			<Sparkline endpoint={sparkEndpoint} metric={sparkMetric} health={health} days={7} client:visible />
+			{(live || pending.textContent) && <div class={`${pending.className} text-xs mt-1 h-4`} id={`pending${job.internalJobName}`}>{pending.textContent}</div>}
 		</div>
 	</div>
 
@@ -118,43 +115,43 @@ const predicted = predictedMs && predictedMs > 0
 	<div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
 		{noLastUpdate ? null : (
 			<div class="flex flex-col">
-				<span class="text-gray text-xs">Last Update</span>
-				<span class="font-semibold" id={`lastUpdate${job.internalJobName}`}>{lastUpdatedTxt}</span>
+				<span class="text-gray text-xs">{live ? 'Last update' : 'Measured at'}</span>
+				<span class="font-semibold" id={`lastUpdate${job.internalJobName}`}>{live ? lastUpdatedTxt : `${new Date(runTimeToUse ?? '').toISOString().slice(11, 16)} UTC`}</span>
 			</div>
 		)}
 		{tokensPerSecond != null && (
 			<div class="flex flex-col">
-				<span class="text-gray text-xs">Speed (24h)</span>
+				<span class="text-gray text-xs">Speed, 24 h</span>
 				<span class="font-semibold">{Math.round(tokensPerSecond)} tokens/s</span>
 			</div>
 		)}
 		{successRate != null && (
 			<div class="flex flex-col">
-				<span class="text-gray text-xs">Success (24h)</span>
-				<span class="font-semibold">{successRate.toFixed(1)}%</span>
+				<span class="text-gray text-xs">Worked, 24 h</span>
+				<span class="font-semibold">{percent(successRate / 100)}</span>
 			</div>
 		)}
 		{dailyMedian && (
 			<div class="flex flex-col">
-				<span class="text-gray text-xs">1 Day</span>
+				<span class="text-gray text-xs">24 hours</span>
 				<span class="font-semibold" id={`median1d${job.internalJobName}`}>{dailyMedian}</span>
 			</div>
 		)}
 		{monthlyMedian && (
 			<div class="flex flex-col">
-				<span class="text-gray text-xs">30 Days</span>
+				<span class="text-gray text-xs">30 days</span>
 				<span class="font-semibold" id={`median30d${job.internalJobName}`}>{monthlyMedian}</span>
 			</div>
 		)}
 		{quarterlyMedian && (
 			<div class="flex flex-col">
-				<span class="text-gray text-xs">90 Days</span>
+				<span class="text-gray text-xs">90 days</span>
 				<span class="font-semibold" id={`median90d${job.internalJobName}`}>{quarterlyMedian}</span>
 			</div>
 		)}
 		{peakPeriod && (
 			<div class="flex flex-col">
-				<span class="text-gray text-xs">24H Peak</span>
+				<span class="text-gray text-xs">Slowest in 24 h</span>
 				<span class="font-semibold" id={`peak${job.internalJobName}`}>{peakPeriod}</span>
 				<span class="text-gray text-[10px]" id={`peak-period${job.internalJobName}`}>{peakPeriodTxt}</span>
 			</div>
@@ -168,8 +165,9 @@ const predicted = predictedMs && predictedMs > 0
 	</div>
 
 	{showRangeSelector && (
-		<div class="md:ml-auto shrink-0">
+		<div class="md:ml-auto shrink-0 stack gap-2">
 			<SharedRangeSelector client:only="preact" />
+			{live && <div class="text-xs md:text-right"><span role="status" id="websocket-conn-status">Live updates: disconnected</span></div>}
 		</div>
 	)}
 </div>

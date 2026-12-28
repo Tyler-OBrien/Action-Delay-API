@@ -76,3 +76,85 @@
 @media (max-width: 34em) { .providers ul { display: block; } .providers li { grid-template-columns: 1fr auto; gap: 0.15rem 0.75rem; } .providers li a { white-space: normal; } .providers-bar { grid-column: 1 / -1; order: 3; } }
 
 @media (prefers-reduced-motion: reduce) { .ring { animation: none; } .probe { transition: none; } }
+
+/* ---- job pages: times by location, over time, tables ---- */
+:root { --quick: #c17fe0; --slow: #2e0050; }
+:root.theme-dark { --quick: #7b459c; --slow: #f3dcff; }
+.map-beside { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1rem 2.5rem; align-items: center; }
+.times, .places, .over-time, .history, .failures { padding: 1.25rem; }
+.times h2, .places h2, .over-time h2, .history h2, .failures h2 { font-size: 1.375rem; line-height: 1.25; text-wrap: balance; }
+.times > header, .places > header { margin-bottom: 0.75rem; }
+.times > header p, .places > header p, .over-time > header p, .failures > p { margin-top: 0.35rem; font-size: var(--fs-sm); }
+.times[aria-busy="true"], .places[aria-busy="true"] { opacity: 0.6; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr)); gap: 1.5rem; align-items: start; }
+.pair .surface { padding: 1.25rem; }
+.pair h2 { font-size: 1.375rem; line-height: 1.25; }
+
+/* A dot's colour is its place on the scale under the rows: --at is 0% for the quickest and 100% for the slowest. */
+.time-dot, .row-dot { fill: color-mix(in oklab, var(--slow) var(--at), var(--quick)); stroke: var(--surface-bg); }
+.time-dot { r: calc(6px * var(--unit)); stroke-width: calc(1.5 * var(--unit)); }
+.row-dot { stroke-width: 1; }
+.time-dot.fails, .row-dot.fails { stroke: var(--status-bad); }
+.time-dot.fails { stroke-width: calc(3 * var(--unit)); }
+.row-dot.fails { stroke-width: 2.5; }
+.time-dot.is-active { r: calc(9px * var(--unit)); stroke: var(--gray-0); }
+.row-dot.is-active { stroke: var(--gray-0); stroke-width: 2.5; }
+.times-map .map-label { font-size: calc(13px * var(--unit)); stroke-width: calc(4px * var(--unit)); }
+.slowest-list { display: none; margin-top: 0.5rem; font-size: 0.8125rem; }
+.times > footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; margin-top: 0.75rem; font-size: 0.8125rem; }
+.times > footer small { margin-left: auto; font-size: 0.75rem; }
+.fails-key { display: flex; align-items: center; gap: 0.4rem; }
+.fails-key span { width: 0.75rem; height: 0.75rem; border: 2.5px solid var(--status-bad); border-radius: 50%; }
+
+.regions { margin-top: 0.75rem; font-size: 0.9375rem; }
+.region, .regions-head, .region-axis { display: grid; grid-template-columns: 8.5rem 1fr 4.5rem; align-items: center; }
+.regions-head { font-size: 0.75rem; color: var(--gray-300); }
+.regions-head > :last-child, .region > strong { text-align: right; }
+.region > strong { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--gray-0); }
+.region { border-top: 1px solid var(--surface-border); }
+.region-plot { position: relative; }
+.region-plot svg { position: relative; display: block; overflow: visible; }
+.region-line { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--surface-border); }
+.region-axis { font-size: 0.75rem; color: var(--gray-300); font-variant-numeric: tabular-nums; }
+.region-axis > div { position: relative; height: 1.75rem; margin-top: 0.3rem; }
+.region-axis div span { position: absolute; top: 0.5rem; transform: translateX(-50%); white-space: nowrap; }
+.ramp { display: block; height: 4px; border-radius: 2px; background: linear-gradient(in oklab to right, var(--quick), var(--slow)); }
+
+.over-time > header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem 1.5rem; }
+.line-keys { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; min-height: 1.9rem; margin: 0.75rem 0 0.25rem; padding: 0; list-style: none; font-size: 0.8125rem; }
+.line-keys button, .failures-key { display: flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0; color: var(--gray-200); }
+.line-keys i { width: 1rem; height: 3px; border-radius: 2px; }
+.line-keys button[aria-pressed="false"] { color: var(--gray-400); text-decoration: line-through; }
+.line-keys button[aria-pressed="false"] i { opacity: 0.35; }
+.failures-key i { width: 0.6rem; height: 0.7rem; background: var(--status-bad); border-radius: 1px; }
+/* Holds the chart's height while its code loads, so the page doesn't jump. */
+.chart-space { height: 33rem; }
+.over-time-plot { position: relative; height: 24rem; }
+.over-time-plot > div { height: 100%; }
+.over-time-plot > p { position: absolute; inset: 0; display: grid; place-content: center; font-size: var(--fs-sm); color: var(--gray-300); }
+
+.places-parts table, .history table, .failures table { width: 100%; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.places-parts th, .history th, .failures th { padding: 0.3rem 0; font-size: 0.75rem; font-weight: 400; color: var(--gray-300); text-align: left; }
+.places-parts td, .history td, .failures td { padding: 0.3rem 0; border-top: 1px solid var(--surface-border); }
+.places-parts :is(th, td) + *, .history :is(th, td) + *, .failures :is(th, td) + * { padding-left: 0.75rem; text-align: right; white-space: nowrap; }
+.places-parts td:nth-child(2), .history td:nth-child(2) { font-weight: 600; color: var(--gray-0); }
+.places-parts td a { color: var(--gray-100); text-decoration: none; }
+.places-parts td a:hover { text-decoration: underline; }
+.places-parts td .text-gray { font-size: 0.75rem; }
+.places-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0 2.5rem; align-items: start; }
+.history table, .failures table { margin-top: 0.75rem; }
+.failures td:first-child { overflow-wrap: anywhere; }
+.history td:first-child { white-space: nowrap; }
+.history th + th { white-space: normal; }
+
+@media (max-width: 40em) {
+	.time-dot { r: calc(11px * var(--unit)); }
+	.slowest-list { display: block; }
+	.region { grid-template-columns: 1fr auto; padding-top: 0.4rem; }
+	.region > .region-plot { grid-column: 1 / -1; order: 3; }
+	.regions-head { grid-template-columns: 0 1fr 0; height: 0; overflow: hidden; }
+	.region-axis { grid-template-columns: 0 1fr 0; }
+	.over-time-plot { height: 19rem; }
+	/* One long table instead of three with a heading each. */
+	.places-parts table + table thead { display: none; }
+}

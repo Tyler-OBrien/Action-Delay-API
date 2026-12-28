@@ -1,28 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LAND } from '../../data/landMask';
 import { formatDuration } from '../../lib/duration';
+import { HEIGHT, landPath, mapLabels, mapX, mapY, roundTimes, timeLabel, timeScale, WIDTH } from '../../lib/flatMap';
 import './displays.css';
-
-// The map is Web Mercator, cropped to where probes are. Units are SVG units, 1000 across.
-const WEST = -128, NORTH = 64, SOUTH = -42, WIDTH = 1000;
-const mercator = (lat) => (1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2;
-const WORLD = WIDTH / (1 - (WEST + 180) / 360);
-const mapX = (lon) => ((lon + 180) / 360) * WORLD - (WORLD - WIDTH);
-const mapY = (lat) => (mercator(lat) - mercator(NORTH)) * WORLD;
-const HEIGHT = Math.round(mapY(SOUTH));
-
-/** Every land dot as one path of zero-length round strokes, so the theme can colour it and it costs one element. */
-function landPath() {
-  const bits = atob(LAND.mask), cell = WORLD / LAND.cols;
-  let path = '';
-  for (let i = 0; i < LAND.cols * LAND.rows; i++) {
-    if (!(bits.charCodeAt(i >> 3) & (128 >> (i & 7)))) continue;
-    const x = ((i % LAND.cols) + 0.5) * cell - (WORLD - WIDTH);
-    const y = (mercator(LAND.top) - mercator(NORTH)) * WORLD + (Math.floor(i / LAND.cols) + 0.5) * cell;
-    if (x > 0 && y > 0 && y < HEIGHT) path += `M${x.toFixed(1)} ${y.toFixed(1)}h0`;
-  }
-  return path;
-}
 
 const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const dateAndClock = (iso) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -38,44 +17,16 @@ function readRun(run) {
   const half = at(0.5) ?? arrived.at(-1).ms, last = arrived.at(-1);
   const lateFrom = half + LATE_MS;
   const end = last.ms * 1.05;
-  // Time runs on a log scale: most locations get the change in an instant and a few take many times longer.
   const start = Math.max(1, arrived[0].ms * 0.7);
-  // How many other dots a label would cover on either side of its own.
-  const covers = (p, text, side) => run.places.filter((o) => {
-    const away = (mapX(o.lon) - mapX(p.lon)) * side;
-    return o !== p && away > 0 && away < 12 + text.length * 7.5 && Math.abs(mapY(o.lat) - mapY(p.lat)) < 13;
-  }).length;
-  const labels = [];
-  for (const p of [...arrived].reverse()) {
-    if (labels.length >= MAX_LABELS || p.ms < lateFrom) break;
-    const x = mapX(p.lon), y = mapY(p.lat);
-    const text = `${p.city} ${formatDuration(p.ms)}`;
-    const left = x > 900 || (x > 200 && covers(p, text, -1) < covers(p, text, 1));
-    if (labels.every((l) => Math.abs(l.x - x) > 75 || Math.abs(l.y - y) > 16)) labels.push({ ...p, x, y, text, left });
-  }
   const late = arrived.filter((p) => p.ms >= lateFrom).reverse();
   return {
-    arrived, missing: run.places.length - arrived.length, half, last, late, lateFrom, labels, start, end,
-    /** Time -> 0 to 1 along the scale, and back. */
-    along: (ms) => Math.min(1, Math.max(0, Math.log(ms / start) / Math.log(end / start))),
-    timeAt: (u) => start * (end / start) ** u,
+    arrived, missing: run.places.length - arrived.length, half, last, late, lateFrom,
+    labels: mapLabels(late, run.places, (p) => `${p.city} ${formatDuration(p.ms)}`, MAX_LABELS).map((l) => ({ ...l, ms: late.find((p) => p.id === l.id).ms })),
+    ...timeScale(start, end),
   };
 }
 
 const PLAY_MS = 6000;
-
-/** Round times along the scale, far enough apart to read. */
-function ticks({ start, end, along }) {
-  const shown = [];
-  for (let decade = 1; decade <= end; decade *= 10) {
-    for (const step of [1, 2, 5]) {
-      const ms = decade * step, at = along(ms);
-      if (ms > start && ms < end && at > 0.04 && at < 0.96 && shown.every((t) => Math.abs(t.at - at) > 0.13)) shown.push({ ms, at });
-    }
-  }
-  return shown;
-}
-const tickLabel = (ms) => (ms < 1000 ? `${ms} ms` : ms < 60_000 ? `${ms / 1000} s` : `${(ms / 60_000).toFixed(1)} min`);
 
 /** Share of locations that have the change over time, which doubles as the replay's timeline. */
 function Curve({ run, info, u, onSeek }) {
@@ -103,7 +54,7 @@ function Curve({ run, info, u, onSeek }) {
       </div>
       <input type="range" min="0" max="200" step="1" value={Math.round(u * 200)}
         aria-label="Time since the change" aria-valuetext={formatDuration(info.timeAt(u))} onInput={(e) => onSeek(Number(e.currentTarget.value) / 200)} />
-      <div class="curve-axis" aria-hidden="true">{ticks(info).map((tick) => <span key={tick.ms} style={{ left: `${tick.at * 100}%` }}>{tickLabel(tick.ms)}</span>)}</div>
+      <div class="curve-axis" aria-hidden="true">{roundTimes(info).map((tick) => <span key={tick.ms} style={{ left: `${tick.at * 100}%` }}>{timeLabel(tick.ms)}</span>)}</div>
     </div>
   );
 }

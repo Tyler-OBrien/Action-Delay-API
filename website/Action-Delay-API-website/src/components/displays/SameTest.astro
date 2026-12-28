@@ -1,0 +1,25 @@
+---
+import { formatDuration } from '../../lib/duration';
+import type { SameTest } from '../../lib/sameTest';
+import './displays.css';
+
+interface Props { same: SameTest | null; /** The page's own test, highlighted. */ job: string }
+const { same, job } = Astro.props;
+const slowest = same ? same.results[same.results.length - 1].ms : 1;
+---
+
+{same && (
+	<section class="surface providers" aria-label="Similar tests">
+		<h2>{same.providers ? 'The same test elsewhere' : 'Next to similar tests'}</h2>
+		<p class="text-gray">{same.title}. Median of the last 7 days, from the same locations{same.providers ? ' for each' : ' where possible'}. <a href={same.compare}>Compare over time</a></p>
+		<ul>
+			{same.results.map((r) => (
+				<li class:list={[r.job === job && 'is-current']}>
+					<a href={r.href}>{r.name}</a>
+					<span class="providers-bar"><span style={`width:${Math.max(0.6, (r.ms / slowest) * 100)}%`}></span></span>
+					<strong>{formatDuration(r.ms)}</strong>
+				</li>
+			))}
+		</ul>
+	</section>
+)}

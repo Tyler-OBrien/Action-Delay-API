@@ -101,6 +101,9 @@ export function rangeLabel(range: SharedRange): string {
   return RANGE_PRESETS.find((p) => p.key === range.preset)?.label ?? RANGE_PRESETS[2].label;
 }
 
+/** The range as part of a sentence: "last 24 hours". */
+export const rangeWords = (range: SharedRange) => (isCustom(range) ? rangeLabel(range) : rangeLabel(range).toLowerCase());
+
 /** The graphs' existing state shape: a preset in ms, or "custom" plus {min, max}. */
 export interface GraphRangeState {
   timeRange: number | 'custom';

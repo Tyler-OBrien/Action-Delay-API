@@ -44,49 +44,12 @@ connection.onclose(async () => {
   await start();
 });
 
-connection.on("receivelocationupdate", (subject, data) => {
+connection.on("receivelocationupdate", () => {
   connStatus.innerText = `Live updates: connected`;
-  try {
-    var tryGetJobMapIframe = document.getElementById("jobmapiframe");
-    if (tryGetJobMapIframe) {
-      tryGetJobMapIframe.contentWindow.postMessage(
-        { call: "updateLocationStatus", value: data },
-        "https://jobmap.cloudflare.chaika.me"
-      );
-    }
-  } catch (exception) {
-    console.error(exception);
-    console.log(`error sending job update to iframe`);
-  }
-
-  const statusEl = document.getElementById(`loc-status-${data.LocationName}`);
-  if (statusEl) {
-    statusEl.textContent = data.Status;
-    statusEl.className = data.Status === 'Deployed' ? 'text-green-600'
-      : data.Status === 'Errored' ? 'text-red-500' : 'text-yellow-500';
-  }
-  const delayEl = document.getElementById(`loc-delay-${data.LocationName}`);
-  if (delayEl && data.RunLength != null)
-    delayEl.textContent = formatTime(Number(data.RunLength));
-  const updEl = document.getElementById(`loc-updated-${data.LocationName}`);
-  if (updEl) updEl.textContent = new Date().toLocaleTimeString();
 });
 
 connection.on("ReceiveJobUpdate", (subject, data) => {
   connStatus.innerText = `Live updates: connected`;
-
-  try {
-    var tryGetJobMapIframe = document.getElementById("jobmapiframe");
-    if (tryGetJobMapIframe) {
-      tryGetJobMapIframe.contentWindow.postMessage(
-        { call: "updateJobStatus", value: data },
-        "https://jobmap.cloudflare.chaika.me"
-      );
-    }
-  } catch (exception) {
-    console.error(exception);
-    console.log(`error sending job update to iframe`);
-  }
 
   var getCurrentData = globalThis.jobData;
   if (getCurrentData) {

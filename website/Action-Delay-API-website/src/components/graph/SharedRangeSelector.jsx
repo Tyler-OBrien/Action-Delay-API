@@ -12,7 +12,7 @@ export default function SharedRangeSelector() {
   const custom = isCustom(range);
   return (
     <div class="flex items-center gap-2 flex-wrap">
-      <label class="text-gray text-xs" for="shared-range">Graphs</label>
+      <label class="text-gray text-xs" for="shared-range">Show</label>
       <select id="shared-range"
         value={custom ? 'custom' : range.preset}
         onChange={(event) => setSharedRange({ preset: event.target.value })}

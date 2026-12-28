@@ -289,7 +289,7 @@ const nav=readFileSync('src/components/Nav.astro','utf8');
 assert(nav.includes("label: 'Performance', href: '/perf/'"));assert(!nav.includes("label: 'Compare'"));
 assert(readFileSync('src/pages/perf.astro','utf8').includes('<PerfCompare'));assert(readFileSync('src/components/PerfCompare.astro','utf8').includes('<CompareExplorer'));
 assert(readFileSync('src/pages/compare.astro','utf8').includes('`/perf/${Astro.url.search}`'));
-assert(readFileSync('src/pages/perf/[...internalJobName].astro','utf8').includes('SmartGraph'));
+assert(readFileSync('src/pages/perf/[...internalJobName].astro','utf8').includes('OverTime'));
 console.log('Performance routes and URL state checks passed.');
 
 const featuredDelivery=allPresets.find(p=>p.id==='featured-static-delivery');

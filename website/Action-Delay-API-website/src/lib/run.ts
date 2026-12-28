@@ -1,9 +1,7 @@
 // One run of a propagation job, location by location, for the replay on job pages.
 
-import type { LocationInfo } from "../../models/cloudflare/locationinfo";
 import { graphql, timeArgs } from "./graphql";
-import { cached } from "./history";
-import { API_URL } from "./site";
+import { cityOf, knownPlaces } from "./placesServer";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -24,24 +22,12 @@ export interface Run {
   slowest: string | null;
 }
 
-/** "Manila, Philippines" -> "Manila". */
-const cityOf = (name: string | null | undefined) => name?.split(",")[0] ?? "";
-
-async function places(): Promise<Map<string, LocationInfo>> {
-  const list = await cached<LocationInfo[]>("replay-locations", async () => {
-    const response = await fetch(`${API_URL}/v2/locations`, { signal: AbortSignal.timeout(4000) });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return (await response.json()).data ?? null;
-  });
-  return new Map((list ?? []).map((l) => [l.locationName, l]));
-}
-
 /** `at` is the minute the run started, or null for the newest finished one. `job` must be a known propagation job. */
 export async function loadRun(job: string, at: number | null, now = Date.now()): Promise<Run | null> {
   const [recent, known] = await Promise.all([
     graphql<{ x: { points: { time: string; medianRunLength: number }[] } }>(
       `{ x: workersDelayRuns(${timeArgs(now - DAY, now)}, maxPoints:1440, jobName:["${job}"], runStatus:["Deployed"]) { points { time medianRunLength } } }`),
-    places(),
+    knownPlaces(),
   ]);
   const runs = recent.x.points;
   const start = at ?? (runs.length ? Date.parse(runs[runs.length - 1].time) : null);

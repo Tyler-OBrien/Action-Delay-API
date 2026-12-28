@@ -3,23 +3,24 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import Hero from '../../components/Hero.astro';
 import Icon from '../../components/Icon.astro';
 import type { Job } from '../../../models/cloudflare/job';
-import SmartGraph from '../../components/graph/SmartGraph.js';
-import ErrorGraph from '../../components/graph/ErrorGraph.js';
-import RegionGraph from '../../components/graph/RegionGraph.js';
 import JobDetailHeader from '../../components/JobDetailHeader.astro';
 import { jobStructured } from '../../lib/site';
 import HistoryTable from '../../components/HistoryTable.astro';
 import { dailyHistory, typicalTimes, withLatestMedian } from '../../lib/history';
-import PercentileBands from '../../components/insights/PercentileBands.jsx';
-import LocationBreakdown from '../../components/insights/LocationBreakdown.jsx';
+import Failures from '../../components/displays/Failures.jsx';
+import OverTime from '../../components/displays/OverTime.jsx';
+import PlaceTable from '../../components/displays/PlaceTable.jsx';
+import PlaceTimes from '../../components/displays/PlaceTimes.jsx';
+import SameTest from '../../components/displays/SameTest.astro';
+import { placesByRegion, successOf } from '../../lib/places';
+import { placeTimesToday } from '../../lib/placesServer';
+import { sameTest } from '../../lib/sameTest';
 import JobTimeOfDay from '../../components/insights/JobTimeOfDay.jsx';
-import MoreCharts from '../../components/MoreCharts.astro';
 import StoppedNotice from '../../components/StoppedNotice.astro';
 import { performanceLabel } from '../../lib/compare/labels';
 import { isStopped } from '../../lib/stopped';
 import { SITES } from '../../data/sites';
 import { API_URL, ownPerfTest, SITE_KEY } from '../../lib/provider';
-import JobLocationsTable from '../../components/JobLocationsTable.astro';
 
 interface Props {
 	internalJobName: string;
@@ -34,60 +35,54 @@ if (SITE_KEY === "bunny" && jobResp.ok && !ownPerfTest(internalJobName ?? "")) r
 if (jobResp.status === 404 || !ownPerfTest(internalJobName ?? "")) return Astro.rewrite("/404");
 const job: Job = (await jobResp.json()).data;
 
-const [typical, history] = await Promise.all([
+const stopped = isStopped(job);
+const [typical, history, places, same] = await Promise.all([
 	typicalTimes('perf'),
 	dailyHistory(job.internalJobName, 'perf'),
+	stopped ? null : placeTimesToday('perf', job.internalJobName),
+	stopped ? null : sameTest(job.internalJobName).catch(() => null),
 ]);
 const medians = typical.filter((row) => row.job_name.toLowerCase() === job.internalJobName.toLowerCase());
 
-const enc = job.internalJobName;
+// "Cloudflare · Workers · Code response · HTTPS": the service is the heading, the rest what sets this test apart
 const name = performanceLabel(job.internalJobName);
-const stopped = isStopped(job);
+const [provider, service, ...facts] = name.split(' · ');
+const heading = !service || service.startsWith(provider) ? service ?? provider : `${provider} ${service}`;
+const success = successOf(places ?? []);
 ---
 
 <BaseLayout title={name} description={withLatestMedian(job?.jobDescription, history)} structured={jobStructured({ name: "Performance", path: "/perf/" }, { ...job, jobName: name }, Astro.url.pathname)}>
 	<main id="main-content" tabindex="-1" class="stack gap-6">
 		<header class="wrapper stack gap-3">
 			<a class="back-link" href="/perf/"><Icon icon="arrow-left" />Performance</a>
-			<Hero title={name} align="start">
-				<p>{job.jobDescription}</p>
-				<p class="text-gray text-sm break-all">{job.internalJobName}</p>
+			<Hero title={heading} align="start">
+				{facts.length > 0 && <ul class="facts">{facts.map((fact) => <li>{fact}</li>)}</ul>}
+				<p>{job.jobDescription} <span class="text-gray text-sm inline-block break-all">{job.internalJobName}</span></p>
 			</Hero>
-			{stopped ? <StoppedNotice job={job} noun="test" /> : <JobDetailHeader job={job} stats={medians} type="perf" showRangeSelector />}
+			{stopped ? <StoppedNotice job={job} noun="test" /> : <JobDetailHeader job={job} stats={medians} type="perf" successRate={success && success.share * 100} showRangeSelector />}
 		</header>
 
 		{!stopped && <div class="wrapper stack gap-6">
-			<div class="surface p-4">
-				<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={name} options={["AvgApiResponseLatency", "MedianApiResponseLatency", "MinApiResponseLatency", "MaxApiResponseLatency"]} sharedRange fromZero client:only="preact"/>
+			<PlaceTimes jobName={job.internalJobName} kind="perf" initial={places} client:load />
+			<SameTest same={same} job={job.internalJobName} />
+			<OverTime jobName={job.internalJobName} kind="perf" regions={placesByRegion(places)} client:only="preact">
+				<div slot="fallback" class="surface chart-space" aria-busy="true"></div>
+			</OverTime>
+			<div class="pair">
+				<HistoryTable rows={history} noun="response time" />
+				<div class="stack gap-6">
+					<JobTimeOfDay jobName={job.internalJobName} kind="perf" client:only="preact" />
+					<Failures jobName={job.internalJobName} kind="perf" initial={places} client:load />
+				</div>
 			</div>
-
-			<MoreCharts>
-				<HistoryTable rows={history} noun="Latency" />
-				<JobLocationsTable jobName={job.internalJobName} />
-				<PercentileBands jobName={job.internalJobName} kind="perf" client:only="preact"/>
-				<JobTimeOfDay jobName={job.internalJobName} kind="perf" client:only="preact"/>
-				<LocationBreakdown jobName={job.internalJobName} kind="perf" client:only="preact"/>
-
-				<section class="surface p-4 stack gap-2">
-					<h2 class="font-semibold text-lg">Error history</h2>
-					<ErrorGraph endpoint={`v2/jobs/${enc}/erroranalytics`} label={name} sharedRange client:only="preact"/>
-				</section>
-
-				<section class="surface p-4 stack gap-2">
-					<h2 class="font-semibold text-lg">Regional Breakdown</h2>
-					<RegionGraph jobName={job.internalJobName} label={name} defaultMetric="MedianEdgeResponseLatency" options={["MedianEdgeResponseLatency", "AvgEdgeResponseLatency", "MinEdgeResponseLatency", "MaxEdgeResponseLatency"]} sharedRange client:only="preact"/>
-				</section>
-
-				<details class="surface p-4">
-					<summary class="cursor-pointer font-semibold text-lg">Geographic Map</summary>
-					<iframe id="jobmapiframe" title="Probe location map" data-src={`https://perfmap.cloudflare.chaika.me/?${job.internalJobName}`} width="100%" style="height: 70vh !important;" class="mt-3 rounded-lg"></iframe>
-				</details>
-			</MoreCharts>
+			<PlaceTable jobName={job.internalJobName} kind="perf" initial={places} mapped client:load />
 		</div>}
 	</main>
 </BaseLayout>
 
 <style>
+	.facts { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin: 0; padding: 0; list-style: none; font-size: var(--fs-md); color: var(--gray-100); }
+
 	.back-link {
 		display: inline-flex;
         align-items: center;

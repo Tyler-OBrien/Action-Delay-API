@@ -54,12 +54,12 @@ run until one in progress passes 5 minutes (15 for Front Door).
 **Site sections:**
 - `/` — landing page with monitoring type overview cards
 - `/delay` — Cloudflare propagation delay jobs grid with filter, stats bar (overall analytics), incident badges
-- `/job/[internalJobName]` — job detail: run stats, SmartGraph (run + API latency), ErrorGraph, RegionGraphLazy, live location table
+- `/job/[internalJobName]` — one delay job, everything in view (nothing folded): figures and live status, the run replay, the same change elsewhere, locations by region, one time chart with failures under it, last 7 days, time of day, failures, every location. Jobs that aren't in `PROPAGATION_DELAY_JOBS` have no locations
 - `/delay/overview` — aggregated overview SmartGraph
 - `/perf` — performance jobs grid with filter
-- `/perf/[internalJobName]` — performance job detail with SmartGraph (API latency), ErrorGraph, location table, RegionGraphLazy
+- `/perf/[internalJobName]` — one performance test, the same way: the map and rows by region first (`PlaceTimes.jsx`), then the same test elsewhere (`SameTest.astro`)
 - `/ai` — Workers AI models grouped by task (`AiModels.astro`, `lib/aiModels.ts`): tokens per second for text models, time for the rest, and the share of requests that failed. A model's task is read from its job description, so a new kind of test needs a line in `AI_TASKS`. Server-rendered, edge-cached 5 minutes
-- `/ai/[internalJobName]` — AI job detail with SmartGraph, ErrorGraph, location table, RegionGraphLazy
+- `/ai/[internalJobName]` — one AI model: the time chart, last 7 days, time of day, failures and its few locations
 - `/ai/overview` — AI jobs overview SmartGraph
 - `/status` — Cloudflare status
 - `/locations` — edge agent browser: summary tiles, Core regions + status.delay.chaika.me link, region-grouped table with live status, Enterprise vs Free PoP (from the `cloudflare-worker-uncached-10kb-spectrum` job, labelled "Enterprise", and `-free-plan`; per-location `coloId`), provider + ASN (AS205398 highlighted), path-to-CF, CF latency; per-location PoP history (ColoTimelineChartLazy); text filter + chips. Status/colo logic in `src/lib/locationStatus.ts`. Status comes from `/v2/locations` `roster` (the roster health checks: ok → Active, degraded → Degraded, down → Down) and falls back to "a job run in the last 10 minutes" when the API can't reach the roster; never the `LocationData.enabled` flag. The Core region cards mark the one the visitor reaches by reading `X-Location-Header` from a browser fetch (the API lists it in `Access-Control-Expose-Headers`)
@@ -82,7 +82,7 @@ All answered by this Worker; check with `POST https://isitagentready.com/api/sca
 - `src/middleware.ts`: a page asked for with `Accept: text/markdown`, or at its address plus `.md` (`/about.md`,
   `/job/worker.md`, `/index.md`), is rendered as usual and converted by `src/lib/markdown.ts` (only `<main>` is
   kept; `role="status"` and `cursor-help` elements are dropped). Charts are client-only, so detail pages
-  also carry `HistoryTable.astro` (the last 7 full days, `lib/history.ts`) and `/perf` a `PerfIndex.astro` list (every comparison and test, with one filter),
+  also carry `HistoryTable.astro` (the last 7 full days, `lib/history.ts`) and the server-rendered location figures and `/perf` a `PerfIndex.astro` list (every comparison and test, with one filter),
   which are what crawlers and the Markdown get. The analytics API's first bucket is wrong when it starts exactly
   on the range: ask for a day more and drop it. HTML pages get `Vary: Accept` and `Link` headers. The middleware also answers
   `/.well-known/*`, `/mcp` and `/mcp/server-card` from `src/lib/agent/` (API catalog, AI catalog, agent skill,
@@ -126,10 +126,7 @@ Card for a single job. Props: `job: Job`, `stats: QuickStats[]`, `type: string`,
     requested window and can be a single run. Identified via `groupByMinutesInterval`, which every
     analytics endpoint returns. Charts therefore lag by up to one bucket interval — intentional.
 - **`SmartGraph.js`** — Preact/Plotly time-series graph. Props: `endpoint`, `label`, `options` (array of metric keys), `defaultOption`, `fullscreen`. Supports all run-length and API latency metrics plus `MedianEdgeResponseLatency` / `AvgEdgeResponseLatency` / `MinEdgeResponseLatency` / `MaxEdgeResponseLatency`. Shows `animate-pulse` skeleton while loading with no data yet. Zoom on plot triggers custom date range fetch.
-- **`SmartGraphLazy.js`** — Lazy wrapper: renders a placeholder until a parent `<details>` is opened, then dynamically imports SmartGraph. Used on `/locations`. Props forwarded to SmartGraph plus `detailsId`.
 - **`ErrorGraph.js`** — Preact/Plotly stacked bar chart for error occurrences. Shows skeleton while loading. Props: `endpoint`, `label`, `fullscreen`.
-- **`RegionGraph.js`** — Preact/Plotly multi-line chart grouped by region (NA/EU/AS/OC/SA). Fetches 5 endpoints in parallel via `/v2/jobs/{jobName}/locations/region/{region}/analytics`. Shows skeleton while loading. Props: `jobName`, `label`, `defaultMetric`.
-- **`RegionGraphLazy.js`** — Lazy wrapper for RegionGraph: fires no API calls until parent `<details>` is opened. Props forwarded to RegionGraph. Used on all job detail pages.
 
 ### Comparison (`/compare`, `src/lib/compare/`, `src/pages/api/compare*`)
 
@@ -155,8 +152,7 @@ region series names that region's locations in `filters.locationName` and delibe
 does *not* select `locationName`, so adp-proxy groups by time alone and ClickHouse merges
 the per-location `quantilesState`/`avgState` digests into each bucket. That yields a real
 regional median. Selecting `locationName` instead would return one line per location and
-leave the rollup to the browser, where medians cannot be averaged — the same reason
-`RegionGraph` still uses the REST API's five per-region calls. Region membership comes
+leave the rollup to the browser, where medians cannot be averaged. `OverTime.jsx` splits a job by region the same way. Region membership comes
 from `/v2/locations` grouped by **`friendlyRegionName`**, matching the backend's
 `CacheSingletonService`. The sibling `region` field is the Cloudflare LB code (`weur`,
 `enam`) and grouping on it silently produces empty series.
@@ -261,11 +257,14 @@ within ~0.5s of each other, while hour of day swings ~60% on /delay. The table i
 ### Displays (`components/displays/`, styles in `displays.css`)
 Keep these few and plain: absolute times, no percent changes, and "late" only when it's seconds, since far-away locations are always a little slower.
 - `RunReplay.jsx` — job pages: one run on a map, from `/api/run?job=&at=` (`lib/run.ts`). `?run=<time>` on the page links to a past run. Land dots: `data/landMask.ts`.
-- `Providers.astro` — some job pages: the same change at each provider (`lib/providers.ts`).
+- `Providers.astro` — some job pages: the same change at each provider (`lib/providers.ts`). `SameTest.astro` is the same for performance tests (`lib/sameTest.ts`): the test's group from `experimentComparisons.ts`, other providers before its own variants, read from the locations they share.
+- `PlaceTimes.jsx` (map and one row of dots per region), `PlaceTable.jsx` (every location) and `Failures.jsx` — all from `lib/places.ts`: `placeTimesToday` puts the last 24 hours in the page's HTML, so search engines and the Markdown version have them, and `usePlaces` reads other ranges from `/api/places`. A dot's colour is its place on the scale under the rows, so that axis is the map's key. Under `FEW` (10) locations: a smaller map, closer in (`viewOf`), next to the table.
+- `OverTime.jsx` — median, p90 and p99, or the median by region, or (delay jobs) how long the API call took; failures as bars on the same time axis. p90 and p99 start switched off when they'd press the median flat (`DWARFS`). Dragging sets the page's range (`lib/timeRange.ts`).
+- The flat map is drawn by `lib/flatMap.ts`, shared by `RunReplay` and `PlaceTimes`. Logic checks: `pnpm test:places`.
 - Data comes from adp-proxy through `lib/graphql.ts` (fixed, server-written queries only). `workersDelayRuns` and `workersDelayProbes` include failed runs: filter `runStatus:["Deployed"]` for timings.
 
 ### Live Updates via SignalR
-- `src/scripts/signalr-job-code.js` — individual job pages; subscribes to a single job; updates delay display and location table cells (`loc-status-{name}`, `loc-delay-{name}`, `loc-updated-{name}`)
+- `src/scripts/signalr-job-code.js` — individual job pages; subscribes to a single job; updates the figures at the top
 - `src/scripts/signalr-status-code.js` — status page
 - `src/scripts/signalr-delay-code.js` — delay listing page; handles multi-job updates including 1d/30d/90d median DOM cells
 - SignalR connects to `https://delay.cloudflare.chaika.me/v2/jobs/signalr` (WebSockets + MessagePack)

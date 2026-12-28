@@ -144,7 +144,7 @@ const structured = loc ? [
 			</section>
 		)}
 
-		{delays && <HistoryTable rows={delays.steady} noun="delay" heading={`${STEADY_JOB.what} seen from ${loc!.locationName}, last 7 days`} open />}
+		{delays && <HistoryTable rows={delays.steady} noun="delay" heading={`${STEADY_JOB.what} seen from ${loc!.locationName}, last 7 days`} />}
 
 		{loc && isMain && (
 			<details id="served-from" class="surface p-4" open>

@@ -1,42 +1,40 @@
 ---
 import { formatDuration } from '../lib/duration';
 import { dayLabel, type DayRow } from '../lib/history';
+import './displays/displays.css';
 
 interface Props {
 	rows: DayRow[];
 	/** What the figures measure, e.g. "Delay". */
 	noun: string;
 	heading?: string;
-	open?: boolean;
 }
-const { rows, noun, heading = 'Last 7 days in numbers', open = false } = Astro.props;
+const { rows, noun, heading = 'Last 7 days' } = Astro.props;
 const hasRange = rows.some((r) => r.min != null || r.max != null);
 ---
 
 {rows.length > 0 && (
-	<details class="surface p-4" open={open}>
-		<summary class="cursor-pointer font-semibold text-lg">{heading}</summary>
-		<div class="overflow-x-auto mt-3">
-			<table class="w-full text-sm">
-				<thead>
-					<tr class="text-left text-xs uppercase tracking-wide text-gray">
-						<th class="py-1.5 pr-3 font-semibold">Day (UTC)</th>
-						<th class="py-1.5 pr-3 font-semibold text-right">Median {noun.toLowerCase()}</th>
-						{hasRange && <th class="py-1.5 pr-3 font-semibold text-right">Fastest</th>}
-						{hasRange && <th class="py-1.5 font-semibold text-right">Slowest</th>}
+	<section class="surface history" aria-label={heading}>
+		<h2>{heading}</h2>
+		<table>
+			<thead>
+				<tr>
+					<th scope="col">Day (UTC)</th>
+					<th scope="col">Median {noun.toLowerCase()}</th>
+					{hasRange && <th scope="col">Fastest</th>}
+					{hasRange && <th scope="col">Slowest</th>}
+				</tr>
+			</thead>
+			<tbody>
+				{[...rows].reverse().map((r) => (
+					<tr>
+						<td>{dayLabel(r.day)}</td>
+						<td>{formatDuration(r.median)}</td>
+						{hasRange && <td class="text-gray">{formatDuration(r.min)}</td>}
+						{hasRange && <td class="text-gray">{formatDuration(r.max)}</td>}
 					</tr>
-				</thead>
-				<tbody>
-					{[...rows].reverse().map((r) => (
-						<tr class="border-t border-gray-100 dark:border-gray-800">
-							<td class="py-1.5 pr-3 whitespace-nowrap">{dayLabel(r.day)}</td>
-							<td class="py-1.5 pr-3 text-right tabular-nums font-semibold">{formatDuration(r.median)}</td>
-							{hasRange && <td class="py-1.5 pr-3 text-right tabular-nums text-gray">{formatDuration(r.min)}</td>}
-							{hasRange && <td class="py-1.5 text-right tabular-nums text-gray">{formatDuration(r.max)}</td>}
-						</tr>
-					))}
-				</tbody>
-			</table>
-		</div>
-	</details>
+				))}
+			</tbody>
+		</table>
+	</section>
 )}

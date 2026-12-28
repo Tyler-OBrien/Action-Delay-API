@@ -3,16 +3,17 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import Hero from '../../components/Hero.astro';
 import Icon from '../../components/Icon.astro';
 import type { Job } from '../../../models/cloudflare/job';
-import SmartGraph from '../../components/graph/SmartGraph.js';
-import ErrorGraph from '../../components/graph/ErrorGraph.js';
-import RegionGraph from '../../components/graph/RegionGraph.js';
 import JobDetailHeader from '../../components/JobDetailHeader.astro';
-import PercentileBands from '../../components/insights/PercentileBands.jsx';
-import LocationBreakdown from '../../components/insights/LocationBreakdown.jsx';
+import JobTimeOfDay from '../../components/insights/JobTimeOfDay.jsx';
 import { jobStructured } from '../../lib/site';
-import MoreCharts from '../../components/MoreCharts.astro';
 import HistoryTable from '../../components/HistoryTable.astro';
 import { dailyHistory, withLatestMedian } from '../../lib/history';
+import Failures from '../../components/displays/Failures.jsx';
+import OverTime from '../../components/displays/OverTime.jsx';
+import PlaceTable from '../../components/displays/PlaceTable.jsx';
+import PlaceTimes from '../../components/displays/PlaceTimes.jsx';
+import { placesByRegion } from '../../lib/places';
+import { placeTimesToday } from '../../lib/placesServer';
 import RunReplay from '../../components/displays/RunReplay.jsx';
 import Providers from '../../components/displays/Providers.astro';
 import { NEAREST_TEXT } from '../../lib/compare/propagation';
@@ -38,17 +39,17 @@ if (!job) {
 if (!isMain && job.jobType && job.jobType !== DELAY_TYPE) return Astro.rewrite("/404");
 
 const propagates = PROPAGATION_DELAY_JOBS.has(job.internalJobName);
-const [quickAnalyticsResponse, history, elsewhere] = await Promise.all([
+const [quickAnalyticsResponse, history, elsewhere, places] = await Promise.all([
 	fetch(`${API_URL}/v1/quick/QuickAnalytics/` + (job?.internalJobName ?? job?.jobName)),
 	dailyHistory(job.internalJobName, 'job'),
 	propagates ? providerChanges(job.internalJobName) : [],
+	propagates ? placeTimesToday('job', job.internalJobName) : null,
 ]);
 let quickAnalyticsData = [];
 if (quickAnalyticsResponse.ok) {
 	quickAnalyticsData = await quickAnalyticsResponse.json();
 }
 
-const enc = job.internalJobName;
 ---
 
 <BaseLayout title={job?.jobName ?? ""} description={withLatestMedian(job?.jobDescription, history)} structured={jobStructured({ name: `${PROVIDER} Delay`, path: "/delay/" }, job, Astro.url.pathname)}>
@@ -59,7 +60,6 @@ const enc = job.internalJobName;
 				<p>{job?.jobDescription}</p>
 				{["dns", "dnsfree"].includes(job.internalJobName) && <p>Machines that were asked shortly before a change can keep giving the old answer for up to about 30 seconds.</p>}
 				{NEAREST_TEXT.has(job.internalJobName) && <p>Since 28 December 2026 the new text comes from the nearest of our three servers, before that from one place.</p>}
-				<span role="status" id="websocket-conn-status">Live updates: disconnected</span>
 			</Hero>
 			<JobDetailHeader job={job} stats={quickAnalyticsData} type="job" showRangeSelector />
 		</header>
@@ -68,25 +68,18 @@ const enc = job.internalJobName;
 			{propagates && <RunReplay jobName={job.internalJobName} client:only="preact"><div slot="fallback" class="surface replay-space"></div></RunReplay>}
 			<Providers changes={elsewhere} heading="The same change elsewhere" job={job.internalJobName} />
 
-			<div class="surface p-4">
-				<SmartGraph endpoint={`v2/jobs/${enc}/analytics`} label={job.jobName} options={["MedianRunLength", "MinRunLength", "MaxRunLength", "AvgRunLength", "MedianApiResponseLatency", "AvgApiResponseLatency", "MinApiResponseLatency", "MaxApiResponseLatency"]} defaultOption="MedianRunLength" sharedRange fromZero client:only="preact"/>
+			{propagates && <PlaceTimes jobName={job.internalJobName} kind="job" initial={places} map={false} client:load />}
+			<OverTime jobName={job.internalJobName} kind="job" regions={placesByRegion(places)} client:only="preact">
+				<div slot="fallback" class="surface chart-space" aria-busy="true"></div>
+			</OverTime>
+			<div class="pair">
+				<HistoryTable rows={history} noun="delay" />
+				<div class="stack gap-6">
+					{propagates && <JobTimeOfDay jobName={job.internalJobName} kind="job" client:only="preact" />}
+					<Failures jobName={job.internalJobName} kind="job" client:load />
+				</div>
 			</div>
-
-			<MoreCharts>
-				<HistoryTable rows={history} noun="Delay" />
-				<PercentileBands jobName={job.internalJobName} kind="job" client:only="preact"/>
-				<LocationBreakdown jobName={job.internalJobName} kind="job" client:only="preact"/>
-
-				<section class="surface p-4 stack gap-2">
-					<h2 class="font-semibold text-lg">Error history</h2>
-					<ErrorGraph endpoint={`v2/jobs/${enc}/erroranalytics`} label={job.jobName} sharedRange client:only="preact"/>
-				</section>
-
-				<section class="surface p-4 stack gap-2">
-					<h2 class="font-semibold text-lg">Regional Breakdown</h2>
-					<RegionGraph jobName={job.internalJobName} label={job.jobName} sharedRange client:only="preact"/>
-				</section>
-			</MoreCharts>
+			{propagates && <PlaceTable jobName={job.internalJobName} kind="job" initial={places} client:load />}
 		</div>
 	</main>
 

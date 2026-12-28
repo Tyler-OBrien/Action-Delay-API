@@ -34,17 +34,6 @@ const { title, description, noindex, structured } = Astro.props;
 
 		<script>
 			import { API_URL, DELAY_TYPE, forSite, HAS_PERF, isMain, PROVIDER } from '../lib/provider';
-			document.querySelectorAll('iframe[data-src]').forEach((frame) => {
-                const details = frame.closest('details');
-                const load = () => {
-                    if (details?.open && frame instanceof HTMLIFrameElement && frame.dataset.src) {
-                        frame.src = frame.dataset.src;
-                        delete frame.dataset.src;
-                    }
-                };
-                details?.addEventListener('toggle', load);
-                load();
-            });
 			// WebMCP: an agent driving this browser can call these directly. All of them read the site's public data
 			const jobSummary = (job: any) => ({
 				name: job.internalJobName, title: job.jobName, description: job.jobDescription,
