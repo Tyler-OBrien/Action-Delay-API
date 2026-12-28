@@ -10,8 +10,7 @@ import { LOG_SPREAD_THRESHOLD, formatValue, rawValue, useLogScale } from '../../
 // request for all of its lines and the chart is not the thing that knows how to
 // build it.
 //
-// Modeled on RegionGraph.js, which is the site's existing multi-series chart —
-// same theme helpers, same modebar trimming, same zoom-to-refine gesture.
+// Zooming asks for finer data, as in SmartGraph.js.
 
 // Pick one scale for the y-axis. Series can in principle carry different units
 // (comparing a latency against a benchmark score), which is a legitimate thing

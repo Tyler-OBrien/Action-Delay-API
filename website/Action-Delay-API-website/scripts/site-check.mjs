@@ -54,34 +54,23 @@ button.click();assert.equal(button.getAttribute('aria-expanded'),'true');
 dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape'}));
 assert.equal(button.getAttribute('aria-expanded'),'false');assert.equal(dom.window.document.activeElement,button);
 dom.window.close();
-const shellScript=(await read('src/layouts/BaseLayout.astro')).match(/<script>([\s\S]*?)<\/script>/)[1];
-const lazyDom=new JSDOM('<details><summary>Map</summary><iframe id="jobmapiframe" data-src="https://map.test/"></iframe></details>',{url:'https://site.test',runScripts:'dangerously'});
-lazyDom.window.eval(ts.transpileModule(shellScript,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
-const frame=lazyDom.window.document.querySelector('iframe');assert.equal(frame.getAttribute('src'),null);
-const details=lazyDom.window.document.querySelector('details');details.open=true;details.dispatchEvent(new lazyDom.window.Event('toggle'));
-assert.equal(frame.src,'https://map.test/');assert.equal(frame.dataset.src,undefined);lazyDom.window.close();
 const status = await read('src/pages/status.astro');assert(status.includes('Astro.url.search'));assert(status.includes('301'));
 for (const folder of ['job','perf','ai']) {
  const source=await read(`src/pages/${folder}/[...internalJobName].astro`);
  assert(!source.includes('class="back-link"') || !source.includes('display: none;'));
- assert(source.includes('<ErrorGraphLazy detailsId="error-history"'));
- assert(!source.includes('id="region-breakdown" class="surface p-4" open'));
- if (folder!=='ai') {assert(source.includes('id="jobmapiframe"'));assert(source.includes('data-src='));}
+ assert(!source.includes('<details'), `${folder}: nothing folded away`);
 }
 assert(!(await read('src/pages/perf/[...internalJobName].astro')).includes('MedianRunLength'));
 const entry=`import {h,render} from 'preact';
 import SmartGraph from './src/components/graph/SmartGraph.js';
-import RegionGraph from './src/components/graph/RegionGraph.js';
-import LocationGraph from './src/components/graph/LocationGraph.js';
-import SuccessRateGraph from './src/components/graph/SuccessRateGraph.js';
 import ErrorGraph from './src/components/graph/ErrorGraph.js';
 import RouteGraph from './src/components/graph/RouteGraph.jsx';
 import ColoTimelineChart from './src/components/graph/ColoTimelineChart.js';
-const components={SmartGraph,RegionGraph,LocationGraph,SuccessRateGraph,ErrorGraph,RouteGraph,ColoTimelineChart};
+const components={SmartGraph,ErrorGraph,RouteGraph,ColoTimelineChart};
 window.mount=(name,props)=>render(h(components[name],props),document.getElementById('root'));`;
 const built=await build({stdin:{contents:entry,resolveDir:process.cwd(),loader:'jsx'},bundle:true,write:false,platform:'browser',jsx:'automatic',jsxImportSource:'preact',alias:{react:'preact/compat'},loader:{'.js':'jsx'},plugins:[{name:'plotly',setup(b){b.onResolve({filter:/^plotly\.js-basic-dist-min$/},()=>({path:'plotly',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`export function newPlot(node,traces,layout){node._fullLayout=layout;node.on=()=>{};window.traces=traces;return Promise.resolve();} export function purge(node){delete node._fullLayout;} export function relayout(){} export const Plots={resize(){}}; export default {newPlot,purge,relayout,Plots};`,loader:'js'}));}}]});
 const wait=()=>new Promise(r=>setTimeout(r,100));
-for (const component of ['SmartGraph','RegionGraph','LocationGraph','SuccessRateGraph','ErrorGraph','RouteGraph','ColoTimelineChart']) {
+for (const component of ['SmartGraph','ErrorGraph','RouteGraph','ColoTimelineChart']) {
  const pending=[];const errors=[];
  const d=new JSDOM('<div id="root"></div>',{url:'https://site.test',runScripts:'dangerously',pretendToBeVisual:true});
  d.window.ResizeObserver=class {observe(){}disconnect(){}};
@@ -99,15 +88,13 @@ for (const component of ['SmartGraph','RegionGraph','LocationGraph','SuccessRate
  if(range){range.value='21600000';range.dispatchEvent(new d.window.Event('change',{bubbles:true}));}
  else d.window.mount(component,{endpoint:'retry',label:'Test',regionName:'NA',timeRange:21600000});
  await wait();
- // Location discovery failures need a new job to retry discovery.
- if(component==='LocationGraph') {d.window.mount(component,{jobName:'retry',label:'Test',regionName:'NA',timeRange:86400000,locationName:'iad'});await wait();}
- while(pending.length)pending.shift().resolve({ok:true,json:async()=>({data:component==='LocationGraph'?[]:{points:[]}})});
+ while(pending.length)pending.shift().resolve({ok:true,json:async()=>({data:{points:[]}})});
  await wait();assert(d.window.document.body.textContent.includes(component==='ErrorGraph'?'No recorded errors':'No readings'),component);
  assert.deepEqual(errors,[],component);
  d.window.close();
 }
 // Exercise stale response handling and the HTML legend with populated data.
-for (const component of ['SmartGraph','RegionGraph','LocationGraph']) {
+for (const component of ['SmartGraph']) {
  const pending=[];
  const d=new JSDOM('<div id="root"></div>',{url:'https://site.test',runScripts:'dangerously',pretendToBeVisual:true});
  d.window.ResizeObserver=class {observe(){}disconnect(){}};
@@ -115,7 +102,6 @@ for (const component of ['SmartGraph','RegionGraph','LocationGraph']) {
  d.window.eval(built.outputFiles[0].text);
  d.window.mount(component,{endpoint:'test',jobName:'test',label:'Test'});
  await wait();
- if(component==='LocationGraph') {pending.shift().resolve({ok:true,json:async()=>({data:[{locationName:'iad'},{locationName:'ord'}]})});await wait();}
  const previous=pending.splice(0);
  const range=d.window.document.querySelector('select[aria-label="Time range"]');
  range.value='21600000';range.dispatchEvent(new d.window.Event('change',{bubbles:true}));await wait();
