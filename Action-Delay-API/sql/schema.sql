@@ -84,6 +84,8 @@ CREATE TABLE "JobErrors" (
 
 -- The text each purge job last wrote.
 CREATE TABLE "JobData" (
-    "JobName" text NOT NULL PRIMARY KEY,
-    "Value"   text NOT NULL
+    "JobName"     text NOT NULL PRIMARY KEY,
+    "Value"       text NOT NULL,
+    "Metadata"    text NOT NULL,
+    "LastUpdated" timestamptz NOT NULL
 );

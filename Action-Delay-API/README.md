@@ -39,11 +39,22 @@ sqlc generate    # after a change in sql/
 |---|---|
 | `LocationRosterURLs` | Health check services, asked in this order. Default: the one on the same server |
 | `TracesURL` | Where to send traces (OTLP over HTTP), for example `http://127.0.0.1:4318`. Empty: nowhere |
+| `ArrivalsAPIKey` | Key for `/v2/externaljob/Arrivals` only, see below. Empty: nobody can report arrivals |
 | `NATSConnectionURLClickhouse` | NATS server for the rows of `SendClickhouseResultsToNATS`. Default: `NATSConnectionURL` |
 
 The numbers for Prometheus are only on the address of `Kestrel.Endpoints.HttpPrometheus`. Besides its own,
 they hold the newest finished run of every job (`adp_job_*`) and the health of every location
 (`adp_location_healthy`).
+
+## Arrivals
+
+Some jobs wait for something to reach a receiver: a message on a queue, or a log line. Core writes an id into the job's row of
+the `JobData` table and sends it on its way, and the receiver posts `[{"job": "queue", "id": "...", "receivedAt": 1798413745407, "attempt": 1}]`
+to `/v2/externaljob/Arrivals`. Without `receivedAt` (Unix milliseconds), the moment the report gets here counts. Only the id in the row is
+taken, and only once.
+
+These reports have to reach the server whose Postgres Core uses. The copies would accept them too, so the load balancer sends
+this address, like the other `externaljob` ones, to the US.
 
 ## Install
 

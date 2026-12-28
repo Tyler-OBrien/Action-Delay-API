@@ -40,7 +40,7 @@ func newTestServer(t *testing.T, answer string) *echo.Echo {
 		{InternalJobName: "@cf/meta/llama-3.1", JobName: "Llama", JobType: "AI"},
 	}, []db.LocationNamesRow{{LocationName: "AMS", FriendlyRegionName: "EU"}})
 	metrics := prometheus.NewRegistry()
-	server := &Server{Names: cache, Roster: roster.New(nil), Hub: live.NewHub(cache, metrics), APIKey: "right",
+	server := &Server{Names: cache, Roster: roster.New(nil), Hub: live.NewHub(cache, metrics), APIKey: "right", ArrivalsKey: "arrivals",
 		ClickHouse: clickhouse.New(connstr.ClickHouse{Host: address.Hostname(), Port: port, Database: "default"})}
 	return server.Handler(metrics)
 }
@@ -148,8 +148,13 @@ func TestKey(t *testing.T) {
 		assert.Equal(t, http.StatusMethodNotAllowed, get(e, http.MethodGet, path).Code)
 		assert.Contains(t, get(e, http.MethodPost, path).Body.String(), `"no_apikey_header"`)
 		assert.Contains(t, get(e, http.MethodPost, path, "APIKEY", "wrong").Body.String(), `"invalid_api_key"`)
+		assert.Contains(t, get(e, http.MethodPost, path, "APIKEY", "arrivals").Body.String(), `"invalid_api_key"`)
 		assert.Contains(t, get(e, http.MethodPost, path, "APIKEY", "right").Body.String(), `"resource_missing"`)
 	}
+	// The key for results doesn't open this one either: each key does one thing.
+	arrivals := "/v2/externaljob/Arrivals"
+	assert.Contains(t, get(e, http.MethodPost, arrivals, "APIKEY", "right").Body.String(), `"invalid_api_key"`)
+	assert.Contains(t, get(e, http.MethodPost, arrivals, "APIKEY", "arrivals").Body.String(), `"resource_missing"`)
 }
 
 // Every address in the documentation must exist, and every address must be in it, except those
@@ -174,7 +179,7 @@ func TestDocumentation(t *testing.T) {
 	}
 	e := newTestServer(t, "")
 	for _, route := range e.Router().Routes() {
-		hidden := route.Path == liveRoute || route.Method != http.MethodGet || strings.HasPrefix(route.Path, "/v1/") || strings.HasPrefix(route.Path, "/swagger")
+		hidden := route.Path == liveRoute || route.Method != http.MethodGet || strings.HasPrefix(route.Path, "/v1/") || strings.HasPrefix(route.Path, "/.well-known/") || strings.HasPrefix(route.Path, "/swagger")
 		if !hidden {
 			served[shape(route.Path)] = true
 		}

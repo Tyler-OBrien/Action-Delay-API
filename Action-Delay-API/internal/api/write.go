@@ -3,10 +3,13 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/labstack/echo/v5"
 
+	"action-delay-api/internal/db"
 	"action-delay-api/internal/ingest"
 )
 
@@ -66,6 +69,37 @@ func (s *Server) saveRows(c *echo.Context) error {
 		return newError(http.StatusBadRequest, "invalid_column_name", err.Error())
 	case err != nil:
 		return &apiError{http.StatusInternalServerError, "Internal Error on inserting into Clickhouse", "internal_error", err}
+	}
+	return data(c, true)
+}
+
+// arrival says that what a job sent has reached its receiver. A receiver with a clock of its own
+// sends ReceivedAt (Unix milliseconds); for a log line it is the moment the line gets here.
+type arrival struct {
+	Job        string
+	ID         string
+	ReceivedAt int64
+	Attempt    int
+}
+
+func (s *Server) saveArrivals(c *echo.Context) error {
+	now := time.Now().UnixMilli()
+	var arrivals []arrival
+	if err := read(c, &arrivals); err != nil {
+		return err
+	}
+	for _, a := range arrivals {
+		if a.Job == "" || a.ID == "" || a.Attempt < 1 {
+			return invalid("Every arrival needs a job, an id and an attempt.")
+		}
+		if a.ReceivedAt == 0 {
+			a.ReceivedAt = now
+		}
+		// Core reads this back: QueueDelayJob
+		saved := db.SaveArrivalParams{JobName: a.Job, ID: a.ID, Arrival: fmt.Sprintf("%d %d", a.ReceivedAt, a.Attempt)}
+		if err := s.DB.SaveArrival(c.Request().Context(), saved); err != nil {
+			return err
+		}
 	}
 	return data(c, true)
 }

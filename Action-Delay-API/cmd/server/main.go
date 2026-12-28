@@ -100,7 +100,7 @@ func run(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	server := &api.Server{DB: queries, ClickHouse: ch, Names: known, Roster: health, Hub: hub, Writer: writer, APIKey: settings.Base.ExternalJobAPIKey}
+	server := &api.Server{DB: queries, ClickHouse: ch, Names: known, Roster: health, Hub: hub, Writer: writer, APIKey: settings.Base.ExternalJobAPIKey, ArrivalsKey: settings.Base.ArrivalsAPIKey}
 
 	metricsPage := http.NewServeMux()
 	metricsPage.Handle("GET /metrics", promhttp.HandlerFor(metrics, promhttp.HandlerOpts{}))

@@ -22,6 +22,12 @@ SELECT * FROM "JobErrors" WHERE "ErrorHash" = ANY(@hashes::text[]);
 -- name: PurgeText :one
 SELECT "Value" FROM "JobData" WHERE "JobName" = $1;
 
+-- SaveArrival notes when the thing a job is waiting for arrived. Core put its id in the job's row
+-- with empty metadata, so other ids and second arrivals change nothing.
+-- name: SaveArrival :exec
+UPDATE "JobData" SET "Metadata" = @arrival::text, "LastUpdated" = now()
+WHERE "JobName" = @job_name AND "Value" = @id AND "Metadata" = '';
+
 -- SaveJobResult makes the run the job's current one, and the one before it its last. A job that
 -- is new gets a row without a type.
 -- name: SaveJobResult :exec

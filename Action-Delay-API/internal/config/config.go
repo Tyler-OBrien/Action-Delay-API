@@ -43,8 +43,10 @@ type Base struct {
 	NATSConnectionURLClickhouse string
 	SendClickhouseResultsToNATS bool
 
-	// The key that the addresses under /v2/externaljob ask for.
+	// The key for sending results and rows (/v2/externaljob). ArrivalsAPIKey only opens
+	// /v2/externaljob/Arrivals: other companies' services hold it.
 	ExternalJobAPIKey string
+	ArrivalsAPIKey    string
 
 	// Where to read the health of the locations, best first. The next one is asked when one
 	// doesn't answer.

@@ -48,8 +48,10 @@ type Job struct {
 }
 
 type JobDatum struct {
-	JobName string
-	Value   string
+	JobName     string
+	Value       string
+	Metadata    string
+	LastUpdated time.Time
 }
 
 type JobError struct {

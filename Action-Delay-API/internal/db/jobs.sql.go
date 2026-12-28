@@ -253,6 +253,24 @@ func (q *Queries) PurgeText(ctx context.Context, jobname string) (string, error)
 	return Value, err
 }
 
+const saveArrival = `-- name: SaveArrival :exec
+UPDATE "JobData" SET "Metadata" = $1::text, "LastUpdated" = now()
+WHERE "JobName" = $2 AND "Value" = $3 AND "Metadata" = ''
+`
+
+type SaveArrivalParams struct {
+	Arrival string
+	JobName string
+	ID      string
+}
+
+// SaveArrival notes when the thing a job is waiting for arrived. Core put its id in the job's row
+// with empty metadata, so other ids and second arrivals change nothing.
+func (q *Queries) SaveArrival(ctx context.Context, arg SaveArrivalParams) error {
+	_, err := q.db.Exec(ctx, saveArrival, arg.Arrival, arg.JobName, arg.ID)
+	return err
+}
+
 const saveJobResult = `-- name: SaveJobResult :exec
 INSERT INTO "Jobs" ("InternalJobName", "JobName", "JobType", "JobDescription",
     "CurrentRunTime", "CurrentRunLengthMs", "CurrentRunStatus", "LastEditDate")

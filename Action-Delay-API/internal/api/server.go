@@ -33,6 +33,8 @@ type Server struct {
 	Writer     *ingest.Writer
 	APIKey     string // for the addresses that write
 
+	ArrivalsKey string // for reporting arrivals only
+
 	cache    cache
 	duration *prometheus.HistogramVec
 }
@@ -100,8 +102,12 @@ func (s *Server) Handler(metrics prometheus.Registerer) *echo.Echo {
 	e.GET("/v1/cache-tag", s.purgeText("purgetag", "delay-purge-tag"))
 	e.GET("/v1/cache-bunny", s.purgeText("bunnypurge", ""))
 
-	e.POST("/v2/externaljob/SendJobResult", s.saveResult, s.needKey)
-	e.POST("/v2/externaljob/IngestMetrics", s.saveRows, s.needKey)
+	e.POST("/v2/externaljob/SendJobResult", s.saveResult, needKey(s.APIKey))
+	e.POST("/v2/externaljob/IngestMetrics", s.saveRows, needKey(s.APIKey))
+	e.POST("/v2/externaljob/Arrivals", s.saveArrivals, needKey(s.ArrivalsKey))
+	// Fastly asks this before it sends logs to a host. "*" agrees for any of its customers; the key
+	// decides who gets in.
+	e.GET("/.well-known/fastly/logging/challenge", func(c *echo.Context) error { return c.String(http.StatusOK, "*") })
 
 	page := v5emb.NewHandlerWithConfig(swgui.Config{Title: "Action-Delay-API", SwaggerJSON: "/swagger/v1/swagger.json",
 		BasePath: "/swagger/assets", InternalBasePath: "/swagger/assets"})

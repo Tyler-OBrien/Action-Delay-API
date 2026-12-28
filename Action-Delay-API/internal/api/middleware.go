@@ -97,16 +97,18 @@ func safely(c *echo.Context, handler echo.HandlerFunc) (err error) {
 }
 
 // needKey refuses requests without the right key.
-func (s *Server) needKey(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c *echo.Context) error {
-		keys := c.Request().Header.Values("APIKEY")
-		if len(keys) == 0 {
-			return newError(http.StatusUnauthorized, "no_apikey_header", "No APIKEY Header")
+func needKey(key string) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			keys := c.Request().Header.Values("APIKEY")
+			if len(keys) == 0 {
+				return newError(http.StatusUnauthorized, "no_apikey_header", "No APIKEY Header")
+			}
+			if key == "" || subtle.ConstantTimeCompare([]byte(keys[0]), []byte(key)) != 1 {
+				return newError(http.StatusUnauthorized, "invalid_api_key", "Invalid API Key.")
+			}
+			return next(c)
 		}
-		if s.APIKey == "" || subtle.ConstantTimeCompare([]byte(keys[0]), []byte(s.APIKey)) != 1 {
-			return newError(http.StatusUnauthorized, "invalid_api_key", "Invalid API Key.")
-		}
-		return next(c)
 	}
 }
 
@@ -116,7 +118,7 @@ var fixedWords = func() map[string]string {
 	for word := range strings.FieldsSeq("v1 v2 health swagger jobs type streamdeck locations colos iata iataregion idregion incidents" +
 		" OverallAnalytics analytics erroranalytics successrate region coloanalytics requestRoutingRegionAnalytics signalr negotiate" +
 		" compat CompatibleWorkerScriptDeploymentAnalytics CompatibleWorkerScriptDeploymentCurrentRun quick QuickAnalytics CurrentInfo" +
-		" cache cache-tag cache-bunny externaljob SendJobResult IngestMetrics") {
+		" cache cache-tag cache-bunny externaljob SendJobResult IngestMetrics Arrivals") {
 		words[strings.ToLower(word)] = word
 	}
 	return words
