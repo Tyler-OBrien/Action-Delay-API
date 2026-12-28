@@ -5,6 +5,7 @@ using Action_Delay_API_Core.Models.Database.Postgres;
 using Action_Delay_API_Core.Models.Errors;
 using Action_Delay_API_Core.Models.Jobs;
 using Action_Delay_API_Core.Models.Local;
+using Action_Delay_API_Core.Models.NATS;
 using Action_Delay_API_Core.Models.NATS.Requests;
 using Action_Delay_API_Core.Models.Services;
 using FluentResults;
@@ -102,6 +103,8 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Bunny
                 TimeoutMs = 5000
             };
             newRequest.SetDefaultsFromLocation(location);
+            // Over IPv6, Bunny's name server is often far away: Johannesburg 297 ms instead of 1, Sydney 92 instead of 1.
+            newRequest.NetType = NetType.IPv4;
             return await _queue.DNS(newRequest, location, token);
         }
 
