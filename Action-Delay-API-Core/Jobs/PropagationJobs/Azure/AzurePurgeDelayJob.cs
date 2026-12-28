@@ -1,10 +1,10 @@
 using Action_Delay_API_Core.Broker.Azure;
-using Action_Delay_API_Core.Broker.Google;
 using Action_Delay_API_Core.Models.Database.Postgres;
 using Action_Delay_API_Core.Models.Errors;
 using Action_Delay_API_Core.Models.Local;
 using Action_Delay_API_Core.Models.NATS.Responses;
 using Action_Delay_API_Core.Models.Services;
+using Action_Delay_API_Core.Services;
 using Action_Delay_API_Core.Services.Locations;
 using Microsoft.Extensions.Options;
 using System.Net;
@@ -13,17 +13,17 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Azure
 {
     public class AzurePurgeDelayJob : BaseAzureFrontDoorDelayJob
     {
-        private readonly IGoogleComputeAPIBroker _googleBroker;
+        private readonly IPurgeText _purgeText;
         private string _valueToLookFor = "";
         private bool _cachedSomewhere;
 
-        public AzurePurgeDelayJob(IAzureAPIBroker apiBroker, IGoogleComputeAPIBroker googleBroker, IOptions<LocalConfig> config, ILogger<AzurePurgeDelayJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider) : base(apiBroker, config, logger, queue, clickHouse, dbContext, locationProvider)
+        public AzurePurgeDelayJob(IAzureAPIBroker apiBroker, IOptions<LocalConfig> config, ILogger<AzurePurgeDelayJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider, IPurgeText purgeText) : base(apiBroker, config, logger, queue, clickHouse, dbContext, locationProvider)
         {
-            _googleBroker = googleBroker;
+            _purgeText = purgeText;
         }
 
         protected override BaseConfig? Section => _config.AzureDelay?.FrontDoor?.Purge;
-        protected override string Path => $"/{FrontDoor.Purge!.ObjectName}";
+        protected override string Path => $"/purge-text/{InternalName}";
 
         public override int TargetExecutionSecond => 46;
 
@@ -52,13 +52,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Azure
 
         public override async Task RunAction()
         {
-            // Cloud Storage reads are consistent as soon as a write returns, so anything the edge fetches after the
-            // purge is this run's text. Not "no-store" as for the other providers: Front Door never caches that,
-            // whatever its rules say. With max-age=0 it does, and Cloud Storage still doesn't.
-            _valueToLookFor = $"Date: {DateTime.UtcNow:R} GUID: {Guid.NewGuid():D} By Action-Delay-API {Program.VERSION} {_config.Location}";
-            var file = FrontDoor.Purge!;
-            ThrowIfFailed(await _googleBroker.UploadTextObject(file.BucketName, file.ObjectName, _valueToLookFor, file.ServiceAccountJson, CancellationToken.None,
-                "public, max-age=0"), "updating the file to purge");
+            _valueToLookFor = await _purgeText.Replace(InternalName, CancellationToken.None);
             // Without a cached copy, the new text shows up at once whether the purge works or not.
             if (!_cachedSomewhere) throw new CustomAPIError("No location has the file cached, so there is nothing to purge");
             await RunRepeatableAction();

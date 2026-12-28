@@ -24,11 +24,8 @@ namespace Action_Delay_API_Core.Models.Local
 
         public string PostgresConnectionString { get; set; }
 
-        /// <summary>
-        /// The database this node's origin API reads, when that is not the same one we write to.
-        /// Blank disables the local marker write, leaving the primary-only behaviour.
-        /// </summary>
-        public string? PostgresConnectionStringLocal { get; set; }
+        /// <summary>Where the purge tests' text is served. Without it, Core doesn't wait for the copies of the database.</summary>
+        public PurgeTextConfig? PurgeText { get; set; }
 
 
         public bool SendClickhouseResultsToNATS { get; set; }
@@ -504,10 +501,6 @@ namespace Action_Delay_API_Core.Models.Local
 
     public class FastlyPurgeDelayJobConfig : BaseConfig
     {
-        // Service-account JSON key (inline) and the public Cloud Storage bucket and object behind the Fastly service.
-        public string ServiceAccountJson { get; set; }
-        public string BucketName { get; set; }
-        public string ObjectName { get; set; }
         public string Hostname { get; set; }
 
         // Every probe is billed, see BaseJob.RunEveryMinutes. Null = 5.
@@ -581,7 +574,7 @@ namespace Action_Delay_API_Core.Models.Local
         // For all but DNS. The free plan has 1 million requests a month, see BaseVercelDelayJob. Null = 30.
         public int? RunEveryMinutes { get; set; }
 
-        public VercelPurgeDelayJobConfig? Purge { get; set; }
+        public BaseConfig? Purge { get; set; }
         public VercelRuleDelayJobConfig? Firewall { get; set; }
         public VercelDNSDelayJobConfig? DNS { get; set; }
     }
@@ -598,13 +591,6 @@ namespace Action_Delay_API_Core.Models.Local
 
         // Lookups don't count as requests, so more often than the others. Null = 5.
         public int? RunEveryMinutes { get; set; }
-    }
-
-    public class VercelPurgeDelayJobConfig : BaseConfig
-    {
-        public string ServiceAccountJson { get; set; }
-        public string BucketName { get; set; }
-        public string ObjectName { get; set; }
     }
 
     public class VercelRuleDelayJobConfig : BaseConfig
@@ -677,15 +663,8 @@ namespace Action_Delay_API_Core.Models.Local
         // Every probe is billed, see BaseJob.RunEveryMinutes. Null = 20.
         public int? RunEveryMinutes { get; set; }
 
-        public AzurePurgeDelayJobConfig? Purge { get; set; }
+        public BaseConfig? Purge { get; set; }
         public AzureFirewallDelayJobConfig? Firewall { get; set; }
-    }
-
-    public class AzurePurgeDelayJobConfig : BaseConfig
-    {
-        public string ServiceAccountJson { get; set; }
-        public string BucketName { get; set; }
-        public string ObjectName { get; set; }
     }
 
     public class AzureFirewallDelayJobConfig : BaseConfig
@@ -736,6 +715,15 @@ namespace Action_Delay_API_Core.Models.Local
 
         public string HostName { get; set; }
 
+    }
+
+    public class PurgeTextConfig
+    {
+        // Our REST API's address of the texts, without the job's name
+        public string Url { get; set; }
+
+        // The servers which read a copy of the database, as their X-Location-Header spells them
+        public List<string> Copies { get; set; } = new();
     }
 
     public class CacheDelayJobConfig : BaseConfig

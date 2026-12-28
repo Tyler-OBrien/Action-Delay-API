@@ -11,6 +11,7 @@ using Action_Delay_API_Core.Models.Local;
 using Action_Delay_API_Core.Models.NATS.Requests;
 using Action_Delay_API_Core.Models.NATS.Responses;
 using Action_Delay_API_Core.Models.Services;
+using Action_Delay_API_Core.Services;
 using FluentResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -93,7 +94,7 @@ public class BunnyCacheDelayJobTests : IDisposable
 
         var job = new BunnyCacheDelayJob(_brokerMock.Object, _configMock.Object, _loggerMock.Object,
             _queueMock.Object, _clickhouseMock.Object, _context, StaticLocationProvider.From(_configMock.Object),
-            LocalContextFactory());
+            new PurgeText(new HttpClient(), _context, _configMock.Object, Mock.Of<ILogger<PurgeText>>()));
 
         // Act
         await job.BaseRun();
@@ -206,20 +207,6 @@ public class BunnyCacheDelayJobTests : IDisposable
         var response = ResponseWithHeaders(DateTime.UtcNow, new Dictionary<string, string>());
 
         Assert.False(BunnyCacheDelayJob.TryGetCacheAgeSeconds(response, out _));
-    }
-
-    // The test config leaves PostgresConnectionStringLocal blank, so the job never asks this for a
-    // context; it only has to satisfy the constructor.
-    private static IDbContextFactory<LocalActionDelayDatabaseContext> LocalContextFactory() =>
-        new InMemoryLocalContextFactory();
-
-    private sealed class InMemoryLocalContextFactory : IDbContextFactory<LocalActionDelayDatabaseContext>
-    {
-        public LocalActionDelayDatabaseContext CreateDbContext() =>
-            new LocalActionDelayDatabaseContext(
-                new DbContextOptionsBuilder<LocalActionDelayDatabaseContext>()
-                    .UseInMemoryDatabase($"BunnyCacheLocalDb_{Guid.NewGuid()}")
-                    .Options);
     }
 
     private static SerializableHttpResponse ResponseWithHeaders(DateTime responseUtc, Dictionary<string, string> headers) =>

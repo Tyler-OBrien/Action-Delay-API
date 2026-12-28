@@ -1,5 +1,4 @@
 using Action_Delay_API_Core.Broker.Fastly;
-using Action_Delay_API_Core.Broker.Google;
 using Action_Delay_API_Core.Models.Database.Postgres;
 using Action_Delay_API_Core.Models.Errors;
 using Action_Delay_API_Core.Models.Jobs;
@@ -7,6 +6,7 @@ using Action_Delay_API_Core.Models.Local;
 using Action_Delay_API_Core.Models.NATS.Requests;
 using Action_Delay_API_Core.Models.NATS.Responses;
 using Action_Delay_API_Core.Models.Services;
+using Action_Delay_API_Core.Services;
 using Action_Delay_API_Core.Services.Locations;
 using FluentResults;
 using Microsoft.Extensions.Options;
@@ -17,21 +17,22 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Fastly
     public class FastlyPurgeDelayJob : BasePropagationJob
     {
         private readonly IFastlyBroker _fastlyBroker;
-        private readonly IGoogleComputeAPIBroker _googleBroker;
+        private readonly IPurgeText _purgeText;
         private readonly FastlyPurgeDelayJobConfig? _jobConfig;
         private string _valueToLookFor = "";
 
-        public FastlyPurgeDelayJob(IFastlyBroker fastlyBroker, IGoogleComputeAPIBroker googleBroker, IOptions<LocalConfig> config, ILogger<FastlyPurgeDelayJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider) : base(config, logger, clickHouse, dbContext, queue, locationProvider)
+        public FastlyPurgeDelayJob(IFastlyBroker fastlyBroker, IOptions<LocalConfig> config, ILogger<FastlyPurgeDelayJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider, IPurgeText purgeText) : base(config, logger, clickHouse, dbContext, queue, locationProvider)
         {
             _jobConfig = _config.FastlyPurgeJob;
             _fastlyBroker = fastlyBroker;
-            _googleBroker = googleBroker;
+            _purgeText = purgeText;
         }
 
-        private string Url => $"https://{_jobConfig!.Hostname}/{_jobConfig.ObjectName}";
+        private string Url => $"https://{_jobConfig!.Hostname}/v1/purge-text/{InternalName}";
 
         public override int TargetExecutionSecond => 42;
         public override int RunEveryMinutes => _jobConfig?.RunEveryMinutes ?? 5;
+        public override bool OverlapProbes => _jobConfig?.OverlapProbes ?? false;
         public override bool Enabled => _jobConfig is { Enabled: null or true };
 
         public override string Name => "Fastly Purge Delay Job";
@@ -65,10 +66,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Fastly
 
         public override async Task RunAction()
         {
-            // Cloud Storage reads are consistent as soon as a write returns, so anything the edge fetches after the
-            // purge is this run's text.
-            _valueToLookFor = $"Date: {DateTime.UtcNow:R} GUID: {Guid.NewGuid():D} By Action-Delay-API {Program.VERSION} {_config.Location}";
-            ThrowIfFailed(await _googleBroker.UploadTextObject(_jobConfig!.BucketName, _jobConfig.ObjectName, _valueToLookFor, _jobConfig.ServiceAccountJson, CancellationToken.None), "updating the file to purge");
+            _valueToLookFor = await _purgeText.Replace(InternalName, CancellationToken.None);
             await RunRepeatableAction();
         }
 

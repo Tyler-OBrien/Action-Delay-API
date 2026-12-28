@@ -1,12 +1,11 @@
 using Action_Delay_API_Core.Broker.Azure;
-using Action_Delay_API_Core.Broker.Google;
 using Action_Delay_API_Core.Jobs.PropagationJobs.Azure;
 using Action_Delay_API_Core.Models.Database.Postgres;
-using Action_Delay_API_Core.Models.GoogleCloudAPI;
 using Action_Delay_API_Core.Models.Local;
 using Action_Delay_API_Core.Models.NATS.Requests;
 using Action_Delay_API_Core.Models.NATS.Responses;
 using Action_Delay_API_Core.Models.Services;
+using Action_Delay_API_Core.Services;
 using FluentResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -30,7 +29,7 @@ public class AzureFrontDoorDelayJobTests : IDisposable
             FrontDoor = new AzureFrontDoorConfig
             {
                 ProfileName = "profile", EndpointName = "endpoint", Hostname = "tests.example.net",
-                Purge = new AzurePurgeDelayJobConfig { ServiceAccountJson = "{}", BucketName = "bucket", ObjectName = "file" },
+                Purge = new BaseConfig(),
                 Firewall = new AzureFirewallDelayJobConfig { PolicyName = "policy" },
             },
         }
@@ -50,23 +49,21 @@ public class AzureFrontDoorDelayJobTests : IDisposable
     private AzureFirewallDelayJob Firewall() =>
         new(_broker.Object, _config, Mock.Of<ILogger<AzureFirewallDelayJob>>(), _queue.Object, Mock.Of<IClickHouseService>(), _context, StaticLocationProvider.From(_config));
 
-    private AzurePurgeDelayJob Purge(IGoogleComputeAPIBroker google) =>
-        new(_broker.Object, google, _config, Mock.Of<ILogger<AzurePurgeDelayJob>>(), _queue.Object, Mock.Of<IClickHouseService>(), _context, StaticLocationProvider.From(_config)) { WarmRetryDelay = TimeSpan.Zero };
+    private AzurePurgeDelayJob Purge() =>
+        new(_broker.Object, _config, Mock.Of<ILogger<AzurePurgeDelayJob>>(), _queue.Object, Mock.Of<IClickHouseService>(), _context, StaticLocationProvider.From(_config), new PurgeText(new HttpClient(), _context, _config, Mock.Of<ILogger<PurgeText>>())) { WarmRetryDelay = TimeSpan.Zero };
 
     [Fact]
-    public async Task Purge_IsDeployedOnceTheEdgeServesTheReplacedFile()
+    public async Task Purge_IsDeployedOnceTheEdgeServesTheNewText()
     {
-        string file = "old", edge = "old", asked = "";
-        var google = new Mock<IGoogleComputeAPIBroker>();
-        google.Setup(g => g.UploadTextObject("bucket", "file", It.IsAny<string>(), "{}", It.IsAny<CancellationToken>(), "public, max-age=0"))
-            .Callback(new InvocationAction(call => file = (string)call.Arguments[2])).ReturnsAsync(Result.Ok(new GoogleCloudAPIResponse()));
-        _broker.Setup(b => b.PurgeFrontDoor(It.IsAny<AzureDelayConfig>(), "/file", It.IsAny<CancellationToken>())).Callback(() => edge = file).ReturnsAsync(Result.Ok(5.0));
+        string edge = "old", asked = "";
+        _broker.Setup(b => b.PurgeFrontDoor(It.IsAny<AzureDelayConfig>(), "/purge-text/azurepurge", It.IsAny<CancellationToken>()))
+            .Callback(() => edge = _context.GenericJobData.Single(d => d.JobName == "azurepurge").Value).ReturnsAsync(Result.Ok(5.0));
         Answer(request => { asked = request.URL; return Response(HttpStatusCode.OK, edge); });
 
-        await Purge(google.Object).BaseRun();
+        await Purge().BaseRun();
 
         Assert.NotEqual("old", edge);
-        Assert.Equal("https://tests.example.net/file", asked);
+        Assert.Equal("https://tests.example.net/purge-text/azurepurge", asked);
         Assert.Equal(Status.STATUS_DEPLOYED, await StatusOf("azurepurge"));
     }
 
@@ -74,11 +71,9 @@ public class AzureFrontDoorDelayJobTests : IDisposable
     [Fact]
     public async Task Purge_FailsWhenNoLocationHadACachedCopy()
     {
-        var google = new Mock<IGoogleComputeAPIBroker>();
-        google.Setup(g => g.UploadTextObject(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<string>())).ReturnsAsync(Result.Ok(new GoogleCloudAPIResponse()));
         Answer(_ => Response(HttpStatusCode.OK, "text", "PRIVATE_NOSTORE"));
 
-        await Assert.ThrowsAnyAsync<Exception>(() => Purge(google.Object).BaseRun());
+        await Assert.ThrowsAnyAsync<Exception>(() => Purge().BaseRun());
 
         _broker.Verify(b => b.PurgeFrontDoor(It.IsAny<AzureDelayConfig>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         Assert.Equal(Status.STATUS_API_ERROR, await StatusOf("azurepurge"));
@@ -104,7 +99,7 @@ public class AzureFrontDoorDelayJobTests : IDisposable
     {
         var hour = new DateTime(2027, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 
-        Assert.Equal(hour.AddSeconds(46), Purge(Mock.Of<IGoogleComputeAPIBroker>()).NextRunAfter(hour));
+        Assert.Equal(hour.AddSeconds(46), Purge().NextRunAfter(hour));
         Assert.Equal(hour.AddMinutes(5).AddSeconds(46), Firewall().NextRunAfter(hour));
     }
 

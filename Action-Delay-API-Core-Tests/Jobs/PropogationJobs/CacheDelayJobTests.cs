@@ -8,6 +8,7 @@ using Action_Delay_API_Core.Models.Local;
 using Action_Delay_API_Core.Models.NATS.Requests;
 using Action_Delay_API_Core.Models.NATS.Responses;
 using Action_Delay_API_Core.Models.Services;
+using Action_Delay_API_Core.Services;
 using FluentResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -58,8 +59,8 @@ public class CacheDelayJobTests : IDisposable
             });
         var locations = StaticLocationProvider.From(_config);
         CacheDelayJob job = name == "purge"
-            ? new CacheDelayJob(_broker.Object, _config, Mock.Of<ILogger<CacheDelayJob>>(), _queue.Object, Mock.Of<IClickHouseService>(), _context, locations)
-            : new CacheTagDelayJob(_broker.Object, _config, Mock.Of<ILogger<CacheTagDelayJob>>(), _queue.Object, Mock.Of<IClickHouseService>(), _context, locations);
+            ? new CacheDelayJob(_broker.Object, _config, Mock.Of<ILogger<CacheDelayJob>>(), _queue.Object, Mock.Of<IClickHouseService>(), _context, locations, new PurgeText(new HttpClient(), _context, _config, Mock.Of<ILogger<PurgeText>>()))
+            : new CacheTagDelayJob(_broker.Object, _config, Mock.Of<ILogger<CacheTagDelayJob>>(), _queue.Object, Mock.Of<IClickHouseService>(), _context, locations, new PurgeText(new HttpClient(), _context, _config, Mock.Of<ILogger<PurgeText>>()));
 
         await job.BaseRun();
 

@@ -171,23 +171,6 @@ public class Program
                     options.UseNpgsql(baseConfiguration.PostgresConnectionString);
                 });
 
-                // Pooled like the primary above. Registered unconditionally because jobs are
-                // reflection-constructed further down and the container does not honour optional
-                // constructor parameters - so it falls back to the primary connection when no local
-                // one is configured, and callers skip it entirely in that case.
-                services.AddPooledDbContextFactory<LocalActionDelayDatabaseContext>(options =>
-                {
-                    options.UseNpgsql(String.IsNullOrWhiteSpace(baseConfiguration.PostgresConnectionStringLocal)
-                        ? baseConfiguration.PostgresConnectionString
-                        : baseConfiguration.PostgresConnectionStringLocal);
-                });
-
-                Log.Information(String.IsNullOrWhiteSpace(baseConfiguration.PostgresConnectionStringLocal)
-                    ? "Local marker database not configured, markers are written to the primary only"
-                    : "Local marker database configured, markers will also be written locally before purging");
-
-             
-
                 services.AddSingleton<IClickHouseService, ClickHouseService>();
 
 
@@ -241,6 +224,10 @@ public class Program
                 services.AddHttpClient<IFastlyBroker, FastlyBroker>()
                     .SetHandlerLifetime(TimeSpan.FromMinutes(5))
                     .AddPolicyHandler(GetRetryPolicy());
+
+                // Asks again by itself, so no retry policy
+                services.AddHttpClient<IPurgeText, PurgeText>()
+                    .SetHandlerLifetime(TimeSpan.FromMinutes(5));
 
                 services.AddHttpClient<IQueueTestBroker, QueueTestBroker>()
                     .SetHandlerLifetime(TimeSpan.FromMinutes(5))

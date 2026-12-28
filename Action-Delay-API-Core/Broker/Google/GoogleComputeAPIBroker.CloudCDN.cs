@@ -16,15 +16,14 @@ namespace Action_Delay_API_Core.Broker.Google
             string objectName,
             string text,
             string serviceAccountJson,
-            CancellationToken token,
-            string cacheControl = "no-store")
+            CancellationToken token)
         {
             var tryGetToken = await TryGetAccessToken(serviceAccountJson, token, GoogleStorageScope);
             if (tryGetToken.IsFailed) return Result.Fail(tryGetToken.Errors);
 
             // Cloud Storage caches public objects itself for an hour unless told not to, which would hand Cloud
             // CDN the old text right after a purge. The CDN still caches it: its mode is FORCE_CACHE_ALL.
-            var metadata = JsonSerializer.Serialize(new { name = objectName, cacheControl });
+            var metadata = JsonSerializer.Serialize(new { name = objectName, cacheControl = "no-store" });
             var httpRequest = new HttpRequestMessage(HttpMethod.Post,
                 $"https://storage.googleapis.com/upload/storage/v1/b/{bucketName}/o?uploadType=multipart");
             httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tryGetToken.Value);

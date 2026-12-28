@@ -1,3 +1,4 @@
+using Action_Delay_API_Core.Services;
 using Action_Delay_API_Core.Services.Locations;
 using Action_Delay_API_Core.Broker.Bunny;
 using Action_Delay_API_Core.Models.Database.Postgres;
@@ -20,14 +21,14 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Bunny
     public class BunnyCacheDelayJob : BasePropagationJob
     {
         private readonly IBunnyAPIBroker _apiBroker;
-        private readonly IDbContextFactory<LocalActionDelayDatabaseContext> _localContextFactory;
+        private readonly IPurgeText _purgeText;
 
         private string _valueToLookFor;
 
-        public BunnyCacheDelayJob(IBunnyAPIBroker apiBroker, IOptions<LocalConfig> config, ILogger<BunnyCacheDelayJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider, IDbContextFactory<LocalActionDelayDatabaseContext> localContextFactory) : base(config, logger, clickHouse, dbContext, queue, locationProvider)
+        public BunnyCacheDelayJob(IBunnyAPIBroker apiBroker, IOptions<LocalConfig> config, ILogger<BunnyCacheDelayJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider, IPurgeText purgeText) : base(config, logger, clickHouse, dbContext, queue, locationProvider)
         {
             _apiBroker = apiBroker;
-            _localContextFactory = localContextFactory;
+            _purgeText = purgeText;
         }
 
         public override string Name => "Bunny Single URL Purge Delay Job";
@@ -182,76 +183,8 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Bunny
                 await Task.WhenAll(RunLocations.Select(location => WarmLocation(location, warmCancellation.Token)));
             }
 
-            try
-            {
-                _valueToLookFor = $"Date: {DateTime.UtcNow.ToString("R")} GUID: {Guid.NewGuid().ToString("D")} By Action-Delay-API {Program.VERSION} {_config.Location}";
-                var tryFindData = await _dbContext.GenericJobData.FirstOrDefaultAsync(data => data.JobName == InternalName);
-                if (tryFindData == null)
-                {
-                    tryFindData = new GenericJobData()
-                    {
-                        JobName = InternalName
-                    };
-                    _dbContext.GenericJobData.Add(tryFindData);
-                }
-                tryFindData.LastUpdated = DateTime.UtcNow;
-                tryFindData.Value = _valueToLookFor;
-                tryFindData.Metadata = "Updated";
-                // Not TrySave - it swallows failures, and purging without the new marker saved can never succeed.
-                // No location tasks are running yet, so saving directly is safe.
-                await _dbContext.SaveChangesAsync();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogCritical(ex, $"Failure updating Generic Job Data");
-                throw;
-            }
-
-            await TryWriteLocalMarker();
-
+            _valueToLookFor = await _purgeText.Replace(InternalName, CancellationToken.None);
             await RunRepeatableAction();
-        }
-
-        /// <summary>
-        /// Publishes the marker into the database this node's origin API reads, if that is a
-        /// different one from where we just wrote it.
-        /// </summary>
-        /// <remarks>
-        /// Replication copies remote to local a moment later, so purging before that lands just
-        /// re-caches the previous marker at every edge - which the job then measures as Bunny
-        /// propagation delay. Writing it here makes the new marker servable the moment the purge
-        /// fires, and replication will not undo it because the remote row gets the same marker.
-        /// </remarks>
-        private async Task TryWriteLocalMarker()
-        {
-            if (String.IsNullOrWhiteSpace(_config.PostgresConnectionStringLocal))
-                return;
-
-            try
-            {
-                var stopwatch = Stopwatch.StartNew();
-                await using var localContext = await _localContextFactory.CreateDbContextAsync();
-                var tryFindData = await localContext.GenericJobData.FirstOrDefaultAsync(data => data.JobName == InternalName);
-                if (tryFindData == null)
-                {
-                    tryFindData = new GenericJobData()
-                    {
-                        JobName = InternalName
-                    };
-                    localContext.GenericJobData.Add(tryFindData);
-                }
-                tryFindData.LastUpdated = DateTime.UtcNow;
-                tryFindData.Value = _valueToLookFor;
-                tryFindData.Metadata = "Updated";
-                await localContext.SaveChangesAsync();
-                _logger.LogInformation($"Local marker written to origin database in {stopwatch.ElapsedMilliseconds}ms, purging");
-            }
-            catch (Exception ex)
-            {
-                // Fail-soft: without this the purge still happens, we just measure the sync delay
-                // along with it, exactly as before.
-                _logger.LogCritical(ex, "Failure writing local marker, purging anyway");
-            }
         }
 
         public override async Task RunRepeatableAction()

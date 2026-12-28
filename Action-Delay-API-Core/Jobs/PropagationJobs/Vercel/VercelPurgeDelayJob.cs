@@ -1,9 +1,9 @@
-using Action_Delay_API_Core.Broker.Google;
 using Action_Delay_API_Core.Broker.Vercel;
 using Action_Delay_API_Core.Models.Database.Postgres;
 using Action_Delay_API_Core.Models.Local;
 using Action_Delay_API_Core.Models.NATS.Responses;
 using Action_Delay_API_Core.Models.Services;
+using Action_Delay_API_Core.Services;
 using Action_Delay_API_Core.Services.Locations;
 using Microsoft.Extensions.Options;
 using System.Net;
@@ -12,12 +12,12 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Vercel
 {
     public class VercelPurgeDelayJob : BaseVercelDelayJob
     {
-        private readonly IGoogleComputeAPIBroker _googleBroker;
+        private readonly IPurgeText _purgeText;
         private string _valueToLookFor = "";
 
-        public VercelPurgeDelayJob(IVercelAPIBroker apiBroker, IGoogleComputeAPIBroker googleBroker, IOptions<LocalConfig> config, ILogger<VercelPurgeDelayJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider) : base(apiBroker, config, logger, queue, clickHouse, dbContext, locationProvider)
+        public VercelPurgeDelayJob(IVercelAPIBroker apiBroker, IOptions<LocalConfig> config, ILogger<VercelPurgeDelayJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider, IPurgeText purgeText) : base(apiBroker, config, logger, queue, clickHouse, dbContext, locationProvider)
         {
-            _googleBroker = googleBroker;
+            _purgeText = purgeText;
         }
 
         protected override BaseConfig? Section => _config.VercelDelay?.Purge;
@@ -29,9 +29,13 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Vercel
         public override string InternalName => "vercelpurge";
         public override string JobDescription => "Warm up a file until all locations see it cached, replace its text, purge its cache tag from Vercel and check until the new text is being served on edge";
 
-        // Done in under a second at most locations
-        public override TimeSpan CalculateBackoff(double totalWaitTimeInSeconds) =>
-            totalWaitTimeInSeconds > 2 ? base.CalculateBackoff(totalWaitTimeInSeconds) : TimeSpan.FromSeconds(0.5);
+        // Done within half a second at most locations, so that is where the few questions we can afford go
+        public override TimeSpan CalculateBackoff(double totalWaitTimeInSeconds) => totalWaitTimeInSeconds switch
+        {
+            < 0.6 => TimeSpan.FromSeconds(0.2),
+            <= 2 => TimeSpan.FromSeconds(0.5),
+            _ => base.CalculateBackoff(totalWaitTimeInSeconds),
+        };
 
         private const int WarmTries = 4;
         public TimeSpan WarmRetryDelay { get; set; } = TimeSpan.FromSeconds(1);
@@ -50,11 +54,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs.Vercel
 
         public override async Task RunAction()
         {
-            // Cloud Storage reads are consistent as soon as a write returns, so anything the edge fetches after the
-            // purge is this run's text.
-            _valueToLookFor = $"Date: {DateTime.UtcNow:R} GUID: {Guid.NewGuid():D} By Action-Delay-API {Program.VERSION} {_config.Location}";
-            var file = VercelConfig.Purge!;
-            ThrowIfFailed(await _googleBroker.UploadTextObject(file.BucketName, file.ObjectName, _valueToLookFor, file.ServiceAccountJson, CancellationToken.None), "updating the file to purge");
+            _valueToLookFor = await _purgeText.Replace(InternalName, CancellationToken.None);
             await RunRepeatableAction();
         }
 

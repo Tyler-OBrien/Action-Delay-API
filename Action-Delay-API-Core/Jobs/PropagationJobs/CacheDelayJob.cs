@@ -1,4 +1,5 @@
-﻿using Action_Delay_API_Core.Services.Locations;
+﻿using Action_Delay_API_Core.Services;
+using Action_Delay_API_Core.Services.Locations;
 using Action_Delay_API_Core.Broker;
 using Action_Delay_API_Core.Models.Database.Postgres;
 using Action_Delay_API_Core.Models.Jobs;
@@ -20,14 +21,16 @@ namespace Action_Delay_API_Core.Jobs
     public class CacheDelayJob : BasePropagationJob
     {
         private readonly ICloudflareAPIBroker _apiBroker;
+        private readonly IPurgeText _purgeText;
 
         private string _valueToLookFor;
 
 
 
-        public CacheDelayJob(ICloudflareAPIBroker apiBroker, IOptions<LocalConfig> config, ILogger<CacheDelayJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider) : base(config, logger, clickHouse, dbContext, queue, locationProvider)
+        public CacheDelayJob(ICloudflareAPIBroker apiBroker, IOptions<LocalConfig> config, ILogger<CacheDelayJob> logger, IQueue queue, IClickHouseService clickHouse, ActionDelayDatabaseContext dbContext, ILocationProvider locationProvider, IPurgeText purgeText) : base(config, logger, clickHouse, dbContext, queue, locationProvider)
         {
             _apiBroker = apiBroker;
+            _purgeText = purgeText;
         }
 
 
@@ -164,33 +167,7 @@ namespace Action_Delay_API_Core.Jobs
                 await Task.WhenAll(RunLocations.Select(location => WarmLocation(location, warmCancellation.Token)));
             }
 
-            try
-            {
-                _valueToLookFor = $"Date: {DateTime.UtcNow.ToString("R")} GUID: {Guid.NewGuid().ToString("D")} By Action-Delay-API {Program.VERSION} {_config.Location}";
-                var tryFindData = await _dbContext.GenericJobData.FirstOrDefaultAsync(data => data.JobName == InternalName);
-                if (tryFindData == null)
-                {
-                    tryFindData = new GenericJobData()
-                    {
-                        JobName = InternalName
-                    };
-                    _dbContext.GenericJobData.Add(tryFindData);
-                }
-                tryFindData.LastUpdated = DateTime.UtcNow;
-                tryFindData.Value = _valueToLookFor;
-                tryFindData.Metadata = "Updated";
-                // Not TrySave - it swallows failures, and purging without the new marker saved can never succeed.
-                // No location tasks are running yet, so saving directly is safe.
-                await _dbContext.SaveChangesAsync();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogCritical(ex, $"Failure updating Generic Job Data");
-                throw;
-
-            }
-
-
+            _valueToLookFor = await _purgeText.Replace(InternalName, CancellationToken.None);
             await RunRepeatableAction();
         }
 

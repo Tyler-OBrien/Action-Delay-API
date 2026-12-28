@@ -1,13 +1,12 @@
-using Action_Delay_API_Core.Broker.Google;
 using Action_Delay_API_Core.Broker.Vercel;
 using Action_Delay_API_Core.Jobs.PropagationJobs.Vercel;
 using Action_Delay_API_Core.Models.Database.Postgres;
 using Action_Delay_API_Core.Models.Errors;
-using Action_Delay_API_Core.Models.GoogleCloudAPI;
 using Action_Delay_API_Core.Models.Local;
 using Action_Delay_API_Core.Models.NATS.Requests;
 using Action_Delay_API_Core.Models.NATS.Responses;
 using Action_Delay_API_Core.Models.Services;
+using Action_Delay_API_Core.Services;
 using FluentResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -28,7 +27,7 @@ public class VercelDelayJobTests : IDisposable
         VercelDelay = new VercelDelayConfig
         {
             Token = "token", TeamId = "team_abc", ProjectId = "prj_abc", Hostname = "tests.example.com",
-            Purge = new VercelPurgeDelayJobConfig { ServiceAccountJson = "{}", BucketName = "bucket", ObjectName = "file" },
+            Purge = new BaseConfig(),
             Firewall = new VercelRuleDelayJobConfig { RuleId = "rule_block" },
             DNS = new VercelDNSDelayJobConfig { Token = "dns-token", ZoneName = "example.xyz", RecordName = "probe", NameServer = "ns1.example.net" },
         }
@@ -58,16 +57,13 @@ public class VercelDelayJobTests : IDisposable
     private async Task<string?> StatusOf(string job) => (await _context.JobData.SingleAsync(j => j.InternalJobName == job)).CurrentRunStatus;
 
     [Fact]
-    public async Task Purge_IsDeployedOnceTheEdgeServesTheReplacedFile()
+    public async Task Purge_IsDeployedOnceTheEdgeServesTheNewText()
     {
-        string file = "old", edge = "old";
-        var google = new Mock<IGoogleComputeAPIBroker>();
-        google.Setup(g => g.UploadTextObject("bucket", "file", It.IsAny<string>(), "{}", It.IsAny<CancellationToken>(), "no-store"))
-            .Callback(new InvocationAction(call => file = (string)call.Arguments[2])).ReturnsAsync(Result.Ok(new GoogleCloudAPIResponse()));
-        _broker.Setup(b => b.PurgeTag(It.IsAny<VercelDelayConfig>(), "purge-probe", It.IsAny<CancellationToken>())).Callback(() => edge = file).ReturnsAsync(Result.Ok(5.0));
+        var edge = "old";
+        _broker.Setup(b => b.PurgeTag(It.IsAny<VercelDelayConfig>(), "purge-probe", It.IsAny<CancellationToken>())).Callback(() => edge = _context.GenericJobData.Single(d => d.JobName == "vercelpurge").Value).ReturnsAsync(Result.Ok(5.0));
         Answer(_ => Response(HttpStatusCode.OK, edge, ("x-vercel-cache", "HIT")));
 
-        await new VercelPurgeDelayJob(_broker.Object, google.Object, _config, Mock.Of<ILogger<VercelPurgeDelayJob>>(), _queue.Object, Mock.Of<IClickHouseService>(), _context, StaticLocationProvider.From(_config)) { WarmRetryDelay = TimeSpan.Zero }.BaseRun();
+        await new VercelPurgeDelayJob(_broker.Object, _config, Mock.Of<ILogger<VercelPurgeDelayJob>>(), _queue.Object, Mock.Of<IClickHouseService>(), _context, StaticLocationProvider.From(_config), new PurgeText(new HttpClient(), _context, _config, Mock.Of<ILogger<PurgeText>>())) { WarmRetryDelay = TimeSpan.Zero }.BaseRun();
 
         Assert.NotEqual("old", edge);
         Assert.All(_asked, request => Assert.Equal("https://tests.example.com/purge", request.URL));

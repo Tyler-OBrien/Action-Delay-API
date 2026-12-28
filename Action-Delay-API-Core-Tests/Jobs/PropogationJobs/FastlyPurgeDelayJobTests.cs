@@ -1,14 +1,13 @@
 using Action_Delay_API_Core.Broker.Fastly;
-using Action_Delay_API_Core.Broker.Google;
 using Action_Delay_API_Core.Jobs.PropagationJobs.Fastly;
 using Action_Delay_API_Core.Models.Database.Postgres;
 using Action_Delay_API_Core.Models.Errors;
-using Action_Delay_API_Core.Models.GoogleCloudAPI;
 using Action_Delay_API_Core.Models.Jobs;
 using Action_Delay_API_Core.Models.Local;
 using Action_Delay_API_Core.Models.NATS.Requests;
 using Action_Delay_API_Core.Models.NATS.Responses;
 using Action_Delay_API_Core.Models.Services;
+using Action_Delay_API_Core.Services;
 using FluentResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -25,9 +24,6 @@ public class FastlyPurgeDelayJobTests : IDisposable
     private readonly IOptions<LocalConfig> _config;
     private readonly Mock<IQueue> _queue = new();
     private readonly Mock<IFastlyBroker> _fastly = new();
-    private readonly Mock<IGoogleComputeAPIBroker> _google = new();
-    private readonly List<string> _calls = new();
-    private string _origin = "previous run";
     private volatile string _edge = "previous run";
 
     public FastlyPurgeDelayJobTests()
@@ -37,13 +33,10 @@ public class FastlyPurgeDelayJobTests : IDisposable
         _config = Options.Create(new LocalConfig
         {
             Locations = new List<Location> { new() { Name = "loc1" }, new() { Name = "loc2" } },
-            FastlyPurgeJob = new FastlyPurgeDelayJobConfig { ServiceAccountJson = "{}", BucketName = "bucket", ObjectName = "probe", Hostname = "purge.example.com" },
+            FastlyPurgeJob = new FastlyPurgeDelayJobConfig { Hostname = "purge.example.com" },
         });
-        _google.Setup(b => b.UploadTextObject("bucket", "probe", It.IsAny<string>(), "{}", It.IsAny<CancellationToken>(), "no-store"))
-            .Callback<string, string, string, string, CancellationToken, string>((_, _, text, _, _, _) => { _calls.Add("upload"); _origin = text; })
-            .ReturnsAsync(Result.Ok(new GoogleCloudAPIResponse()));
-        _fastly.Setup(b => b.PurgeUrl("https://purge.example.com/probe", It.IsAny<CancellationToken>()))
-            .Callback(() => { _calls.Add("purge"); _edge = _origin; }).ReturnsAsync(Result.Ok(5d));
+        _fastly.Setup(b => b.PurgeUrl("https://purge.example.com/v1/purge-text/fastlypurge", It.IsAny<CancellationToken>()))
+            .Callback(() => _edge = _context.GenericJobData.Single(d => d.JobName == "fastlypurge").Value).ReturnsAsync(Result.Ok(5d));
         _queue.Setup(q => q.HTTP(It.IsAny<NATSHttpRequest>(), It.IsAny<Location>(), It.IsAny<CancellationToken>(), It.IsAny<int>()))
             .ReturnsAsync(() => Result.Ok(new SerializableHttpResponse
             {
@@ -52,15 +45,15 @@ public class FastlyPurgeDelayJobTests : IDisposable
             }));
     }
 
-    private FastlyPurgeDelayJob CreateJob() => new(_fastly.Object, _google.Object, _config, Mock.Of<ILogger<FastlyPurgeDelayJob>>(),
-        _queue.Object, Mock.Of<IClickHouseService>(), _context, StaticLocationProvider.From(_config));
+    private FastlyPurgeDelayJob CreateJob() => new(_fastly.Object, _config, Mock.Of<ILogger<FastlyPurgeDelayJob>>(),
+        _queue.Object, Mock.Of<IClickHouseService>(), _context, StaticLocationProvider.From(_config), new PurgeText(new HttpClient(), _context, _config, Mock.Of<ILogger<PurgeText>>()));
 
     [Fact]
-    public async Task BaseRun_ReplacesFileThenPurges_MarksDeployed()
+    public async Task BaseRun_ReplacesTheTextThenPurges_MarksDeployed()
     {
         await CreateJob().BaseRun();
 
-        Assert.Equal(new[] { "upload", "purge" }, _calls);
+        Assert.NotEqual("previous run", _edge);
         Assert.Equal(Status.STATUS_DEPLOYED, (await _context.JobData.SingleAsync(j => j.InternalJobName == "fastlypurge")).CurrentRunStatus);
     }
 
