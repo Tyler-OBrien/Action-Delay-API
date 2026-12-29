@@ -213,8 +213,8 @@ CREATE TABLE job_runs_locations_perf_colo_5m
     location_name   LowCardinality(String),
     location_id     LowCardinality(String),
     time_bucket     DateTime CODEC(Delta, ZSTD),
-    run_count       UInt64,
-    sum_latency     UInt64,
+    run_count       SimpleAggregateFunction(sum, UInt64), -- a plain UInt64 loses counts when rows are merged
+    sum_latency     SimpleAggregateFunction(sum, UInt64),
     median_latency  AggregateFunction(quantile(0.5), UInt32)
 )
 ENGINE = AggregatingMergeTree()
