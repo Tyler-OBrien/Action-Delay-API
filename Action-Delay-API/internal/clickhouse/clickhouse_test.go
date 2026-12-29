@@ -85,8 +85,16 @@ func TestAnalytics(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "SELECT toUInt64(round(avgMerge(avg_response_latency))) AS avgEdgeResponseLatency,"+
 		" toStartOfInterval(average_time, INTERVAL 240 MINUTE) AS timePeriod FROM job_runs_locations_perf_mv_30_mins"+
-		" WHERE average_time > {start:DateTime} AND average_time < {end:DateTime}"+
+		" WHERE average_time >= {start:DateTime} AND average_time < {end:DateTime}"+
 		" AND job_name IN {jobs:Array(String)} AND location_name IN {locations:Array(String)} GROUP BY timePeriod ORDER BY timePeriod", f.sql)
+
+	// The large tables with a row per location are read from the view as soon as it can answer.
+	for minutes, table := range map[int]string{15: "job_runs_locations ", 45: "job_runs_locations ", 60: "job_runs_locations_mv_30_mins "} {
+		_, width, err := f.Analytics(t.Context(), "CloudflareDelay", []string{"worker"}, []string{"AMS"}, metrics, ago(time.Duration(minutes)*100*time.Minute, 100))
+		require.NoError(t, err)
+		assert.Equal(t, minutes, width)
+		assert.Contains(t, f.sql, " FROM "+table)
+	}
 
 	// Nothing to ask about.
 	f.sql = ""
@@ -97,23 +105,51 @@ func TestAnalytics(t *testing.T) {
 	assert.Empty(t, f.sql)
 }
 
+func TestErrors(t *testing.T) {
+	f := newFake(t, 200, `{"jobName":"x","errorHash":"a1","count":2,"timePeriod":"2026-12-26T00:00:00Z"}`)
+	points, minutes, err := f.Errors(t.Context(), "AI", []string{"x"}, ago(90*24*time.Hour, 100))
+	require.NoError(t, err)
+	assert.Equal(t, day, minutes)
+	assert.EqualValues(t, 2, points[0].Count)
+	assert.Contains(t, f.sql, "count() AS count, toStartOfInterval(run_time, INTERVAL 1440 MINUTE) AS timePeriod FROM api_errors_ai WHERE", "the views mix up the reasons")
+}
+
+func TestAnswerRegions(t *testing.T) {
+	f := newFake(t, 200, `{"region":"EU","eventCount":9,"timePeriod":"2026-12-26T00:00:00Z"}`)
+	_, minutes, err := f.AnswerRegions(t.Context(), "x", []string{"AMS"}, ago(100*time.Hour, 100))
+	require.NoError(t, err)
+	assert.Equal(t, 60, minutes)
+	assert.Contains(t, f.sql, "countMerge(event_count) AS eventCount, toStartOfInterval(average_time, INTERVAL 60 MINUTE) AS timePeriod FROM job_runs_locations_perf_regions_mv_30_mins INNER JOIN")
+
+	f = newFake(t, 200, "")
+	_, _, err = f.AnswerRegions(t.Context(), "not in the view", []string{"AMS"}, ago(100*time.Hour, 100))
+	require.NoError(t, err)
+	assert.Contains(t, f.sql, " FROM job_runs_locations_perf INNER JOIN")
+	_, _, err = f.AnswerRegions(t.Context(), "not in the view", []string{"AMS"}, ago(1000*24*time.Hour, 100))
+	require.NoError(t, err)
+	assert.Contains(t, f.sql, " FROM job_runs_locations_perf_regions_mv_12_hours INNER JOIN", "years of single runs would take too long")
+}
+
 func TestFailures(t *testing.T) {
 	f := newFake(t, 500, "Code: 60. DB::Exception: Unknown table")
 	_, _, err := f.Errors(t.Context(), "AI", []string{"x"}, ago(time.Hour, 100))
 	assert.ErrorContains(t, err, "errors: HTTP 500: Code: 60. DB::Exception: Unknown table")
 
 	f.settings.Port = 1
-	_, err = f.QuickJob(t.Context(), "worker")
+	_, err = f.Quick(t.Context(), "CloudflareDelay", []string{"worker"})
 	require.ErrorContains(t, err, "connection refused")
 	assert.NotContains(t, err.Error(), "SELECT")
 }
 
 func TestQuick(t *testing.T) {
-	f := newFake(t, 200, `{"period":"2026-12-26 19:01:30","median_run_length":36224}{"period":"Last 90 Days","median_run_length":null}`+
-		`{"period":"Last 1 Day","median_run_length":766.5}{"period":"Last 30 Days","median_run_length":861}`)
-	rows, err := f.QuickJob(t.Context(), "worker")
+	f := newFake(t, 200, `{"job_name":"worker","period":"2026-12-26 19:01:30","median_run_length":36224}{"job_name":"dns","period":"Last 1 Day","median_run_length":3}`+
+		`{"job_name":"worker","period":"Last 30 Days","median_run_length":861}{"job_name":"worker","period":"Last 1 Day","median_run_length":766.5}`)
+	rows, err := f.Quick(t.Context(), "CloudflareDelay", []string{"worker", "dns"})
 	require.NoError(t, err)
-	assert.Equal(t, []Quick{{"", "Last 1 Day", "766.5"}, {"", "Last 30 Days", "861"}, {"", "Last 90 Days", "NaN"}, {"", "2026-12-26 19:01:30", "36224"}}, rows)
+	assert.Equal(t, []Quick{{"dns", "Last 1 Day", "3"}, {"worker", "Last 1 Day", "766.5"}, {"worker", "Last 30 Days", "861"}, {"worker", "2026-12-26 19:01:30", "36224"}}, rows)
+	assert.Equal(t, []Quick{{"", "Last 1 Day", "766.5"}, {"", "Last 30 Days", "861"}, {"", "Last 90 Days", "NaN"}, {"", "2026-12-26 19:01:30", "36224"}}, QuickOfJob(rows, "worker"))
+	assert.Equal(t, "worker", rows[1].JobName, "the kept rows stay as they are")
+	assert.Equal(t, []Quick{{"", "Last 1 Day", "NaN"}, {"", "Last 30 Days", "NaN"}, {"", "Last 90 Days", "NaN"}}, QuickOfJob(nil, "r2"))
 }
 
 func TestSuccesses(t *testing.T) {

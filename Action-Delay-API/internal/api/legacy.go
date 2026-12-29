@@ -13,7 +13,10 @@ import (
 	"action-delay-api/internal/db"
 )
 
-const keepQuick = time.Minute
+const (
+	keepQuick  = time.Minute
+	staleQuick = time.Hour // medians of a day and longer hardly change in that time
+)
 
 // currentRun is a job as under /v2, without the "data" around it.
 func (s *Server) currentRun(c *echo.Context) error {
@@ -29,13 +32,14 @@ func (s *Server) quickJob(c *echo.Context) error {
 	if !ok {
 		return errJob
 	}
-	rows, err := remember(c.Request().Context(), &s.cache, "quick job "+job.Name, keepQuick, func(ctx context.Context) ([]clickhouse.Quick, error) {
-		return s.ClickHouse.QuickJob(ctx, job.Name)
-	})
-	if err != nil {
-		return err
+	var rows []clickhouse.Quick
+	if job.Type != "Perf" && job.Type != "AI" { // these have no run length to give
+		var err error
+		if rows, err = s.quick(c.Request().Context(), job.Type); err != nil {
+			return err
+		}
 	}
-	return send(c, http.StatusOK, rows)
+	return send(c, http.StatusOK, clickhouse.QuickOfJob(rows, job.Name))
 }
 
 func (s *Server) quickType(c *echo.Context) error {
@@ -43,19 +47,23 @@ func (s *Server) quickType(c *echo.Context) error {
 	if !ok {
 		return newError(http.StatusNotFound, "job_not_found", "Could not find jobs by this type")
 	}
-	rows, err := remember(c.Request().Context(), &s.cache, "quick type "+jobType, keepQuick, func(ctx context.Context) ([]clickhouse.Quick, error) {
-		return s.ClickHouse.QuickType(ctx, jobType, s.Names.JobsOfType(jobType))
-	})
+	rows, err := s.quick(c.Request().Context(), jobType)
 	if err != nil {
 		return err
 	}
 	return send(c, http.StatusOK, rows)
 }
 
+func (s *Server) quick(ctx context.Context, jobType string) ([]clickhouse.Quick, error) {
+	return remember(ctx, &s.cache, "quick "+jobType, keepQuick, staleQuick, func(ctx context.Context) ([]clickhouse.Quick, error) {
+		return s.ClickHouse.Quick(ctx, jobType, s.Names.JobsOfType(jobType))
+	})
+}
+
 // workerRuns answers with the last three hours of the "worker" job and, while a run is going on,
 // that run.
 func (s *Server) workerRuns(c *echo.Context) error {
-	runs, err := remember(c.Request().Context(), &s.cache, "worker runs", keepQuick, s.ClickHouse.WorkerRuns)
+	runs, err := remember(c.Request().Context(), &s.cache, "worker runs", keepQuick, 0, s.ClickHouse.WorkerRuns)
 	if err != nil {
 		return err
 	}

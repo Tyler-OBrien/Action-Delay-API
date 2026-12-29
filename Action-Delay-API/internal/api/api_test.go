@@ -9,8 +9,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -237,20 +237,30 @@ func TestPrediction(t *testing.T) {
 }
 
 func TestRemember(t *testing.T) {
-	var c cache
-	var loads atomic.Int32
-	load := func(context.Context) (int, error) { return int(loads.Add(1)), nil }
-	for range 3 {
-		value, err := remember(t.Context(), &c, "x", time.Minute, load)
-		require.NoError(t, err)
-		assert.Equal(t, 1, value)
-	}
-	value, err := remember(t.Context(), &c, "expired", 0, load)
-	require.NoError(t, err)
-	assert.Equal(t, 2, value)
-	value, err = remember(t.Context(), &c, "expired", 0, load)
-	require.NoError(t, err)
-	assert.Equal(t, 3, value)
+	synctest.Test(t, func(t *testing.T) {
+		var c cache
+		loads := 0
+		get := func() int {
+			value, err := remember(t.Context(), &c, "x", time.Minute, time.Hour, func(context.Context) (int, error) {
+				time.Sleep(time.Second)
+				loads++
+				return loads, nil
+			})
+			require.NoError(t, err)
+			return value
+		}
+		assert.Equal(t, 1, get())
+		assert.Equal(t, 1, get())
+		time.Sleep(2 * time.Minute)
+		start := time.Now()
+		assert.Equal(t, 1, get(), "the old value while a new one is loaded")
+		assert.Equal(t, 1, get())
+		assert.Zero(t, time.Since(start), "without waiting")
+		time.Sleep(2 * time.Second)
+		assert.Equal(t, 2, get(), "loaded once")
+		time.Sleep(2 * time.Hour)
+		assert.Equal(t, 3, get(), "too old to return")
+	})
 }
 
 // A visitor who leaves before the answer is not a failed answer.

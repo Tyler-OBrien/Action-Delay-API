@@ -144,6 +144,7 @@ func connectPostgres(ctx context.Context, text string) (*pgxpool.Pool, error) {
 		return nil, errors.New("the connection string can't be used") // pgx would repeat the password
 	}
 	settings.MaxConns = 20
+	settings.MinIdleConns = 2 // so that a visitor rarely waits for a new one
 	settings.ConnConfig.ConnectTimeout = 5 * time.Second
 	settings.ConnConfig.RuntimeParams["application_name"] = telemetry.Service
 	settings.ConnConfig.Tracer = otelpgx.NewTracer(otelpgx.WithSpanNameFunc(queryName), otelpgx.WithDisableQuerySpanNamePrefix(), otelpgx.WithDisableAcquireTracer())

@@ -68,16 +68,24 @@ func (r Range) interval() interval {
 	return intervals[len(intervals)-1]
 }
 
+// halfHours is the same width, but read from the half-hour view where that is possible. The tables
+// with a row per location are so large that it is several times faster; the small ones are not.
+func (i interval) halfHours() interval {
+	if i.view == "" && i.minutes%30 == 0 {
+		i.view = "_mv_30_mins"
+	}
+	return i
+}
+
 // from is the shared part of every question about a table: a point's time, the table and the
 // condition on time. The columns to select go in front of it.
-func (r Range) from(table string) (sql string, width interval) {
-	width = r.interval()
-	column := "run_time"
-	if width.view != "" {
-		column = "average_time"
+func (i interval) from(table string) string {
+	column, after := "run_time", ">"
+	if i.view != "" {
+		column, after = "average_time", ">=" // the time at which a stretch begins
 	}
 	return fmt.Sprintf("toStartOfInterval(%[1]s, INTERVAL %[2]d MINUTE) AS timePeriod FROM %[3]s"+
-		" WHERE %[1]s > {start:DateTime} AND %[1]s < {end:DateTime}", column, width.minutes, table+width.view), width
+		" WHERE %[1]s %[4]s {start:DateTime} AND %[1]s < {end:DateTime}", column, i.minutes, table+i.view, after)
 }
 
 // Point holds the statistics of the runs in one stretch of time. Latency has two names: it is
@@ -116,11 +124,10 @@ func (p *Point) SetRunLength(metrics []Metric, length uint64) {
 // the width of a point in minutes. With locations it is about those locations' share of the runs.
 func (c *Client) Analytics(ctx context.Context, jobType string, jobs, locations []string, metrics []Metric, r Range) ([]Point, int, error) {
 	runs := familyOf(jobType)
-	table, latency, latencyName := "job_runs"+runs.suffix, runs.latency, "ApiResponseLatency"
+	table, latency, latencyName, width := "job_runs"+runs.suffix, runs.latency, "ApiResponseLatency", r.interval()
 	if locations != nil {
-		table, latency, latencyName = "job_runs_locations"+runs.suffix, "response_latency", "EdgeResponseLatency"
+		table, latency, latencyName, width = "job_runs_locations"+runs.suffix, "response_latency", "EdgeResponseLatency", width.halfHours()
 	}
-	from, width := r.from(table)
 
 	var columns []string
 	for _, metric := range metrics {
@@ -144,7 +151,7 @@ func (c *Client) Analytics(ctx context.Context, jobType string, jobs, locations 
 		return []Point{}, width.minutes, nil
 	}
 
-	sql := "SELECT " + strings.Join(columns, ", ") + ", " + from + " AND job_name IN {jobs:Array(String)}"
+	sql := "SELECT " + strings.Join(columns, ", ") + ", " + width.from(table) + " AND job_name IN {jobs:Array(String)}"
 	values := params{"start": r.Start, "end": r.End, "jobs": jobs}
 	if width.view == "" {
 		sql += " AND run_status = {succeeded:String}"
@@ -168,15 +175,14 @@ type ErrorPoint struct {
 
 // Errors counts the failures of some jobs, which all have the same type.
 func (c *Client) Errors(ctx context.Context, jobType string, jobs []string, r Range) ([]ErrorPoint, int, error) {
-	from, width := r.from("api_errors" + familyOf(jobType).suffix)
+	// Always from the single failures: the views add up failures of the same place and time under one
+	// of their reasons.
+	width := interval{minutes: r.interval().minutes}
 	if len(jobs) == 0 {
 		return []ErrorPoint{}, width.minutes, nil
 	}
-	count := "count()"
-	if width.view != "" {
-		count = "countMerge(error_count)"
-	}
-	points, err := query[ErrorPoint](ctx, c, "errors", "SELECT job_name AS jobName, error_hash AS errorHash, "+count+" AS count, "+from+
+	points, err := query[ErrorPoint](ctx, c, "errors", "SELECT job_name AS jobName, error_hash AS errorHash, count() AS count, "+
+		width.from("api_errors"+familyOf(jobType).suffix)+
 		" AND job_name IN {jobs:Array(String)} GROUP BY timePeriod, jobName, errorHash ORDER BY timePeriod, jobName, errorHash",
 		params{"start": r.Start, "end": r.End, "jobs": jobs})
 	return points, width.minutes, err
@@ -225,15 +231,21 @@ type RegionPoint struct {
 // AnswerRegions counts where in the world the requests from some locations were answered. Only
 // "Perf" jobs keep this.
 func (c *Client) AnswerRegions(ctx context.Context, job string, locations []string, r Range) ([]RegionPoint, int, error) {
-	table, count := "job_runs_locations_perf", "count()"
-	if r.interval().view != "" {
-		table, count = "job_runs_locations_perf_regions", "countMerge(event_count)"
+	ask := func(width interval) ([]RegionPoint, error) {
+		table, count := "job_runs_locations_perf", "count()"
+		if width.view != "" {
+			table, count = "job_runs_locations_perf_regions", "countMerge(event_count)"
+		}
+		from := strings.Replace(width.from(table), " WHERE ", " INNER JOIN colo_data_from_pg AS colo ON location_id = toString(colo.ColoId) WHERE ", 1)
+		return query[RegionPoint](ctx, c, "answer regions", "SELECT colo.FriendlyRegionName AS region, "+count+" AS eventCount, "+from+
+			" AND job_name = {job:String} AND location_name IN {locations:Array(String)} GROUP BY timePeriod, region ORDER BY timePeriod, region",
+			params{"start": r.Start, "end": r.End, "job": job, "locations": locations})
 	}
-	from, width := r.from(table)
-	from = strings.Replace(from, " WHERE ", " INNER JOIN colo_data_from_pg AS colo ON location_id = toString(colo.ColoId) WHERE ", 1)
-	points, err := query[RegionPoint](ctx, c, "answer regions", "SELECT colo.FriendlyRegionName AS region, "+count+" AS eventCount, "+from+
-		" AND job_name = {job:String} AND location_name IN {locations:Array(String)} GROUP BY timePeriod, region ORDER BY timePeriod, region",
-		params{"start": r.Start, "end": r.End, "job": job, "locations": locations})
+	width := r.interval()
+	points, err := ask(width.halfHours())
+	if err == nil && len(points) == 0 && width != width.halfHours() {
+		points, err = ask(width) // the views only hold the jobs that the routing page shows
+	}
 	return points, width.minutes, err
 }
 
@@ -292,34 +304,12 @@ func (t *Text) UnmarshalJSON(raw []byte) error {
 	return err
 }
 
-// quick runs a query and puts the periods in order, which ClickHouse doesn't do.
-func (c *Client) quick(ctx context.Context, name, sql string, values params) ([]Quick, error) {
-	rows, err := query[Quick](ctx, c, name, sql, values)
-	rank := func(row Quick) int {
-		if i := slices.Index([]string{"Last 1 Day", "Last 30 Days", "Last 90 Days"}, row.Period); i >= 0 {
-			return i
-		}
-		return 3
-	}
-	slices.SortFunc(rows, func(a, b Quick) int {
-		return cmp.Or(cmp.Compare(rank(a), rank(b)), strings.Compare(a.JobName, b.JobName))
-	})
-	return rows, err
-}
+// quickPeriods are in the order of the answers. The worst run comes after them.
+var quickPeriods = []string{"Last 1 Day", "Last 30 Days", "Last 90 Days"}
 
-// QuickJob returns the medians of a delay job for the last 1, 30 and 90 days, and its worst run.
-func (c *Client) QuickJob(ctx context.Context, job string) ([]Quick, error) {
-	const good = " FROM job_runs WHERE job_name = {job:String} AND run_status = 'Deployed' AND run_time > now() - INTERVAL "
-	return c.quick(ctx, "quick job",
-		"SELECT 'Last 1 Day' AS period, median(run_length) AS median_run_length"+good+"1 DAY"+
-			" UNION ALL SELECT 'Last 30 Days', median(run_length)"+good+"30 DAY"+
-			" UNION ALL SELECT 'Last 90 Days', median(run_length)"+good+"90 DAY"+
-			" UNION ALL SELECT * FROM (SELECT formatDateTime(run_time, '%F %T'), toFloat64(run_length)"+good+"1 DAY ORDER BY run_length DESC, run_time DESC LIMIT 1)",
-		params{"job": job})
-}
-
-// QuickType returns the same for each job of a type.
-func (c *Client) QuickType(ctx context.Context, jobType string, jobs []string) ([]Quick, error) {
+// Quick returns the medians of each job of a type for the last 1, 30 and 90 days, and its worst
+// run. For a job without runs there are no rows.
+func (c *Client) Quick(ctx context.Context, jobType string, jobs []string) ([]Quick, error) {
 	runs := familyOf(jobType)
 	column := "run_length"
 	if runs.suffix != "" {
@@ -329,12 +319,42 @@ func (c *Client) QuickType(ctx context.Context, jobType string, jobs []string) (
 		return "SELECT job_name, '" + period + "' AS period, medianMerge(quan_" + column + ") AS median_run_length FROM job_runs" + runs.suffix + view +
 			" WHERE job_name IN {jobs:Array(String)} AND average_time > now() - INTERVAL " + days + " DAY GROUP BY job_name UNION ALL "
 	}
-	return c.quick(ctx, "quick type",
-		median("Last 1 Day", "_mv_30_mins", "1")+median("Last 30 Days", "_mv_12_hours", "30")+median("Last 90 Days", "_mv_12_hours", "90")+
+	rows, err := query[Quick](ctx, c, "quick analytics",
+		median(quickPeriods[0], "_mv_30_mins", "1")+median(quickPeriods[1], "_mv_12_hours", "30")+median(quickPeriods[2], "_mv_12_hours", "90")+
 			"SELECT * FROM (SELECT job_name, formatDateTime(run_time, '%F %T'), toFloat64("+column+") FROM job_runs"+runs.suffix+
 			" WHERE job_name IN {jobs:Array(String)} AND run_status = {succeeded:String} AND run_time > now() - INTERVAL 1 DAY"+
 			" ORDER BY "+column+" DESC, run_time DESC LIMIT 1 BY job_name)",
 		params{"jobs": jobs, "succeeded": runs.succeeded})
+	rank := func(row Quick) int {
+		if i := slices.Index(quickPeriods, row.Period); i >= 0 {
+			return i
+		}
+		return len(quickPeriods)
+	}
+	slices.SortFunc(rows, func(a, b Quick) int { // ClickHouse gives the periods in any order
+		return cmp.Or(cmp.Compare(rank(a), rank(b)), strings.Compare(a.JobName, b.JobName))
+	})
+	return rows, err
+}
+
+// QuickOfJob picks one job's rows and leaves out its name. A period without runs is "NaN".
+func QuickOfJob(rows []Quick, job string) []Quick {
+	var own []Quick
+	for _, period := range quickPeriods {
+		own = append(own, Quick{Period: period, Median: "NaN"})
+	}
+	for _, row := range rows {
+		if row.JobName != job {
+			continue
+		}
+		row.JobName = ""
+		if i := slices.Index(quickPeriods, row.Period); i >= 0 {
+			own[i] = row
+		} else {
+			own = append(own, row)
+		}
+	}
+	return own
 }
 
 // WorkerRun is a run of the "worker" job, in the form its first dashboard read.

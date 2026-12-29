@@ -206,7 +206,7 @@ type overall struct {
 }
 
 func (s *Server) overallAnalytics(c *echo.Context) error {
-	numbers, err := remember(c.Request().Context(), &s.cache, "overall", 5*time.Minute, func(ctx context.Context) (o overall, err error) {
+	numbers, err := remember(c.Request().Context(), &s.cache, "overall", 5*time.Minute, time.Hour, func(ctx context.Context) (o overall, err error) {
 		if o.DelayRuns, o.PerfRuns, err = s.ClickHouse.RunsLastDay(ctx); err != nil {
 			return o, err
 		}

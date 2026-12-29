@@ -23,7 +23,7 @@ import (
 const Service = "action-delay-api"
 
 // Version is in the traces, the error reports and a header of every answer.
-const Version = "2.3.0"
+const Version = "2.3.1"
 
 // Setup installs the logger, and starts Sentry and the traces when their address is set. The
 // returned function sends what is still waiting and should run last.
