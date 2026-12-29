@@ -1,0 +1,445 @@
+{
+ "uid": "adp-ai",
+ "title": "Action Delay API / Workers AI",
+ "description": "How fast each model answers, and how often it doesn't.",
+ "tags": [
+  "action-delay-api"
+ ],
+ "schemaVersion": 41,
+ "version": 1,
+ "editable": true,
+ "refresh": "5m",
+ "time": {
+  "from": "now-1d",
+  "to": "now"
+ },
+ "timezone": "",
+ "annotations": {
+  "list": []
+ },
+ "links": [
+  {
+   "type": "dashboards",
+   "tags": [
+    "action-delay-api"
+   ],
+   "title": "Action Delay API",
+   "asDropdown": true,
+   "icon": "external link",
+   "includeVars": false,
+   "keepTime": false,
+   "targetBlank": false
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "model",
+    "label": "Models in the charts",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-clickhouse-datasource",
+     "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+    },
+    "query": {
+     "query": "SELECT job_name FROM job_runs_ai WHERE run_time BETWEEN now() - 7200 AND now() AND run_length > 1 GROUP BY job_name ORDER BY avg(run_length / greatest(average_binding_response_latency, 1)) DESC",
+     "rawSql": "SELECT job_name FROM job_runs_ai WHERE run_time BETWEEN now() - 7200 AND now() AND run_length > 1 GROUP BY job_name ORDER BY avg(run_length / greatest(average_binding_response_latency, 1)) DESC",
+     "refId": "model"
+    },
+    "definition": "SELECT job_name FROM job_runs_ai WHERE run_time BETWEEN now() - 7200 AND now() AND run_length > 1 GROUP BY job_name ORDER BY avg(run_length / greatest(average_binding_response_latency, 1)) DESC",
+    "refresh": 1,
+    "sort": 0,
+    "multi": true,
+    "includeAll": true,
+    "current": {
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    }
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "timeseries",
+   "title": "Tokens a second",
+   "description": "Median per half hour or more. Only models that write text.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT $__timeInterval(run_time) AS time, job_name AS line, quantile(0.5)(run_length / (average_binding_response_latency / 1000)) AS tokens FROM job_runs_ai WHERE $__timeFilter(run_time) AND run_status = 'Success' AND run_length > 1 AND average_binding_response_latency > 0 AND job_name IN (${model:singlequote}) GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 11
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "short",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     },
+     "displayName": "${__field.labels.line}",
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 2,
+   "type": "timeseries",
+   "title": "Response time",
+   "description": "Median per half hour or more.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT $__timeInterval(run_time) AS time, job_name AS line, quantile(0.5)(average_response_latency) AS ms FROM job_runs_ai WHERE $__timeFilter(run_time) AND run_status = 'Success' AND job_name IN (${model:singlequote}) GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 12,
+    "h": 11
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "log",
+       "log": 10
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 3,
+   "type": "table",
+   "title": "Every model",
+   "description": "Tokens are empty for models that don't write text. Failed: checks without a usable answer, timeouts included.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT a.job_name AS Model, a.speed AS `Tokens a second`, a.tokens AS Tokens, a.ms AS `Response time`, a.slow AS `95 of 100`, l.checks AS Checks, l.failed AS Failed, l.failed / l.checks AS Share FROM ( SELECT job_name, if(countIf(run_status = 'Success' AND run_length > 1 AND average_binding_response_latency > 0) > 0, quantileIf(0.5)(run_length / (average_binding_response_latency / 1000), run_status = 'Success' AND run_length > 1 AND average_binding_response_latency > 0), NULL) AS speed, if(countIf(run_status = 'Success' AND run_length > 1 AND average_binding_response_latency > 0) > 0, quantileIf(0.5)(run_length, run_status = 'Success' AND run_length > 1 AND average_binding_response_latency > 0), NULL) AS tokens, quantileIf(0.5)(average_response_latency, run_status = 'Success') AS ms, quantileIf(0.95)(average_response_latency, run_status = 'Success') AS slow FROM job_runs_ai WHERE $__timeFilter(run_time) GROUP BY job_name) AS a LEFT JOIN (SELECT job_name, count() AS checks, countIf(outcome != 'deployed') AS failed FROM job_runs_locations_ai WHERE $__timeFilter(run_time) GROUP BY job_name) AS l ON l.job_name = a.job_name ORDER BY `Tokens a second` DESC NULLS LAST",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 11,
+    "w": 24,
+    "h": 18
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Tokens a second"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Tokens"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Response time"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "95 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Failed"
+      },
+      "properties": [
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "orange",
+           "value": 10
+          },
+          {
+           "color": "red",
+           "value": 100
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Share"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percentunit"
+       },
+       {
+        "id": "decimals",
+        "value": 2
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Model"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 420
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  },
+  {
+   "id": 4,
+   "type": "timeseries",
+   "title": "Failed checks",
+   "description": "The eight models with the most.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT $__timeInterval(run_time) AS time, job_name AS line, count() AS checks FROM job_runs_locations_ai WHERE $__timeFilter(run_time) AND outcome != 'deployed' AND job_name IN (SELECT job_name FROM job_runs_locations_ai WHERE $__timeFilter(run_time) AND outcome != 'deployed' GROUP BY job_name ORDER BY count() DESC LIMIT 8) GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 29,
+    "w": 24,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "short",
+     "custom": {
+      "lineWidth": 0,
+      "fillOpacity": 80,
+      "drawStyle": "bars",
+      "showPoints": "never",
+      "spanNulls": false,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "normal",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "10m"
+  }
+ ]
+}

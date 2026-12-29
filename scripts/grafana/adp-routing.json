@@ -1,0 +1,1007 @@
+{
+ "uid": "adp-routing",
+ "title": "Action Delay API / Routing",
+ "description": "Which Cloudflare data center answers each location, by plan. The same Worker on zones of every plan.",
+ "tags": [
+  "action-delay-api"
+ ],
+ "schemaVersion": 41,
+ "version": 1,
+ "editable": true,
+ "refresh": "5m",
+ "time": {
+  "from": "now-2d",
+  "to": "now"
+ },
+ "timezone": "",
+ "annotations": {
+  "list": []
+ },
+ "links": [
+  {
+   "type": "dashboards",
+   "tags": [
+    "action-delay-api"
+   ],
+   "title": "Action Delay API",
+   "asDropdown": true,
+   "icon": "external link",
+   "includeVars": false,
+   "keepTime": false,
+   "targetBlank": false
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "plan",
+    "label": "Plan",
+    "type": "custom",
+    "query": "Free : cloudflare-worker-uncached-10kb-free-plan,Pro : cloudflare-worker-uncached-10kb-pro-plan,Business : cloudflare-worker-uncached-10kb-business-plan,Enterprise : cloudflare-worker-uncached-10kb,Argo : cloudflare-worker-uncached-10kb-argo,Spectrum : cloudflare-worker-uncached-10kb-spectrum",
+    "current": {
+     "text": "Free",
+     "value": "cloudflare-worker-uncached-10kb-free-plan"
+    },
+    "multi": false,
+    "includeAll": false,
+    "options": [
+     {
+      "text": "Free",
+      "value": "cloudflare-worker-uncached-10kb-free-plan",
+      "selected": true
+     },
+     {
+      "text": "Pro",
+      "value": "cloudflare-worker-uncached-10kb-pro-plan",
+      "selected": false
+     },
+     {
+      "text": "Business",
+      "value": "cloudflare-worker-uncached-10kb-business-plan",
+      "selected": false
+     },
+     {
+      "text": "Enterprise",
+      "value": "cloudflare-worker-uncached-10kb",
+      "selected": false
+     },
+     {
+      "text": "Argo",
+      "value": "cloudflare-worker-uncached-10kb-argo",
+      "selected": false
+     },
+     {
+      "text": "Spectrum",
+      "value": "cloudflare-worker-uncached-10kb-spectrum",
+      "selected": false
+     }
+    ]
+   },
+   {
+    "name": "one",
+    "label": "One place",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "e121bbc6-c81f-495f-9161-39fb0740238e"
+    },
+    "query": "select \"LocationName\" as __value, \"LocationName\" || ' ' || \"FriendlyLocationName\" as __text from \"LocationData\" where \"Enabled\" order by 1",
+    "definition": "select \"LocationName\" as __value, \"LocationName\" || ' ' || \"FriendlyLocationName\" as __text from \"LocationData\" where \"Enabled\" order by 1",
+    "refresh": 1,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false,
+    "current": {
+     "text": "FRA",
+     "value": "FRA"
+    }
+   },
+   {
+    "name": "place",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "e121bbc6-c81f-495f-9161-39fb0740238e"
+    },
+    "query": "select string_agg(quote_literal(\"LocationName\"), ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "definition": "select string_agg(quote_literal(\"LocationName\"), ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "refresh": 1,
+    "hide": 2,
+    "skipUrlSync": true,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false
+   },
+   {
+    "name": "place_city",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "e121bbc6-c81f-495f-9161-39fb0740238e"
+    },
+    "query": "select string_agg(quote_literal(\"FriendlyLocationName\"), ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "definition": "select string_agg(quote_literal(\"FriendlyLocationName\"), ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "refresh": 1,
+    "hide": 2,
+    "skipUrlSync": true,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false
+   },
+   {
+    "name": "place_continent",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "e121bbc6-c81f-495f-9161-39fb0740238e"
+    },
+    "query": "select string_agg(quote_literal(\"FriendlyRegionName\"), ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "definition": "select string_agg(quote_literal(\"FriendlyRegionName\"), ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "refresh": 1,
+    "hide": 2,
+    "skipUrlSync": true,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false
+   },
+   {
+    "name": "center",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "e121bbc6-c81f-495f-9161-39fb0740238e"
+    },
+    "query": "select string_agg(quote_literal(\"ColoId\"::text), ',' order by \"ColoId\") from \"ColoData\" where \"IATA\" is not null and \"FriendlyRegionName\" is not null",
+    "definition": "select string_agg(quote_literal(\"ColoId\"::text), ',' order by \"ColoId\") from \"ColoData\" where \"IATA\" is not null and \"FriendlyRegionName\" is not null",
+    "refresh": 1,
+    "hide": 2,
+    "skipUrlSync": true,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false
+   },
+   {
+    "name": "center_code",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "e121bbc6-c81f-495f-9161-39fb0740238e"
+    },
+    "query": "select string_agg(quote_literal(\"IATA\"), ',' order by \"ColoId\") from \"ColoData\" where \"IATA\" is not null and \"FriendlyRegionName\" is not null",
+    "definition": "select string_agg(quote_literal(\"IATA\"), ',' order by \"ColoId\") from \"ColoData\" where \"IATA\" is not null and \"FriendlyRegionName\" is not null",
+    "refresh": 1,
+    "hide": 2,
+    "skipUrlSync": true,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false
+   },
+   {
+    "name": "center_continent",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "e121bbc6-c81f-495f-9161-39fb0740238e"
+    },
+    "query": "select string_agg(quote_literal(\"FriendlyRegionName\"), ',' order by \"ColoId\") from \"ColoData\" where \"IATA\" is not null and \"FriendlyRegionName\" is not null",
+    "definition": "select string_agg(quote_literal(\"FriendlyRegionName\"), ',' order by \"ColoId\") from \"ColoData\" where \"IATA\" is not null and \"FriendlyRegionName\" is not null",
+    "refresh": 1,
+    "hide": 2,
+    "skipUrlSync": true,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "timeseries",
+   "title": "Answered from another continent, by plan",
+   "description": "Share of all requests.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, transform(job_name, ['cloudflare-worker-uncached-10kb-free-plan','cloudflare-worker-uncached-10kb-pro-plan','cloudflare-worker-uncached-10kb-business-plan','cloudflare-worker-uncached-10kb','cloudflare-worker-uncached-10kb-argo','cloudflare-worker-uncached-10kb-spectrum'], ['Free','Pro','Business','Enterprise','Argo','Spectrum'], toString(job_name)) AS line, countMergeIf(event_count, transform(toString(location_id), [${center:raw}], [${center_continent:raw}], '') != transform(toString(location_name), [${place:raw}], [${place_continent:raw}], '')) / countMerge(event_count) AS share FROM job_runs_locations_perf_regions_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-worker-uncached-10kb-free-plan','cloudflare-worker-uncached-10kb-pro-plan','cloudflare-worker-uncached-10kb-business-plan','cloudflare-worker-uncached-10kb','cloudflare-worker-uncached-10kb-argo','cloudflare-worker-uncached-10kb-spectrum') AND transform(toString(location_name), [${place:raw}], [${place_continent:raw}], '') != '' AND transform(toString(location_id), [${center:raw}], [${center_continent:raw}], '') != '' GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "percentunit",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Free$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Pro$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Business$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Enterprise$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Argo$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4fb8d8"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Spectrum$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 2,
+   "type": "timeseries",
+   "title": "Answered from another continent, by where we ask from",
+   "description": "Share of the requests on the chosen plan.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, transform(transform(toString(location_name), [${place:raw}], [${place_continent:raw}], ''), ['EU','NA','AS','SA','OC','AF','ME'], ['Europe','North America','Asia','South America','Oceania','Africa','Middle East'], toString(transform(toString(location_name), [${place:raw}], [${place_continent:raw}], ''))) AS line, countMergeIf(event_count, transform(toString(location_id), [${center:raw}], [${center_continent:raw}], '') != transform(toString(location_name), [${place:raw}], [${place_continent:raw}], '')) / countMerge(event_count) AS share FROM job_runs_locations_perf_regions_mv_30_mins WHERE $__timeFilter(average_time) AND job_name = '$plan' AND transform(toString(location_name), [${place:raw}], [${place_continent:raw}], '') != '' AND transform(toString(location_id), [${center:raw}], [${center_continent:raw}], '') != '' GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 12,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "percentunit",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Europe$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?North America$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Asia$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?South America$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Oceania$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4fb8d8"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Africa$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Middle East$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#c45fb0"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 3,
+   "type": "table",
+   "title": "Every place on the chosen plan",
+   "description": "Other continent: share of requests answered from another continent. Data centers: those with at least 1% of the requests, most used first.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT Place, City, sumIf(n, c != h) / sum(n) AS `Other continent`, max(n) / sum(n) AS `Most used`, arrayStringConcat(arrayMap(x -> x.2 || ' ' || toString(round(100 * x.1 / total)) || '%', arrayFilter(x -> x.1 >= 0.01 * total, arrayReverseSort(groupArray((n, k))))), ', ') AS `Data centers`, any(all_n) AS total FROM ( SELECT location_name AS Place, transform(toString(location_name), [${place:raw}], [${place_city:raw}], '') AS City, transform(toString(location_name), [${place:raw}], [${place_continent:raw}], '') AS h, transform(toString(location_id), [${center:raw}], [${center_continent:raw}], '') AS c, transform(toString(location_id), [${center:raw}], [${center_code:raw}], '') AS k, countMerge(event_count) AS n, sum(n) OVER (PARTITION BY Place) AS all_n FROM job_runs_locations_perf_regions_mv_30_mins WHERE $__timeFilter(average_time) AND job_name = '$plan' AND transform(toString(location_name), [${place:raw}], [${place_continent:raw}], '') != '' AND transform(toString(location_id), [${center:raw}], [${center_continent:raw}], '') != '' GROUP BY Place, City, h, c, k) GROUP BY Place, City ORDER BY `Other continent` DESC, `Most used`",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 9,
+    "w": 24,
+    "h": 14
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Other continent"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percentunit"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "custom.width",
+        "value": 140
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "orange",
+           "value": 0.05
+          },
+          {
+           "color": "red",
+           "value": 0.5
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Most used"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percentunit"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "custom.width",
+        "value": 110
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Place"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 70
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "City"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 260
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": [
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "total": true
+      },
+      "indexByName": {},
+      "renameByName": {}
+     }
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "type": "row",
+   "title": "One place: $one",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 23,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 5,
+   "type": "state-timeline",
+   "title": "The data center that answers most often, by plan",
+   "description": "The color is the continent it is on, the same as in the chart at the top right.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, transform(job_name, ['cloudflare-worker-uncached-10kb-free-plan','cloudflare-worker-uncached-10kb-pro-plan','cloudflare-worker-uncached-10kb-business-plan','cloudflare-worker-uncached-10kb','cloudflare-worker-uncached-10kb-argo','cloudflare-worker-uncached-10kb-spectrum'], ['Free','Pro','Business','Enterprise','Argo','Spectrum'], toString(job_name)) AS line, argMax(k, n) AS center FROM (SELECT average_time, job_name, transform(toString(location_id), [${center:raw}], [${center_code:raw}], '') || ' ' || transform(toString(location_id), [${center:raw}], [${center_continent:raw}], '') AS k, countMerge(event_count) AS n FROM job_runs_locations_perf_regions_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-worker-uncached-10kb-free-plan','cloudflare-worker-uncached-10kb-pro-plan','cloudflare-worker-uncached-10kb-business-plan','cloudflare-worker-uncached-10kb','cloudflare-worker-uncached-10kb-argo','cloudflare-worker-uncached-10kb-spectrum') AND location_name = '$one' AND transform(toString(location_name), [${place:raw}], [${place_continent:raw}], '') != '' AND transform(toString(location_id), [${center:raw}], [${center_continent:raw}], '') != '' GROUP BY average_time, job_name, k) GROUP BY time, line ORDER BY indexOf(['Free','Pro','Business','Enterprise','Argo','Spectrum'], line), time",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 24,
+    "w": 24,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "displayName": "${__field.labels.line}",
+     "custom": {
+      "fillOpacity": 70,
+      "lineWidth": 0
+     },
+     "mappings": [
+      {
+       "type": "regex",
+       "options": {
+        "pattern": "/^(\\S+) EU$/",
+        "result": {
+         "text": "$1",
+         "color": "#3987e5",
+         "index": 0
+        }
+       }
+      },
+      {
+       "type": "regex",
+       "options": {
+        "pattern": "/^(\\S+) NA$/",
+        "result": {
+         "text": "$1",
+         "color": "#e0812b",
+         "index": 1
+        }
+       }
+      },
+      {
+       "type": "regex",
+       "options": {
+        "pattern": "/^(\\S+) AS$/",
+        "result": {
+         "text": "$1",
+         "color": "#d4b52e",
+         "index": 2
+        }
+       }
+      },
+      {
+       "type": "regex",
+       "options": {
+        "pattern": "/^(\\S+) SA$/",
+        "result": {
+         "text": "$1",
+         "color": "#35a667",
+         "index": 3
+        }
+       }
+      },
+      {
+       "type": "regex",
+       "options": {
+        "pattern": "/^(\\S+) OC$/",
+        "result": {
+         "text": "$1",
+         "color": "#4fb8d8",
+         "index": 4
+        }
+       }
+      },
+      {
+       "type": "regex",
+       "options": {
+        "pattern": "/^(\\S+) AF$/",
+        "result": {
+         "text": "$1",
+         "color": "#e0524f",
+         "index": 5
+        }
+       }
+      },
+      {
+       "type": "regex",
+       "options": {
+        "pattern": "/^(\\S+) ME$/",
+        "result": {
+         "text": "$1",
+         "color": "#c45fb0",
+         "index": 6
+        }
+       }
+      }
+     ]
+    },
+    "overrides": []
+   },
+   "options": {
+    "mergeValues": true,
+    "showValue": "auto",
+    "alignValue": "left",
+    "rowHeight": 0.85,
+    "legend": {
+     "showLegend": false
+    },
+    "tooltip": {
+     "mode": "single"
+    }
+   },
+   "transformations": [
+    {
+     "id": "partitionByValues",
+     "options": {
+      "fields": [
+       "line"
+      ],
+      "keepFields": false,
+      "naming": {
+       "asLabels": true
+      }
+     }
+    }
+   ],
+   "interval": "30m"
+  },
+  {
+   "id": 6,
+   "type": "timeseries",
+   "title": "Response time by plan",
+   "description": "Median per half hour or more.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, transform(job_name, ['cloudflare-worker-uncached-10kb-free-plan','cloudflare-worker-uncached-10kb-pro-plan','cloudflare-worker-uncached-10kb-business-plan','cloudflare-worker-uncached-10kb','cloudflare-worker-uncached-10kb-argo','cloudflare-worker-uncached-10kb-spectrum'], ['Free','Pro','Business','Enterprise','Argo','Spectrum'], toString(job_name)) AS line, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS ms FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-worker-uncached-10kb-free-plan','cloudflare-worker-uncached-10kb-pro-plan','cloudflare-worker-uncached-10kb-business-plan','cloudflare-worker-uncached-10kb','cloudflare-worker-uncached-10kb-argo','cloudflare-worker-uncached-10kb-spectrum') AND location_name = '$one' GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 33,
+    "w": 24,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Free$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Pro$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Business$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Enterprise$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Argo$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4fb8d8"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Spectrum$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  }
+ ]
+}

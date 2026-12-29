@@ -487,7 +487,7 @@
       },
       "type": "stat",
       "title": "ClickHouse",
-      "description": "The database of the results, on each of the three servers.",
+      "description": "Servers whose ClickHouse is up and took in new results in the last 5 minutes.",
       "datasource": {
         "type": "prometheus",
         "uid": "JiVXmw9nz"
@@ -499,7 +499,7 @@
             "uid": "JiVXmw9nz"
           },
           "refId": "A",
-          "expr": "sum(up{job=\"clickhouse\",instance=~\"action-delay-api(-nl)?:.*|sgp-.*-core:.*\"})",
+          "expr": "sum((increase(ClickHouseProfileEvents_InsertQuery{instance=~\"action-delay-api(-nl)?:.*|sgp-.*-core:.*\"}[5m]) > bool 0) * on (instance) up{job=\"clickhouse\",instance=~\"action-delay-api(-nl)?:.*|sgp-.*-core:.*\"})",
           "editorMode": "code",
           "range": false,
           "instant": true

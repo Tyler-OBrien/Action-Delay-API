@@ -1,0 +1,1594 @@
+{
+ "uid": "adp-providers",
+ "title": "Action Delay API / Providers compared",
+ "description": "How long the same change takes at each provider until it is everywhere.",
+ "tags": [
+  "action-delay-api"
+ ],
+ "schemaVersion": 41,
+ "version": 1,
+ "editable": true,
+ "refresh": "5m",
+ "time": {
+  "from": "now-2d",
+  "to": "now"
+ },
+ "timezone": "",
+ "annotations": {
+  "list": []
+ },
+ "links": [
+  {
+   "type": "dashboards",
+   "tags": [
+    "action-delay-api"
+   ],
+   "title": "Action Delay API",
+   "asDropdown": true,
+   "icon": "external link",
+   "includeVars": false,
+   "keepTime": false,
+   "targetBlank": false
+  }
+ ],
+ "templating": {
+  "list": []
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "row",
+   "title": "Update a DNS record",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 2,
+   "type": "timeseries",
+   "title": "Until 80% of the locations have it",
+   "description": "Median per half hour or more. The scale grows tenfold with each step.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT $__timeInterval(run_time) AS time, transform(job_name, ['dns','bunnydns','googledns','awsdns','azuredns','verceldns','vultrdns','godaddydns'], ['Cloudflare','Bunny','Google','AWS','Azure','Vercel','Vultr','GoDaddy'], toString(job_name)) AS line, quantile(0.5)(run_length) / 1000 AS seconds FROM job_runs WHERE $__timeFilter(run_time) AND job_name IN ('dns','bunnydns','googledns','awsdns','azuredns','verceldns','vultrdns','godaddydns') AND run_status = 'Deployed' GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 1,
+    "w": 14,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "s",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "log",
+       "log": 10
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Bunny$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Google$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Azure$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4fb8d8"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Vercel$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d8dbe2"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Vultr$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#9a7ff0"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?GoDaddy$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#c45fb0"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 3,
+   "type": "table",
+   "title": "In the whole time range",
+   "description": "Failed: runs that didn't reach enough locations, or whose change the provider refused.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT transform(job_name, ['dns','bunnydns','googledns','awsdns','azuredns','verceldns','vultrdns','godaddydns'], ['Cloudflare','Bunny','Google','AWS','Azure','Vercel','Vultr','GoDaddy'], toString(job_name)) AS Provider, quantileIf(0.5)(run_length, run_status = 'Deployed') / 1000 AS Median, quantileIf(0.95)(run_length, run_status = 'Deployed') / 1000 AS `95 of 100`, count() AS Runs, countIf(run_status IN ('Errored', 'API_Error')) AS Failed FROM job_runs WHERE $__timeFilter(run_time) AND job_name IN ('dns','bunnydns','googledns','awsdns','azuredns','verceldns','vultrdns','godaddydns') GROUP BY Provider ORDER BY Median",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 1,
+    "w": 10,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Provider"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Median"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "95 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Failed"
+      },
+      "properties": [
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "orange",
+           "value": 1
+          },
+          {
+           "color": "red",
+           "value": 10
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  },
+  {
+   "id": 4,
+   "type": "row",
+   "title": "Purge a cached file",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 10,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 5,
+   "type": "timeseries",
+   "title": "Until 80% of the locations have it",
+   "description": "Median per half hour or more. The scale grows tenfold with each step.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT $__timeInterval(run_time) AS time, transform(job_name, ['purge','purgetag','bunnypurge','googlepurge','awspurge','azurepurge','fastlypurge','vercelpurge'], ['Cloudflare','Cloudflare, by tag','Bunny','Google','AWS','Azure','Fastly','Vercel, by tag'], toString(job_name)) AS line, quantile(0.5)(run_length) / 1000 AS seconds FROM job_runs WHERE $__timeFilter(run_time) AND job_name IN ('purge','purgetag','bunnypurge','googlepurge','awspurge','azurepurge','fastlypurge','vercelpurge') AND run_status = 'Deployed' GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 11,
+    "w": 14,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "s",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "log",
+       "log": 10
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare, by tag$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          8,
+          6
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Bunny$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Google$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Azure$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4fb8d8"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Fastly$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Vercel, by tag$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d8dbe2"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 6,
+   "type": "table",
+   "title": "In the whole time range",
+   "description": "Failed: runs that didn't reach enough locations, or whose change the provider refused.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT transform(job_name, ['purge','purgetag','bunnypurge','googlepurge','awspurge','azurepurge','fastlypurge','vercelpurge'], ['Cloudflare','Cloudflare, by tag','Bunny','Google','AWS','Azure','Fastly','Vercel, by tag'], toString(job_name)) AS Provider, quantileIf(0.5)(run_length, run_status = 'Deployed') / 1000 AS Median, quantileIf(0.95)(run_length, run_status = 'Deployed') / 1000 AS `95 of 100`, count() AS Runs, countIf(run_status IN ('Errored', 'API_Error')) AS Failed FROM job_runs WHERE $__timeFilter(run_time) AND job_name IN ('purge','purgetag','bunnypurge','googlepurge','awspurge','azurepurge','fastlypurge','vercelpurge') GROUP BY Provider ORDER BY Median",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 11,
+    "w": 10,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Provider"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Median"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "95 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Failed"
+      },
+      "properties": [
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "orange",
+           "value": 1
+          },
+          {
+           "color": "red",
+           "value": 10
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  },
+  {
+   "id": 7,
+   "type": "row",
+   "title": "Change a firewall rule",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 8,
+   "type": "timeseries",
+   "title": "Until 80% of the locations have it",
+   "description": "Median per half hour or more. The scale grows tenfold with each step.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT $__timeInterval(run_time) AS time, transform(job_name, ['waf','bunnyshieldrule','googlearmor','awswaf','azurefirewall','vercelfirewall'], ['Cloudflare','Bunny','Google','AWS','Azure','Vercel'], toString(job_name)) AS line, quantile(0.5)(run_length) / 1000 AS seconds FROM job_runs WHERE $__timeFilter(run_time) AND job_name IN ('waf','bunnyshieldrule','googlearmor','awswaf','azurefirewall','vercelfirewall') AND run_status = 'Deployed' GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 21,
+    "w": 14,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "s",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "log",
+       "log": 10
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Bunny$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Google$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Azure$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4fb8d8"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Vercel$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d8dbe2"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 9,
+   "type": "table",
+   "title": "In the whole time range",
+   "description": "Failed: runs that didn't reach enough locations, or whose change the provider refused.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT transform(job_name, ['waf','bunnyshieldrule','googlearmor','awswaf','azurefirewall','vercelfirewall'], ['Cloudflare','Bunny','Google','AWS','Azure','Vercel'], toString(job_name)) AS Provider, quantileIf(0.5)(run_length, run_status = 'Deployed') / 1000 AS Median, quantileIf(0.95)(run_length, run_status = 'Deployed') / 1000 AS `95 of 100`, count() AS Runs, countIf(run_status IN ('Errored', 'API_Error')) AS Failed FROM job_runs WHERE $__timeFilter(run_time) AND job_name IN ('waf','bunnyshieldrule','googlearmor','awswaf','azurefirewall','vercelfirewall') GROUP BY Provider ORDER BY Median",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 21,
+    "w": 10,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Provider"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Median"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "95 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Failed"
+      },
+      "properties": [
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "orange",
+           "value": 1
+          },
+          {
+           "color": "red",
+           "value": 10
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  },
+  {
+   "id": 10,
+   "type": "row",
+   "title": "Deploy edge code",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 30,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 11,
+   "type": "timeseries",
+   "title": "Until 80% of the locations have it",
+   "description": "Median per half hour or more. The scale grows tenfold with each step.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT $__timeInterval(run_time) AS time, transform(job_name, ['worker','bunnyedgescript','awsfunction'], ['Cloudflare','Bunny','AWS'], toString(job_name)) AS line, quantile(0.5)(run_length) / 1000 AS seconds FROM job_runs WHERE $__timeFilter(run_time) AND job_name IN ('worker','bunnyedgescript','awsfunction') AND run_status = 'Deployed' GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 31,
+    "w": 14,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "s",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "log",
+       "log": 10
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Bunny$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 12,
+   "type": "table",
+   "title": "In the whole time range",
+   "description": "Failed: runs that didn't reach enough locations, or whose change the provider refused.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT transform(job_name, ['worker','bunnyedgescript','awsfunction'], ['Cloudflare','Bunny','AWS'], toString(job_name)) AS Provider, quantileIf(0.5)(run_length, run_status = 'Deployed') / 1000 AS Median, quantileIf(0.95)(run_length, run_status = 'Deployed') / 1000 AS `95 of 100`, count() AS Runs, countIf(run_status IN ('Errored', 'API_Error')) AS Failed FROM job_runs WHERE $__timeFilter(run_time) AND job_name IN ('worker','bunnyedgescript','awsfunction') GROUP BY Provider ORDER BY Median",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 31,
+    "w": 10,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Provider"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Median"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "95 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Failed"
+      },
+      "properties": [
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "orange",
+           "value": 1
+          },
+          {
+           "color": "red",
+           "value": 10
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  },
+  {
+   "id": 13,
+   "type": "row",
+   "title": "Change a redirect",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 40,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 14,
+   "type": "timeseries",
+   "title": "Until 80% of the locations have it",
+   "description": "Median per half hour or more. The scale grows tenfold with each step.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT $__timeInterval(run_time) AS time, transform(job_name, ['pagerule','bunnyedgerule','googlelb','fastlyconfig','fastlydictionary'], ['Cloudflare','Bunny','Google','Fastly','Fastly, by dictionary'], toString(job_name)) AS line, quantile(0.5)(run_length) / 1000 AS seconds FROM job_runs WHERE $__timeFilter(run_time) AND job_name IN ('pagerule','bunnyedgerule','googlelb','fastlyconfig','fastlydictionary') AND run_status = 'Deployed' GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 41,
+    "w": 14,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "s",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "log",
+       "log": 10
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Bunny$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Google$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Fastly$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Fastly, by dictionary$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          8,
+          6
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 15,
+   "type": "table",
+   "title": "In the whole time range",
+   "description": "Failed: runs that didn't reach enough locations, or whose change the provider refused.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT transform(job_name, ['pagerule','bunnyedgerule','googlelb','fastlyconfig','fastlydictionary'], ['Cloudflare','Bunny','Google','Fastly','Fastly, by dictionary'], toString(job_name)) AS Provider, quantileIf(0.5)(run_length, run_status = 'Deployed') / 1000 AS Median, quantileIf(0.95)(run_length, run_status = 'Deployed') / 1000 AS `95 of 100`, count() AS Runs, countIf(run_status IN ('Errored', 'API_Error')) AS Failed FROM job_runs WHERE $__timeFilter(run_time) AND job_name IN ('pagerule','bunnyedgerule','googlelb','fastlyconfig','fastlydictionary') GROUP BY Provider ORDER BY Median",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 41,
+    "w": 10,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Provider"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Median"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "95 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Failed"
+      },
+      "properties": [
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "orange",
+           "value": 1
+          },
+          {
+           "color": "red",
+           "value": 10
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  }
+ ]
+}

@@ -1,0 +1,2190 @@
+{
+ "uid": "adp-performance",
+ "title": "Action Delay API / Performance",
+ "description": "Response times of tests that ask each provider for the same thing. Medians over all places where a test runs, and those differ: only compare close to each other with care.",
+ "tags": [
+  "action-delay-api"
+ ],
+ "schemaVersion": 41,
+ "version": 1,
+ "editable": true,
+ "refresh": "5m",
+ "time": {
+  "from": "now-2d",
+  "to": "now"
+ },
+ "timezone": "",
+ "annotations": {
+  "list": []
+ },
+ "links": [
+  {
+   "type": "dashboards",
+   "tags": [
+    "action-delay-api"
+   ],
+   "title": "Action Delay API",
+   "asDropdown": true,
+   "icon": "external link",
+   "includeVars": false,
+   "keepTime": false,
+   "targetBlank": false
+  }
+ ],
+ "templating": {
+  "list": []
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "row",
+   "title": "Cached file at each CDN",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 2,
+   "type": "timeseries",
+   "title": "Response time",
+   "description": "A small file over an open connection. Bunny's and Cloudflare's are 10 kB, the others under 100 bytes. Median per half hour or more.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, transform(job_name, ['cloudflare-workerassets-uncached-10kb','bunny-ssdstorage-cached-10kb','googlecloud-cdn-cached-static','aws-cloudfront-cached-static','azure-frontdoor-cached-static','fastly-cdn-cached-static','vercel-cached-static'], ['Cloudflare','Bunny','Google','AWS','Azure','Fastly','Vercel'], toString(job_name)) AS line, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS ms FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-workerassets-uncached-10kb','bunny-ssdstorage-cached-10kb','googlecloud-cdn-cached-static','aws-cloudfront-cached-static','azure-frontdoor-cached-static','fastly-cdn-cached-static','vercel-cached-static') GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 1,
+    "w": 14,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Bunny$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Google$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Azure$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4fb8d8"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Fastly$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Vercel$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d8dbe2"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 3,
+   "type": "table",
+   "title": "In the whole time range",
+   "description": "Places: how many of our locations run this test.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT transform(job_name, ['cloudflare-workerassets-uncached-10kb','bunny-ssdstorage-cached-10kb','googlecloud-cdn-cached-static','aws-cloudfront-cached-static','azure-frontdoor-cached-static','fastly-cdn-cached-static','vercel-cached-static'], ['Cloudflare','Bunny','Google','AWS','Azure','Fastly','Vercel'], toString(job_name)) AS Test, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS Median, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[2] AS `90 of 100`, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[3] AS `99 of 100`, uniqExact(location_name) AS Places FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-workerassets-uncached-10kb','bunny-ssdstorage-cached-10kb','googlecloud-cdn-cached-static','aws-cloudfront-cached-static','azure-frontdoor-cached-static','fastly-cdn-cached-static','vercel-cached-static') GROUP BY Test ORDER BY Median",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 1,
+    "w": 10,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Test"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Median"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "90 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "99 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  },
+  {
+   "id": 4,
+   "type": "row",
+   "title": "Edge code",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 10,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 5,
+   "type": "timeseries",
+   "title": "Response time",
+   "description": "A program at the edge that builds its answer of about 10 kB. CloudFront Functions return a few words. Median per half hour or more.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, transform(job_name, ['cloudflare-worker-uncached-10kb','bunny-scripts-uncached-10kb','aws-cloudfront-functions-helloworld','fastly-compute-uncached-10kb','vercel-functions-uncached-10kb'], ['Cloudflare','Bunny','AWS','Fastly','Vercel'], toString(job_name)) AS line, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS ms FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-worker-uncached-10kb','bunny-scripts-uncached-10kb','aws-cloudfront-functions-helloworld','fastly-compute-uncached-10kb','vercel-functions-uncached-10kb') GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 11,
+    "w": 14,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Bunny$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Fastly$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Vercel$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d8dbe2"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 6,
+   "type": "table",
+   "title": "In the whole time range",
+   "description": "Places: how many of our locations run this test.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT transform(job_name, ['cloudflare-worker-uncached-10kb','bunny-scripts-uncached-10kb','aws-cloudfront-functions-helloworld','fastly-compute-uncached-10kb','vercel-functions-uncached-10kb'], ['Cloudflare','Bunny','AWS','Fastly','Vercel'], toString(job_name)) AS Test, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS Median, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[2] AS `90 of 100`, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[3] AS `99 of 100`, uniqExact(location_name) AS Places FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-worker-uncached-10kb','bunny-scripts-uncached-10kb','aws-cloudfront-functions-helloworld','fastly-compute-uncached-10kb','vercel-functions-uncached-10kb') GROUP BY Test ORDER BY Median",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 11,
+    "w": 10,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Test"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Median"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "90 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "99 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  },
+  {
+   "id": 7,
+   "type": "row",
+   "title": "New connection: HTTP/2 and HTTP/3",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 8,
+   "type": "timeseries",
+   "title": "Response time",
+   "description": "The same small file on a new connection every time. Dashed: HTTP/3, which needs one round trip less. Median per half hour or more.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, transform(job_name, ['cloudflare-cdn-http2-nokeepalive','cloudflare-cdn-http3-nokeepalive','googlecloud-cdn-http2-nokeepalive','googlecloud-cdn-http3-nokeepalive','aws-cloudfront-http2-nokeepalive','aws-cloudfront-http3-nokeepalive','fastly-compute-http2-nokeepalive','fastly-compute-http3-nokeepalive'], ['Cloudflare','Cloudflare, HTTP/3','Google','Google, HTTP/3','AWS','AWS, HTTP/3','Fastly','Fastly, HTTP/3'], toString(job_name)) AS line, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS ms FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-cdn-http2-nokeepalive','cloudflare-cdn-http3-nokeepalive','googlecloud-cdn-http2-nokeepalive','googlecloud-cdn-http3-nokeepalive','aws-cloudfront-http2-nokeepalive','aws-cloudfront-http3-nokeepalive','fastly-compute-http2-nokeepalive','fastly-compute-http3-nokeepalive') GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 21,
+    "w": 14,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare, HTTP/3$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          8,
+          6
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Google$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Google, HTTP/3$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          8,
+          6
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS, HTTP/3$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          8,
+          6
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Fastly$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Fastly, HTTP/3$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          8,
+          6
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 9,
+   "type": "table",
+   "title": "In the whole time range",
+   "description": "Places: how many of our locations run this test.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT transform(job_name, ['cloudflare-cdn-http2-nokeepalive','cloudflare-cdn-http3-nokeepalive','googlecloud-cdn-http2-nokeepalive','googlecloud-cdn-http3-nokeepalive','aws-cloudfront-http2-nokeepalive','aws-cloudfront-http3-nokeepalive','fastly-compute-http2-nokeepalive','fastly-compute-http3-nokeepalive'], ['Cloudflare','Cloudflare, HTTP/3','Google','Google, HTTP/3','AWS','AWS, HTTP/3','Fastly','Fastly, HTTP/3'], toString(job_name)) AS Test, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS Median, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[2] AS `90 of 100`, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[3] AS `99 of 100`, uniqExact(location_name) AS Places FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-cdn-http2-nokeepalive','cloudflare-cdn-http3-nokeepalive','googlecloud-cdn-http2-nokeepalive','googlecloud-cdn-http3-nokeepalive','aws-cloudfront-http2-nokeepalive','aws-cloudfront-http3-nokeepalive','fastly-compute-http2-nokeepalive','fastly-compute-http3-nokeepalive') GROUP BY Test ORDER BY Median",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 21,
+    "w": 10,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Test"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Median"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "90 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "99 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  },
+  {
+   "id": 10,
+   "type": "row",
+   "title": "Storage in US East: download",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 30,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 11,
+   "type": "timeseries",
+   "title": "Response time",
+   "description": "10 kB straight from the storage. Backblaze is in US West. Median per half hour or more.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, transform(job_name, ['cloudflare-r2-enam-download-10kb','aws-storage-enam-download-10kb','googlecloud-storage-enam-download-10kb','azure-storage-enam-download-10kb','fastly-storage-enam-download-10kb','fly-tigris-download-10kb','backblaze-b2-wnam-download-10kb','xenyth-os-iad-download-10kb'], ['Cloudflare','AWS','Google','Azure','Fastly','Tigris','Backblaze','Xenyth'], toString(job_name)) AS line, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS ms FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-r2-enam-download-10kb','aws-storage-enam-download-10kb','googlecloud-storage-enam-download-10kb','azure-storage-enam-download-10kb','fastly-storage-enam-download-10kb','fly-tigris-download-10kb','backblaze-b2-wnam-download-10kb','xenyth-os-iad-download-10kb') GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 31,
+    "w": 14,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Google$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Azure$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4fb8d8"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Fastly$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Tigris$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#b08968"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Backblaze$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#a3485a"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Xenyth$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#7d8597"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 12,
+   "type": "table",
+   "title": "In the whole time range",
+   "description": "Places: how many of our locations run this test.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT transform(job_name, ['cloudflare-r2-enam-download-10kb','aws-storage-enam-download-10kb','googlecloud-storage-enam-download-10kb','azure-storage-enam-download-10kb','fastly-storage-enam-download-10kb','fly-tigris-download-10kb','backblaze-b2-wnam-download-10kb','xenyth-os-iad-download-10kb'], ['Cloudflare','AWS','Google','Azure','Fastly','Tigris','Backblaze','Xenyth'], toString(job_name)) AS Test, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS Median, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[2] AS `90 of 100`, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[3] AS `99 of 100`, uniqExact(location_name) AS Places FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-r2-enam-download-10kb','aws-storage-enam-download-10kb','googlecloud-storage-enam-download-10kb','azure-storage-enam-download-10kb','fastly-storage-enam-download-10kb','fly-tigris-download-10kb','backblaze-b2-wnam-download-10kb','xenyth-os-iad-download-10kb') GROUP BY Test ORDER BY Median",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 31,
+    "w": 10,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Test"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Median"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "90 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "99 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  },
+  {
+   "id": 13,
+   "type": "row",
+   "title": "Storage in US East: upload",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 40,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 14,
+   "type": "timeseries",
+   "title": "Response time",
+   "description": "10 kB straight to the storage. Backblaze is in US West. Median per half hour or more.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, transform(job_name, ['cloudflare-r2-enam-upload-10kb','aws-storage-enam-upload-10kb','googlecloud-storage-enam-upload-10kb','azure-storage-enam-upload-10kb','fastly-storage-enam-upload-10kb','fly-tigris-upload-10kb','backblaze-b2-wnam-upload-10kb','xenyth-os-iad-upload-10kb'], ['Cloudflare','AWS','Google','Azure','Fastly','Tigris','Backblaze','Xenyth'], toString(job_name)) AS line, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS ms FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-r2-enam-upload-10kb','aws-storage-enam-upload-10kb','googlecloud-storage-enam-upload-10kb','azure-storage-enam-upload-10kb','fastly-storage-enam-upload-10kb','fly-tigris-upload-10kb','backblaze-b2-wnam-upload-10kb','xenyth-os-iad-upload-10kb') GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 41,
+    "w": 14,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Google$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Azure$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4fb8d8"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Fastly$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Tigris$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#b08968"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Backblaze$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#a3485a"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Xenyth$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#7d8597"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 15,
+   "type": "table",
+   "title": "In the whole time range",
+   "description": "Places: how many of our locations run this test.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT transform(job_name, ['cloudflare-r2-enam-upload-10kb','aws-storage-enam-upload-10kb','googlecloud-storage-enam-upload-10kb','azure-storage-enam-upload-10kb','fastly-storage-enam-upload-10kb','fly-tigris-upload-10kb','backblaze-b2-wnam-upload-10kb','xenyth-os-iad-upload-10kb'], ['Cloudflare','AWS','Google','Azure','Fastly','Tigris','Backblaze','Xenyth'], toString(job_name)) AS Test, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS Median, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[2] AS `90 of 100`, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[3] AS `99 of 100`, uniqExact(location_name) AS Places FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-r2-enam-upload-10kb','aws-storage-enam-upload-10kb','googlecloud-storage-enam-upload-10kb','azure-storage-enam-upload-10kb','fastly-storage-enam-upload-10kb','fly-tigris-upload-10kb','backblaze-b2-wnam-upload-10kb','xenyth-os-iad-upload-10kb') GROUP BY Test ORDER BY Median",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 41,
+    "w": 10,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Test"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Median"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "90 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "99 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  },
+  {
+   "id": 16,
+   "type": "row",
+   "title": "Databases in US East",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 50,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 17,
+   "type": "timeseries",
+   "title": "Response time",
+   "description": "One small read through a program next to the database, from the places near it. Median per half hour or more.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, transform(job_name, ['cloudflare-d1-enam-worker','turso-db-enam-worker','bunny-database-enam-script','aws-dsql-enam-lambda','aws-dynamodb-enam-lambda','azure-cosmosdb-enam-containerapp'], ['Cloudflare, D1','Turso','Bunny','AWS, DSQL','AWS, DynamoDB','Azure, Cosmos DB'], toString(job_name)) AS line, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS ms FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-d1-enam-worker','turso-db-enam-worker','bunny-database-enam-script','aws-dsql-enam-lambda','aws-dynamodb-enam-lambda','azure-cosmosdb-enam-containerapp') GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 51,
+    "w": 14,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare, D1$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Turso$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#6fcf97"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Bunny$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS, DSQL$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS, DynamoDB$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          8,
+          6
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Azure, Cosmos DB$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4fb8d8"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 18,
+   "type": "table",
+   "title": "In the whole time range",
+   "description": "Places: how many of our locations run this test.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT transform(job_name, ['cloudflare-d1-enam-worker','turso-db-enam-worker','bunny-database-enam-script','aws-dsql-enam-lambda','aws-dynamodb-enam-lambda','azure-cosmosdb-enam-containerapp'], ['Cloudflare, D1','Turso','Bunny','AWS, DSQL','AWS, DynamoDB','Azure, Cosmos DB'], toString(job_name)) AS Test, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS Median, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[2] AS `90 of 100`, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[3] AS `99 of 100`, uniqExact(location_name) AS Places FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-d1-enam-worker','turso-db-enam-worker','bunny-database-enam-script','aws-dsql-enam-lambda','aws-dynamodb-enam-lambda','azure-cosmosdb-enam-containerapp') GROUP BY Test ORDER BY Median",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 51,
+    "w": 10,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Test"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Median"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "90 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "99 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  },
+  {
+   "id": 19,
+   "type": "row",
+   "title": "Hosted programs",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 60,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 20,
+   "type": "timeseries",
+   "title": "Response time",
+   "description": "Hello world from a function or container, asked from places in the US. Median per half hour or more.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, transform(job_name, ['cloudflare-containers-uncached-hello-world','aws-lambda-uncached-hello-world','aws-lambda-uncached-hello-world-go','googlecloud-run-uncached-hello-world','azure-containerapp-uncached-hello-world'], ['Cloudflare','AWS, .NET','AWS, Go','Google','Azure'], toString(job_name)) AS line, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS ms FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-containers-uncached-hello-world','aws-lambda-uncached-hello-world','aws-lambda-uncached-hello-world-go','googlecloud-run-uncached-hello-world','azure-containerapp-uncached-hello-world') GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 61,
+    "w": 14,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS, .NET$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS, Go$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          8,
+          6
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Google$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Azure$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4fb8d8"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 21,
+   "type": "table",
+   "title": "In the whole time range",
+   "description": "Places: how many of our locations run this test.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT transform(job_name, ['cloudflare-containers-uncached-hello-world','aws-lambda-uncached-hello-world','aws-lambda-uncached-hello-world-go','googlecloud-run-uncached-hello-world','azure-containerapp-uncached-hello-world'], ['Cloudflare','AWS, .NET','AWS, Go','Google','Azure'], toString(job_name)) AS Test, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS Median, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[2] AS `90 of 100`, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[3] AS `99 of 100`, uniqExact(location_name) AS Places FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN ('cloudflare-containers-uncached-hello-world','aws-lambda-uncached-hello-world','aws-lambda-uncached-hello-world-go','googlecloud-run-uncached-hello-world','azure-containerapp-uncached-hello-world') GROUP BY Test ORDER BY Median",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 61,
+    "w": 10,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Test"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Median"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "90 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "99 of 100"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  }
+ ]
+}

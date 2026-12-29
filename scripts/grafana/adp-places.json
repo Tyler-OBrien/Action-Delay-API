@@ -1,0 +1,997 @@
+{
+ "uid": "adp-places",
+ "title": "Action Delay API / Places",
+ "description": "How each of our locations does: how soon it sees a change, how fast it gets an answer, and how often its tests fail.",
+ "tags": [
+  "action-delay-api"
+ ],
+ "schemaVersion": 41,
+ "version": 1,
+ "editable": true,
+ "refresh": "5m",
+ "time": {
+  "from": "now-1d",
+  "to": "now"
+ },
+ "timezone": "",
+ "annotations": {
+  "list": []
+ },
+ "links": [
+  {
+   "type": "dashboards",
+   "tags": [
+    "action-delay-api"
+   ],
+   "title": "Action Delay API",
+   "asDropdown": true,
+   "icon": "external link",
+   "includeVars": false,
+   "keepTime": false,
+   "targetBlank": false
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "change",
+    "label": "Change",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-clickhouse-datasource",
+     "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+    },
+    "query": {
+     "query": "SELECT DISTINCT job_name FROM job_runs_locations WHERE run_time BETWEEN now() - 7200 AND now() AND run_status = 'Deployed' ORDER BY job_name",
+     "rawSql": "SELECT DISTINCT job_name FROM job_runs_locations WHERE run_time BETWEEN now() - 7200 AND now() AND run_status = 'Deployed' ORDER BY job_name",
+     "refId": "change"
+    },
+    "definition": "SELECT DISTINCT job_name FROM job_runs_locations WHERE run_time BETWEEN now() - 7200 AND now() AND run_status = 'Deployed' ORDER BY job_name",
+    "refresh": 1,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false,
+    "current": {
+     "text": "worker",
+     "value": "worker"
+    }
+   },
+   {
+    "name": "test",
+    "label": "Performance test",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-clickhouse-datasource",
+     "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+    },
+    "query": {
+     "query": "SELECT DISTINCT job_name FROM job_runs_locations_perf WHERE run_time BETWEEN now() - 7200 AND now() AND run_status = 'Success' ORDER BY job_name",
+     "rawSql": "SELECT DISTINCT job_name FROM job_runs_locations_perf WHERE run_time BETWEEN now() - 7200 AND now() AND run_status = 'Success' ORDER BY job_name",
+     "refId": "test"
+    },
+    "definition": "SELECT DISTINCT job_name FROM job_runs_locations_perf WHERE run_time BETWEEN now() - 7200 AND now() AND run_status = 'Success' ORDER BY job_name",
+    "refresh": 1,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false,
+    "current": {
+     "text": "cloudflare-worker-uncached-10kb",
+     "value": "cloudflare-worker-uncached-10kb"
+    }
+   },
+   {
+    "name": "one",
+    "label": "One place",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "e121bbc6-c81f-495f-9161-39fb0740238e"
+    },
+    "query": "select \"LocationName\" as __value, \"LocationName\" || ' ' || \"FriendlyLocationName\" as __text from \"LocationData\" where \"Enabled\" order by 1",
+    "definition": "select \"LocationName\" as __value, \"LocationName\" || ' ' || \"FriendlyLocationName\" as __text from \"LocationData\" where \"Enabled\" order by 1",
+    "refresh": 1,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false,
+    "current": {
+     "text": "AMS",
+     "value": "AMS"
+    }
+   },
+   {
+    "name": "place",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "e121bbc6-c81f-495f-9161-39fb0740238e"
+    },
+    "query": "select string_agg(quote_literal(\"LocationName\"), ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "definition": "select string_agg(quote_literal(\"LocationName\"), ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "refresh": 1,
+    "hide": 2,
+    "skipUrlSync": true,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false
+   },
+   {
+    "name": "place_city",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "e121bbc6-c81f-495f-9161-39fb0740238e"
+    },
+    "query": "select string_agg(quote_literal(\"FriendlyLocationName\"), ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "definition": "select string_agg(quote_literal(\"FriendlyLocationName\"), ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "refresh": 1,
+    "hide": 2,
+    "skipUrlSync": true,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false
+   },
+   {
+    "name": "place_lat",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "e121bbc6-c81f-495f-9161-39fb0740238e"
+    },
+    "query": "select string_agg(\"LocationLatitude\"::float8::text, ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "definition": "select string_agg(\"LocationLatitude\"::float8::text, ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "refresh": 1,
+    "hide": 2,
+    "skipUrlSync": true,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false
+   },
+   {
+    "name": "place_lon",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "e121bbc6-c81f-495f-9161-39fb0740238e"
+    },
+    "query": "select string_agg(\"LocationLongitude\"::float8::text, ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "definition": "select string_agg(\"LocationLongitude\"::float8::text, ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "refresh": 1,
+    "hide": 2,
+    "skipUrlSync": true,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "geomap",
+   "title": "$change: until the change arrives",
+   "description": "Median per place in the time range.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT location_name AS Place, transform(toString(location_name), [${place:raw}], [${place_city:raw}], '') AS City, toFloat64OrZero(transform(toString(location_name), [${place:raw}], splitByChar(',', '${place_lat:raw}'), '0')) AS lat, toFloat64OrZero(transform(toString(location_name), [${place:raw}], splitByChar(',', '${place_lon:raw}'), '0')) AS lon, quantilesMerge(0.5, 0.9, 0.99)(quan_run_length)[1] / 1000 AS Median FROM job_runs_locations_mv_30_mins WHERE $__timeFilter(average_time) AND job_name = '$change' GROUP BY location_name HAVING City != ''",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 12
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "continuous-GrYlRd"
+     },
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "options": {
+    "view": {
+     "id": "coords",
+     "lat": 22,
+     "lon": 10,
+     "zoom": 1.5,
+     "allLayers": true
+    },
+    "tooltip": {
+     "mode": "details"
+    },
+    "controls": {
+     "showZoom": true,
+     "mouseWheelZoom": false,
+     "showAttribution": true,
+     "showScale": false,
+     "showMeasure": false,
+     "showDebug": false
+    },
+    "basemap": {
+     "type": "geojson",
+     "name": "Countries",
+     "config": {
+      "src": "public/maps/countries.geojson",
+      "style": {
+       "color": {
+        "fixed": "#4a4f5a"
+       },
+       "opacity": 0.5,
+       "lineWidth": 1,
+       "size": {
+        "fixed": 1
+       }
+      }
+     }
+    },
+    "layers": [
+     {
+      "type": "markers",
+      "name": "Places",
+      "tooltip": true,
+      "location": {
+       "mode": "coords",
+       "latitude": "lat",
+       "longitude": "lon"
+      },
+      "config": {
+       "showLegend": true,
+       "style": {
+        "size": {
+         "fixed": 7,
+         "min": 2,
+         "max": 15
+        },
+        "color": {
+         "field": "Median",
+         "fixed": "dark-green"
+        },
+        "opacity": 0.95,
+        "symbol": {
+         "mode": "fixed",
+         "fixed": "img/icons/marker/circle.svg"
+        },
+        "lineWidth": 1
+       }
+      }
+     }
+    ]
+   },
+   "transformations": []
+  },
+  {
+   "id": 2,
+   "type": "geomap",
+   "title": "$test: response time",
+   "description": "Median per place in the time range. Only places that run this test.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT location_name AS Place, transform(toString(location_name), [${place:raw}], [${place_city:raw}], '') AS City, toFloat64OrZero(transform(toString(location_name), [${place:raw}], splitByChar(',', '${place_lat:raw}'), '0')) AS lat, toFloat64OrZero(transform(toString(location_name), [${place:raw}], splitByChar(',', '${place_lon:raw}'), '0')) AS lon, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS Median FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name = '$test' GROUP BY location_name HAVING City != ''",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 12,
+    "h": 12
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "continuous-GrYlRd"
+     },
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "options": {
+    "view": {
+     "id": "coords",
+     "lat": 22,
+     "lon": 10,
+     "zoom": 1.5,
+     "allLayers": true
+    },
+    "tooltip": {
+     "mode": "details"
+    },
+    "controls": {
+     "showZoom": true,
+     "mouseWheelZoom": false,
+     "showAttribution": true,
+     "showScale": false,
+     "showMeasure": false,
+     "showDebug": false
+    },
+    "basemap": {
+     "type": "geojson",
+     "name": "Countries",
+     "config": {
+      "src": "public/maps/countries.geojson",
+      "style": {
+       "color": {
+        "fixed": "#4a4f5a"
+       },
+       "opacity": 0.5,
+       "lineWidth": 1,
+       "size": {
+        "fixed": 1
+       }
+      }
+     }
+    },
+    "layers": [
+     {
+      "type": "markers",
+      "name": "Places",
+      "tooltip": true,
+      "location": {
+       "mode": "coords",
+       "latitude": "lat",
+       "longitude": "lon"
+      },
+      "config": {
+       "showLegend": true,
+       "style": {
+        "size": {
+         "fixed": 7,
+         "min": 2,
+         "max": 15
+        },
+        "color": {
+         "field": "Median",
+         "fixed": "dark-green"
+        },
+        "opacity": 0.95,
+        "symbol": {
+         "mode": "fixed",
+         "fixed": "img/icons/marker/circle.svg"
+        },
+        "lineWidth": 1
+       }
+      }
+     }
+    ]
+   },
+   "transformations": []
+  },
+  {
+   "id": 3,
+   "type": "table",
+   "title": "Every place",
+   "description": "Failed: checks that got no usable answer, of all changes and of all performance tests.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT a.location_name AS Place, transform(toString(a.location_name), [${place:raw}], [${place_city:raw}], '') AS City, any(d.m) AS `Change arrives`, any(p.m) AS `Response time`, sum(c) AS `Checks of changes`, sum(cf) AS `Failed`, sum(t) AS `Performance checks`, sum(tf) AS `Failed ` FROM ( SELECT location_name, count() AS c, countIf(outcome != 'deployed') AS cf, 0 AS t, 0 AS tf FROM job_runs_locations WHERE $__timeFilter(run_time) AND run_status IN ('Deployed', 'Errored') GROUP BY location_name UNION ALL SELECT location_name, 0, 0, count(), countIf(outcome != 'deployed') FROM job_runs_locations_perf WHERE $__timeFilter(run_time) GROUP BY location_name) AS a LEFT JOIN (SELECT location_name, quantilesMerge(0.5, 0.9, 0.99)(quan_run_length)[1] / 1000 AS m FROM job_runs_locations_mv_30_mins WHERE $__timeFilter(average_time) AND job_name = '$change' GROUP BY location_name) AS d ON d.location_name = a.location_name LEFT JOIN (SELECT location_name, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS m FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name = '$test' GROUP BY location_name) AS p ON p.location_name = a.location_name GROUP BY a.location_name ORDER BY `Failed` + `Failed ` DESC",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 12,
+    "w": 24,
+    "h": 13
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Change arrives"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Response time"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "decimals",
+        "value": 0
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Failed"
+      },
+      "properties": [
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "orange",
+           "value": 20
+          },
+          {
+           "color": "red",
+           "value": 100
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Failed "
+      },
+      "properties": [
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "orange",
+           "value": 50
+          },
+          {
+           "color": "red",
+           "value": 200
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Place"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 70
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "City"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 260
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  },
+  {
+   "id": 4,
+   "type": "row",
+   "title": "One place: $one",
+   "collapsed": false,
+   "gridPos": {
+    "x": 0,
+    "y": 25,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "id": 5,
+   "type": "timeseries",
+   "title": "$change: until the change arrives",
+   "description": "Median per half hour or more, next to the median of all places.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, arrayJoin(if(location_name = '$one', ['$one', 'All places'], ['All places'])) AS line, quantilesMerge(0.5, 0.9, 0.99)(quan_run_length)[1] / 1000 AS seconds FROM job_runs_locations_mv_30_mins WHERE $__timeFilter(average_time) AND job_name = '$change' GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 26,
+    "w": 12,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "s",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?All places$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#7d8597"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?[A-Z]{3}$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 6,
+   "type": "timeseries",
+   "title": "$test: response time",
+   "description": "Median and the slow end (99 of 100 are faster) per half hour or more.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS Median, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[3] AS `99 of 100` FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name = '$test' AND location_name = '$one' GROUP BY time ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 26,
+    "w": 12,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Median$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?99 of 100$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#7d8597"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "30m"
+  },
+  {
+   "id": 7,
+   "type": "table",
+   "title": "$one: every change",
+   "description": "Behind: how much later than the middle of all places. Far places are always a little later.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT job_name AS Change, quantilesMergeIf(0.5, 0.9, 0.99)(quan_run_length, location_name = '$one')[1] / 1000 AS Here, quantilesMerge(0.5, 0.9, 0.99)(quan_run_length)[1] / 1000 AS `All places`, Here - `All places` AS Behind FROM job_runs_locations_mv_30_mins WHERE $__timeFilter(average_time) GROUP BY job_name HAVING Here > 0 ORDER BY Behind DESC",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 35,
+    "w": 12,
+    "h": 12
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Here"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "All places"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Behind"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Change"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 200
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  },
+  {
+   "id": 8,
+   "type": "table",
+   "title": "$one: failed checks",
+   "description": "What failed here in the time range.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT job_name AS Test, transform(outcome, ['cancelled','transport_failed','probe_failed','upstream_timeout','upstream_status'], ['Not there in time','Worker didn''t answer','Couldn''t connect','Provider timed out','Provider answered with an error'], toString(outcome)) AS What, toString(failure_reason) AS Reason, count() AS Times, max(run_time) AS Last FROM ( SELECT job_name, outcome, failure_reason, run_time FROM job_runs_locations WHERE $__timeFilter(run_time) AND location_name = '$one' AND outcome != 'deployed' AND run_status = 'Errored' UNION ALL SELECT job_name, outcome, failure_reason, run_time FROM job_runs_locations_perf WHERE $__timeFilter(run_time) AND location_name = '$one' AND outcome != 'deployed') GROUP BY Test, What, Reason ORDER BY Times DESC LIMIT 200",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 35,
+    "w": 12,
+    "h": 12
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "noValue": "Nothing failed"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Test"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 230
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "What"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 155
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Times"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 60
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Last"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 155
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  }
+ ]
+}

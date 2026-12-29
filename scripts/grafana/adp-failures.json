@@ -1,0 +1,1055 @@
+{
+ "uid": "adp-failures",
+ "title": "Action Delay API / Failures",
+ "description": "Which tests failed, where, and why.",
+ "tags": [
+  "action-delay-api"
+ ],
+ "schemaVersion": 41,
+ "version": 1,
+ "editable": true,
+ "refresh": "5m",
+ "time": {
+  "from": "now-1d",
+  "to": "now"
+ },
+ "timezone": "",
+ "annotations": {
+  "list": []
+ },
+ "links": [
+  {
+   "type": "dashboards",
+   "tags": [
+    "action-delay-api"
+   ],
+   "title": "Action Delay API",
+   "asDropdown": true,
+   "icon": "external link",
+   "includeVars": false,
+   "keepTime": false,
+   "targetBlank": false
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "place",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "e121bbc6-c81f-495f-9161-39fb0740238e"
+    },
+    "query": "select string_agg(quote_literal(\"LocationName\"), ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "definition": "select string_agg(quote_literal(\"LocationName\"), ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "refresh": 1,
+    "hide": 2,
+    "skipUrlSync": true,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false
+   },
+   {
+    "name": "place_city",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "e121bbc6-c81f-495f-9161-39fb0740238e"
+    },
+    "query": "select string_agg(quote_literal(\"FriendlyLocationName\"), ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "definition": "select string_agg(quote_literal(\"FriendlyLocationName\"), ',' order by \"LocationName\") from \"LocationData\" where \"Enabled\"",
+    "refresh": 1,
+    "hide": 2,
+    "skipUrlSync": true,
+    "sort": 0,
+    "multi": false,
+    "includeAll": false
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "stat",
+   "title": "Checks of changes that failed",
+   "description": "Share of all checks in the time range.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT countIf(outcome NOT IN ('deployed', '') AND run_status IN ('Errored', 'Failure', 'API_Error')) / count() AS share FROM job_runs_locations WHERE $__timeFilter(run_time)",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "percentunit",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 0.005
+       },
+       {
+        "color": "red",
+        "value": 0.02
+       }
+      ]
+     },
+     "decimals": 2
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   },
+   "transformations": []
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Performance checks that failed",
+   "description": "Share of all checks in the time range.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT countIf(outcome NOT IN ('deployed', '') AND run_status IN ('Errored', 'Failure', 'API_Error')) / count() AS share FROM job_runs_locations_perf WHERE $__timeFilter(run_time)",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 6,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "percentunit",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 0.005
+       },
+       {
+        "color": "red",
+        "value": 0.02
+       }
+      ]
+     },
+     "decimals": 2
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   },
+   "transformations": []
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Workers AI checks that failed",
+   "description": "Share of all checks in the time range.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT countIf(outcome NOT IN ('deployed', '') AND run_status IN ('Errored', 'Failure', 'API_Error')) / count() AS share FROM job_runs_locations_ai WHERE $__timeFilter(run_time)",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "percentunit",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 0.005
+       },
+       {
+        "color": "red",
+        "value": 0.02
+       }
+      ]
+     },
+     "decimals": 2
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   },
+   "transformations": []
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Changes that failed as a whole",
+   "description": "Runs that didn't reach enough locations, or whose change the provider refused.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT countIf(run_status IN ('Errored', 'API_Error')) AS runs FROM job_runs WHERE $__timeFilter(run_time)",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 18,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 20
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   },
+   "transformations": []
+  },
+  {
+   "id": 5,
+   "type": "timeseries",
+   "title": "Failed checks of changes",
+   "description": "By what went wrong. \"Worker didn't answer\" is on our side, the others are between the location and the provider.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT $__timeInterval(run_time) AS time, transform(outcome, ['cancelled','transport_failed','probe_failed','upstream_timeout','upstream_status'], ['Not there in time','Worker didn''t answer','Couldn''t connect','Provider timed out','Provider answered with an error'], toString(outcome)) AS line, count() AS checks FROM job_runs_locations WHERE $__timeFilter(run_time) AND outcome NOT IN ('deployed', '') AND run_status IN ('Errored', 'Failure', 'API_Error') GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 12,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "short",
+     "custom": {
+      "lineWidth": 0,
+      "fillOpacity": 80,
+      "drawStyle": "bars",
+      "showPoints": "never",
+      "spanNulls": false,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "normal",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Not there in time$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#7d8597"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Worker didn't answer$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#9a7ff0"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Couldn't connect$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Provider timed out$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Provider answered with an error$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "10m"
+  },
+  {
+   "id": 6,
+   "type": "timeseries",
+   "title": "Failed performance checks",
+   "description": "By what went wrong. \"Worker didn't answer\" is on our side, the others are between the location and the provider.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT $__timeInterval(run_time) AS time, transform(outcome, ['cancelled','transport_failed','probe_failed','upstream_timeout','upstream_status'], ['Not there in time','Worker didn''t answer','Couldn''t connect','Provider timed out','Provider answered with an error'], toString(outcome)) AS line, count() AS checks FROM job_runs_locations_perf WHERE $__timeFilter(run_time) AND outcome NOT IN ('deployed', '') AND run_status IN ('Errored', 'Failure', 'API_Error') GROUP BY time, line ORDER BY time",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 12,
+    "h": 9
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "short",
+     "custom": {
+      "lineWidth": 0,
+      "fillOpacity": 80,
+      "drawStyle": "bars",
+      "showPoints": "never",
+      "spanNulls": false,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "normal",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     },
+     "displayName": "${__field.labels.line}"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Not there in time$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#7d8597"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Worker didn't answer$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#9a7ff0"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Couldn't connect$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Provider timed out$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Provider answered with an error$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "10m"
+  },
+  {
+   "id": 7,
+   "type": "status-history",
+   "title": "Failed performance checks per place",
+   "description": "The 25 places with the most. Dark: none. A row lights up when one place has trouble, a column when one provider has.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT toStartOfInterval(run_time, INTERVAL greatest(15, intDiv($__interval_s, 60)) MINUTE) AS time, location_name AS line, count() AS checks FROM job_runs_locations_perf WHERE $__timeFilter(run_time) AND outcome NOT IN ('deployed', '') AND run_status IN ('Errored', 'Failure', 'API_Error') AND location_name IN (SELECT location_name FROM job_runs_locations_perf WHERE $__timeFilter(run_time) AND outcome NOT IN ('deployed', '') AND run_status IN ('Errored', 'Failure', 'API_Error') GROUP BY location_name ORDER BY count() DESC LIMIT 25) GROUP BY time, line ORDER BY time, line",
+     "format": 0,
+     "queryType": "timeseries"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 13,
+    "w": 24,
+    "h": 15
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "short",
+     "displayName": "${__field.labels.line}",
+     "custom": {
+      "fillOpacity": 90,
+      "lineWidth": 0
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#5a4a1e",
+        "value": null
+       },
+       {
+        "color": "#a37a1f",
+        "value": 3
+       },
+       {
+        "color": "#e0812b",
+        "value": 10
+       },
+       {
+        "color": "#e0524f",
+        "value": 30
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "rowHeight": 0.9,
+    "colWidth": 0.95,
+    "showValue": "never",
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "single"
+    }
+   },
+   "transformations": [],
+   "interval": "15m"
+  },
+  {
+   "id": 8,
+   "type": "table",
+   "title": "By test",
+   "description": "The usual reason is the most frequent one.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT job_name AS Test, countIf(outcome NOT IN ('deployed', '') AND run_status IN ('Errored', 'Failure', 'API_Error')) AS Failed, Failed / count() AS Share, uniqExactIf(location_name, outcome NOT IN ('deployed', '') AND run_status IN ('Errored', 'Failure', 'API_Error')) AS Places, topKIf(1)(transform(outcome, ['cancelled','transport_failed','probe_failed','upstream_timeout','upstream_status'], ['Not there in time','Worker didn''t answer','Couldn''t connect','Provider timed out','Provider answered with an error'], toString(outcome)), outcome NOT IN ('deployed', '') AND run_status IN ('Errored', 'Failure', 'API_Error'))[1] AS `Usual reason` FROM (SELECT job_name, location_name, outcome, failure_reason, run_status, run_time FROM job_runs_locations WHERE $__timeFilter(run_time) UNION ALL SELECT job_name, location_name, outcome, failure_reason, run_status, run_time FROM job_runs_locations_perf WHERE $__timeFilter(run_time)) GROUP BY Test HAVING Failed > 0 ORDER BY Failed DESC LIMIT 200",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 28,
+    "w": 12,
+    "h": 13
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Share"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percentunit"
+       },
+       {
+        "id": "decimals",
+        "value": 2
+       },
+       {
+        "id": "custom.width",
+        "value": 80
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Test"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 330
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Failed"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 70
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Places"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 70
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  },
+  {
+   "id": 9,
+   "type": "table",
+   "title": "By place",
+   "description": "Tests: how many different tests failed there.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT location_name AS Place, transform(toString(location_name), [${place:raw}], [${place_city:raw}], '') AS City, countIf(outcome NOT IN ('deployed', '') AND run_status IN ('Errored', 'Failure', 'API_Error')) AS Failed, Failed / count() AS Share, uniqExactIf(job_name, outcome NOT IN ('deployed', '') AND run_status IN ('Errored', 'Failure', 'API_Error')) AS Tests, topKIf(1)(transform(outcome, ['cancelled','transport_failed','probe_failed','upstream_timeout','upstream_status'], ['Not there in time','Worker didn''t answer','Couldn''t connect','Provider timed out','Provider answered with an error'], toString(outcome)), outcome NOT IN ('deployed', '') AND run_status IN ('Errored', 'Failure', 'API_Error'))[1] AS `Usual reason` FROM (SELECT job_name, location_name, outcome, failure_reason, run_status, run_time FROM job_runs_locations WHERE $__timeFilter(run_time) UNION ALL SELECT job_name, location_name, outcome, failure_reason, run_status, run_time FROM job_runs_locations_perf WHERE $__timeFilter(run_time)) GROUP BY Place HAVING Failed > 0 ORDER BY Failed DESC",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 28,
+    "w": 12,
+    "h": 13
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Share"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percentunit"
+       },
+       {
+        "id": "decimals",
+        "value": 2
+       },
+       {
+        "id": "custom.width",
+        "value": 80
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Place"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 70
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "City"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 240
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Failed"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 70
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Tests"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 70
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  },
+  {
+   "id": 10,
+   "type": "table",
+   "title": "What the providers answered",
+   "description": "Errors with their text, from the performance tests, the changes and Workers AI. The same text counts once per test.",
+   "datasource": {
+    "type": "grafana-clickhouse-datasource",
+    "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "grafana-clickhouse-datasource",
+      "uid": "f8f52a14-0fa5-4e49-952b-63417c42efdb"
+     },
+     "refId": "A",
+     "editorType": "sql",
+     "rawSql": "SELECT job_name AS Test, error_type AS Kind, substring(any(error_description), 1, 300) AS Text, count() AS Times, max(run_time) AS Last FROM (SELECT job_name, error_type, error_description, error_hash, run_time FROM api_errors_perf WHERE $__timeFilter(run_time) UNION ALL SELECT job_name, error_type, error_description, error_hash, run_time FROM api_errors WHERE $__timeFilter(run_time) UNION ALL SELECT job_name, error_type, error_description, error_hash, run_time FROM api_errors_ai WHERE $__timeFilter(run_time)) GROUP BY Test, Kind, error_hash ORDER BY Times DESC LIMIT 200",
+     "format": 1,
+     "queryType": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 41,
+    "w": 24,
+    "h": 12
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Test"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 330
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Kind"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 170
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Times"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 80
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Last"
+      },
+      "properties": [
+       {
+        "id": "custom.width",
+        "value": 180
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm"
+   },
+   "transformations": []
+  }
+ ]
+}

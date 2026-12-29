@@ -1,0 +1,1845 @@
+{
+ "uid": "adp-workers",
+ "title": "Action Delay API / Workers",
+ "description": "The workers at our locations, and how much they ask of each provider.",
+ "tags": [
+  "action-delay-api"
+ ],
+ "schemaVersion": 41,
+ "version": 1,
+ "editable": true,
+ "refresh": "1m",
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "timezone": "",
+ "annotations": {
+  "list": []
+ },
+ "links": [
+  {
+   "type": "dashboards",
+   "tags": [
+    "action-delay-api"
+   ],
+   "title": "Action Delay API",
+   "asDropdown": true,
+   "icon": "external link",
+   "includeVars": false,
+   "keepTime": false,
+   "targetBlank": false
+  }
+ ],
+ "templating": {
+  "list": []
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "stat",
+   "title": "Workers running",
+   "description": "Answered the last time we asked for their numbers.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "A",
+     "expr": "sum(up{job=\"adp-worker\"})",
+     "legendFormat": "",
+     "editorMode": "code",
+     "range": false,
+     "instant": true,
+     "format": "time_series"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 60
+       },
+       {
+        "color": "green",
+        "value": 63
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   },
+   "transformations": []
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Versions",
+   "description": "1 when every worker runs the same version.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "A",
+     "expr": "count(count by (version) (adp_worker_build_info))",
+     "legendFormat": "",
+     "editorMode": "code",
+     "range": false,
+     "instant": true,
+     "format": "time_series"
+    }
+   ],
+   "gridPos": {
+    "x": 4,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 2
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   },
+   "transformations": []
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Requests a second",
+   "description": "To all providers together, DNS questions included.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "A",
+     "expr": "sum(rate(adp_worker_requests_total[5m]))",
+     "legendFormat": "",
+     "editorMode": "code",
+     "range": false,
+     "instant": true,
+     "format": "time_series"
+    }
+   ],
+   "gridPos": {
+    "x": 8,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     },
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   },
+   "transformations": []
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Timed out, last hour",
+   "description": "Requests without an answer in time.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "A",
+     "expr": "sum(increase(adp_worker_requests_total{outcome=\"timeout\"}[1h]))",
+     "legendFormat": "",
+     "editorMode": "code",
+     "range": false,
+     "instant": true,
+     "format": "time_series"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 500
+       },
+       {
+        "color": "red",
+        "value": 5000
+       }
+      ]
+     },
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   },
+   "transformations": []
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "Vercel a month",
+   "description": "Requests in 30 days at the pace of the last day. The free plan allows 1 million a month, and past that Vercel pauses the whole account.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "A",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*-tests.vercel.app\"}[1d])) * 86400 * 30",
+     "legendFormat": "",
+     "editorMode": "code",
+     "range": false,
+     "instant": true,
+     "format": "time_series"
+    }
+   ],
+   "gridPos": {
+    "x": 16,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 850000
+       },
+       {
+        "color": "red",
+        "value": 950000
+       }
+      ]
+     },
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   },
+   "transformations": []
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "Lost NATS, last hour",
+   "description": "Workers that had to connect to NATS again.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "A",
+     "expr": "count(sum by (instance) (increase(adp_worker_nats_reconnects_total[1h])) > 0) or vector(0)",
+     "legendFormat": "",
+     "editorMode": "code",
+     "range": false,
+     "instant": true,
+     "format": "time_series"
+    }
+   ],
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 5
+       }
+      ]
+     },
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value",
+    "justifyMode": "center"
+   },
+   "transformations": []
+  },
+  {
+   "id": 7,
+   "type": "timeseries",
+   "title": "Requests a minute, by provider",
+   "description": "What the providers count and some of them bill.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "A",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*(cloudflare\\\\.com|chaika\\\\.me|chaika\\\\.dev|r2\\\\.cloudflarestorage\\\\.com|948451\\\\.xyz|as205398\\\\.net|tobrien\\\\.me|chk\\\\.cx)\", host!~\".*\\\\.bunny(-cached)?\\\\.chaika\\\\.me|.*\\\\.(aws|gcp)\\\\.delay\\\\.chaika\\\\.me|fastlyedge.*\"}[10m])) * 60",
+     "legendFormat": "Cloudflare",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "B",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*(bunny\\\\.net|b-cdn\\\\.net|bunny\\\\.run|bunnycdn\\\\.com|\\\\.bunny(-cached)?\\\\.chaika\\\\.me)\"}[10m])) * 60",
+     "legendFormat": "Bunny",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "C",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*(awsdns-.*|cloudfront\\\\.net|on\\\\.aws|amazonaws\\\\.com|\\\\.aws\\\\.delay\\\\.chaika\\\\.me)\"}[10m])) * 60",
+     "legendFormat": "AWS",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "D",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*(googledomains\\\\.com|run\\\\.app|web\\\\.app|googleapis\\\\.com|\\\\.gcp\\\\.delay\\\\.chaika\\\\.me)\"}[10m])) * 60",
+     "legendFormat": "Google",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "E",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*(azurefd\\\\.net|azure-dns\\\\.com|azurecontainerapps\\\\.io|windows\\\\.net)\"}[10m])) * 60",
+     "legendFormat": "Azure",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "F",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*(fastly\\\\.net|fastlystorage\\\\.app)|fastlyedge.*\"}[10m])) * 60",
+     "legendFormat": "Fastly",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "G",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*(vercel\\\\.app|vercel-dns\\\\.com)\"}[10m])) * 60",
+     "legendFormat": "Vercel",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "H",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*vultr\\\\.com\"}[10m])) * 60",
+     "legendFormat": "Vultr",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 12,
+    "h": 10
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "short",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "log",
+       "log": 10
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Bunny$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Google$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Azure$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4fb8d8"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Fastly$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Vercel$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d8dbe2"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Vultr$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#9a7ff0"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "1m"
+  },
+  {
+   "id": 8,
+   "type": "timeseries",
+   "title": "Average time per request, by provider",
+   "description": "Every kind of test together, so a line says when something changed, not who is faster.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "A",
+     "expr": "sum(rate(adp_worker_host_request_duration_seconds_sum{host=~\".*(cloudflare\\\\.com|chaika\\\\.me|chaika\\\\.dev|r2\\\\.cloudflarestorage\\\\.com|948451\\\\.xyz|as205398\\\\.net|tobrien\\\\.me|chk\\\\.cx)\", host!~\".*\\\\.bunny(-cached)?\\\\.chaika\\\\.me|.*\\\\.(aws|gcp)\\\\.delay\\\\.chaika\\\\.me|fastlyedge.*\"}[10m])) / sum(rate(adp_worker_host_request_duration_seconds_count{host=~\".*(cloudflare\\\\.com|chaika\\\\.me|chaika\\\\.dev|r2\\\\.cloudflarestorage\\\\.com|948451\\\\.xyz|as205398\\\\.net|tobrien\\\\.me|chk\\\\.cx)\", host!~\".*\\\\.bunny(-cached)?\\\\.chaika\\\\.me|.*\\\\.(aws|gcp)\\\\.delay\\\\.chaika\\\\.me|fastlyedge.*\"}[10m]))",
+     "legendFormat": "Cloudflare",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "B",
+     "expr": "sum(rate(adp_worker_host_request_duration_seconds_sum{host=~\".*(bunny\\\\.net|b-cdn\\\\.net|bunny\\\\.run|bunnycdn\\\\.com|\\\\.bunny(-cached)?\\\\.chaika\\\\.me)\"}[10m])) / sum(rate(adp_worker_host_request_duration_seconds_count{host=~\".*(bunny\\\\.net|b-cdn\\\\.net|bunny\\\\.run|bunnycdn\\\\.com|\\\\.bunny(-cached)?\\\\.chaika\\\\.me)\"}[10m]))",
+     "legendFormat": "Bunny",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "C",
+     "expr": "sum(rate(adp_worker_host_request_duration_seconds_sum{host=~\".*(awsdns-.*|cloudfront\\\\.net|on\\\\.aws|amazonaws\\\\.com|\\\\.aws\\\\.delay\\\\.chaika\\\\.me)\"}[10m])) / sum(rate(adp_worker_host_request_duration_seconds_count{host=~\".*(awsdns-.*|cloudfront\\\\.net|on\\\\.aws|amazonaws\\\\.com|\\\\.aws\\\\.delay\\\\.chaika\\\\.me)\"}[10m]))",
+     "legendFormat": "AWS",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "D",
+     "expr": "sum(rate(adp_worker_host_request_duration_seconds_sum{host=~\".*(googledomains\\\\.com|run\\\\.app|web\\\\.app|googleapis\\\\.com|\\\\.gcp\\\\.delay\\\\.chaika\\\\.me)\"}[10m])) / sum(rate(adp_worker_host_request_duration_seconds_count{host=~\".*(googledomains\\\\.com|run\\\\.app|web\\\\.app|googleapis\\\\.com|\\\\.gcp\\\\.delay\\\\.chaika\\\\.me)\"}[10m]))",
+     "legendFormat": "Google",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "E",
+     "expr": "sum(rate(adp_worker_host_request_duration_seconds_sum{host=~\".*(azurefd\\\\.net|azure-dns\\\\.com|azurecontainerapps\\\\.io|windows\\\\.net)\"}[10m])) / sum(rate(adp_worker_host_request_duration_seconds_count{host=~\".*(azurefd\\\\.net|azure-dns\\\\.com|azurecontainerapps\\\\.io|windows\\\\.net)\"}[10m]))",
+     "legendFormat": "Azure",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "F",
+     "expr": "sum(rate(adp_worker_host_request_duration_seconds_sum{host=~\".*(fastly\\\\.net|fastlystorage\\\\.app)|fastlyedge.*\"}[10m])) / sum(rate(adp_worker_host_request_duration_seconds_count{host=~\".*(fastly\\\\.net|fastlystorage\\\\.app)|fastlyedge.*\"}[10m]))",
+     "legendFormat": "Fastly",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "G",
+     "expr": "sum(rate(adp_worker_host_request_duration_seconds_sum{host=~\".*(vercel\\\\.app|vercel-dns\\\\.com)\"}[10m])) / sum(rate(adp_worker_host_request_duration_seconds_count{host=~\".*(vercel\\\\.app|vercel-dns\\\\.com)\"}[10m]))",
+     "legendFormat": "Vercel",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "H",
+     "expr": "sum(rate(adp_worker_host_request_duration_seconds_sum{host=~\".*vultr\\\\.com\"}[10m])) / sum(rate(adp_worker_host_request_duration_seconds_count{host=~\".*vultr\\\\.com\"}[10m]))",
+     "legendFormat": "Vultr",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 12,
+    "h": 10
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "s",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Bunny$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Google$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Azure$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4fb8d8"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Fastly$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Vercel$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d8dbe2"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Vultr$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#9a7ff0"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "1m"
+  },
+  {
+   "id": 9,
+   "type": "timeseries",
+   "title": "Requests without a usable answer, by provider",
+   "description": "Share of the requests.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "A",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*(cloudflare\\\\.com|chaika\\\\.me|chaika\\\\.dev|r2\\\\.cloudflarestorage\\\\.com|948451\\\\.xyz|as205398\\\\.net|tobrien\\\\.me|chk\\\\.cx)\", host!~\".*\\\\.bunny(-cached)?\\\\.chaika\\\\.me|.*\\\\.(aws|gcp)\\\\.delay\\\\.chaika\\\\.me|fastlyedge.*\", outcome!=\"ok\"}[10m])) / sum(rate(adp_worker_host_requests_total{host=~\".*(cloudflare\\\\.com|chaika\\\\.me|chaika\\\\.dev|r2\\\\.cloudflarestorage\\\\.com|948451\\\\.xyz|as205398\\\\.net|tobrien\\\\.me|chk\\\\.cx)\", host!~\".*\\\\.bunny(-cached)?\\\\.chaika\\\\.me|.*\\\\.(aws|gcp)\\\\.delay\\\\.chaika\\\\.me|fastlyedge.*\"}[10m]))",
+     "legendFormat": "Cloudflare",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "B",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*(bunny\\\\.net|b-cdn\\\\.net|bunny\\\\.run|bunnycdn\\\\.com|\\\\.bunny(-cached)?\\\\.chaika\\\\.me)\", outcome!=\"ok\"}[10m])) / sum(rate(adp_worker_host_requests_total{host=~\".*(bunny\\\\.net|b-cdn\\\\.net|bunny\\\\.run|bunnycdn\\\\.com|\\\\.bunny(-cached)?\\\\.chaika\\\\.me)\"}[10m]))",
+     "legendFormat": "Bunny",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "C",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*(awsdns-.*|cloudfront\\\\.net|on\\\\.aws|amazonaws\\\\.com|\\\\.aws\\\\.delay\\\\.chaika\\\\.me)\", outcome!=\"ok\"}[10m])) / sum(rate(adp_worker_host_requests_total{host=~\".*(awsdns-.*|cloudfront\\\\.net|on\\\\.aws|amazonaws\\\\.com|\\\\.aws\\\\.delay\\\\.chaika\\\\.me)\"}[10m]))",
+     "legendFormat": "AWS",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "D",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*(googledomains\\\\.com|run\\\\.app|web\\\\.app|googleapis\\\\.com|\\\\.gcp\\\\.delay\\\\.chaika\\\\.me)\", outcome!=\"ok\"}[10m])) / sum(rate(adp_worker_host_requests_total{host=~\".*(googledomains\\\\.com|run\\\\.app|web\\\\.app|googleapis\\\\.com|\\\\.gcp\\\\.delay\\\\.chaika\\\\.me)\"}[10m]))",
+     "legendFormat": "Google",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "E",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*(azurefd\\\\.net|azure-dns\\\\.com|azurecontainerapps\\\\.io|windows\\\\.net)\", outcome!=\"ok\"}[10m])) / sum(rate(adp_worker_host_requests_total{host=~\".*(azurefd\\\\.net|azure-dns\\\\.com|azurecontainerapps\\\\.io|windows\\\\.net)\"}[10m]))",
+     "legendFormat": "Azure",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "F",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*(fastly\\\\.net|fastlystorage\\\\.app)|fastlyedge.*\", outcome!=\"ok\"}[10m])) / sum(rate(adp_worker_host_requests_total{host=~\".*(fastly\\\\.net|fastlystorage\\\\.app)|fastlyedge.*\"}[10m]))",
+     "legendFormat": "Fastly",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "G",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*(vercel\\\\.app|vercel-dns\\\\.com)\", outcome!=\"ok\"}[10m])) / sum(rate(adp_worker_host_requests_total{host=~\".*(vercel\\\\.app|vercel-dns\\\\.com)\"}[10m]))",
+     "legendFormat": "Vercel",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "H",
+     "expr": "sum(rate(adp_worker_host_requests_total{host=~\".*vultr\\\\.com\", outcome!=\"ok\"}[10m])) / sum(rate(adp_worker_host_requests_total{host=~\".*vultr\\\\.com\"}[10m]))",
+     "legendFormat": "Vultr",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 14,
+    "w": 12,
+    "h": 10
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "percentunit",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Bunny$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Google$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Azure$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4fb8d8"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Fastly$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Vercel$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d8dbe2"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Vultr$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#9a7ff0"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "1m"
+  },
+  {
+   "id": 10,
+   "type": "timeseries",
+   "title": "Requests that needed another try, by provider",
+   "description": "Per minute.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "A",
+     "expr": "sum(rate(adp_worker_host_retries_total{host=~\".*(cloudflare\\\\.com|chaika\\\\.me|chaika\\\\.dev|r2\\\\.cloudflarestorage\\\\.com|948451\\\\.xyz|as205398\\\\.net|tobrien\\\\.me|chk\\\\.cx)\", host!~\".*\\\\.bunny(-cached)?\\\\.chaika\\\\.me|.*\\\\.(aws|gcp)\\\\.delay\\\\.chaika\\\\.me|fastlyedge.*\"}[10m])) * 60",
+     "legendFormat": "Cloudflare",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "B",
+     "expr": "sum(rate(adp_worker_host_retries_total{host=~\".*(bunny\\\\.net|b-cdn\\\\.net|bunny\\\\.run|bunnycdn\\\\.com|\\\\.bunny(-cached)?\\\\.chaika\\\\.me)\"}[10m])) * 60",
+     "legendFormat": "Bunny",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "C",
+     "expr": "sum(rate(adp_worker_host_retries_total{host=~\".*(awsdns-.*|cloudfront\\\\.net|on\\\\.aws|amazonaws\\\\.com|\\\\.aws\\\\.delay\\\\.chaika\\\\.me)\"}[10m])) * 60",
+     "legendFormat": "AWS",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "D",
+     "expr": "sum(rate(adp_worker_host_retries_total{host=~\".*(googledomains\\\\.com|run\\\\.app|web\\\\.app|googleapis\\\\.com|\\\\.gcp\\\\.delay\\\\.chaika\\\\.me)\"}[10m])) * 60",
+     "legendFormat": "Google",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "E",
+     "expr": "sum(rate(adp_worker_host_retries_total{host=~\".*(azurefd\\\\.net|azure-dns\\\\.com|azurecontainerapps\\\\.io|windows\\\\.net)\"}[10m])) * 60",
+     "legendFormat": "Azure",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "F",
+     "expr": "sum(rate(adp_worker_host_retries_total{host=~\".*(fastly\\\\.net|fastlystorage\\\\.app)|fastlyedge.*\"}[10m])) * 60",
+     "legendFormat": "Fastly",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "G",
+     "expr": "sum(rate(adp_worker_host_retries_total{host=~\".*(vercel\\\\.app|vercel-dns\\\\.com)\"}[10m])) * 60",
+     "legendFormat": "Vercel",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "H",
+     "expr": "sum(rate(adp_worker_host_retries_total{host=~\".*vultr\\\\.com\"}[10m])) * 60",
+     "legendFormat": "Vultr",
+     "editorMode": "code",
+     "range": true,
+     "instant": false,
+     "format": "time_series"
+    }
+   ],
+   "gridPos": {
+    "x": 12,
+    "y": 14,
+    "w": 12,
+    "h": 10
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "palette-classic"
+     },
+     "unit": "short",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "drawStyle": "line",
+      "showPoints": "never",
+      "spanNulls": true,
+      "axisSoftMin": 0,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "scaleDistribution": {
+       "type": "linear"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Cloudflare$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0812b"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Bunny$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#3987e5"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?AWS$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d4b52e"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Google$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#35a667"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Azure$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#4fb8d8"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Fastly$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e0524f"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Vercel$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d8dbe2"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "/^(.* )?Vultr$/"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#9a7ff0"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "transformations": [],
+   "interval": "1m"
+  },
+  {
+   "id": 11,
+   "type": "table",
+   "title": "Every worker",
+   "description": "In the time range.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "JiVXmw9nz"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "A",
+     "expr": "max by (location) (sum by (instance) (increase(adp_worker_requests_total[$__range])) * on (instance) group_left (location) (max by (instance, location) (adp_worker_build_info)))",
+     "legendFormat": "",
+     "editorMode": "code",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "B",
+     "expr": "max by (location) (sum by (instance) (increase(adp_worker_requests_total{outcome=\"timeout\"}[$__range])) * on (instance) group_left (location) (max by (instance, location) (adp_worker_build_info)))",
+     "legendFormat": "",
+     "editorMode": "code",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "C",
+     "expr": "max by (location) (sum by (instance) (increase(adp_worker_retries_total[$__range])) * on (instance) group_left (location) (max by (instance, location) (adp_worker_build_info)))",
+     "legendFormat": "",
+     "editorMode": "code",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "D",
+     "expr": "max by (location) (sum by (instance) (increase(adp_worker_dns_tries_unanswered_total[$__range])) * on (instance) group_left (location) (max by (instance, location) (adp_worker_build_info)))",
+     "legendFormat": "",
+     "editorMode": "code",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "JiVXmw9nz"
+     },
+     "refId": "E",
+     "expr": "max by (location) (sum by (instance) (increase(adp_worker_nats_reconnects_total[$__range])) * on (instance) group_left (location) (max by (instance, location) (adp_worker_build_info)))",
+     "legendFormat": "",
+     "editorMode": "code",
+     "range": false,
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 24,
+    "w": 24,
+    "h": 14
+   },
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "thresholds"
+     },
+     "custom": {
+      "align": "auto",
+      "filterable": false,
+      "minWidth": 60
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Requests"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "unit",
+        "value": "short"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Timed out"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "orange",
+           "value": 50
+          },
+          {
+           "color": "red",
+           "value": 500
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Needed another try"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "unit",
+        "value": "short"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "DNS tries without an answer"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "orange",
+           "value": 200
+          },
+          {
+           "color": "red",
+           "value": 2000
+          }
+         ]
+        }
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Reconnected"
+      },
+      "properties": [
+       {
+        "id": "decimals",
+        "value": 0
+       },
+       {
+        "id": "unit",
+        "value": "short"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "cellHeight": "sm",
+    "sortBy": [
+     {
+      "displayName": "Timed out",
+      "desc": true
+     }
+    ]
+   },
+   "transformations": [
+    {
+     "id": "joinByField",
+     "options": {
+      "byField": "location",
+      "mode": "outer"
+     }
+    },
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true,
+       "Time 1": true,
+       "Time 2": true,
+       "Time 3": true,
+       "Time 4": true,
+       "Time 5": true
+      },
+      "indexByName": {},
+      "renameByName": {
+       "location": "Place",
+       "Value #A": "Requests",
+       "Value #B": "Timed out",
+       "Value #C": "Needed another try",
+       "Value #D": "DNS tries without an answer",
+       "Value #E": "Reconnected"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}
