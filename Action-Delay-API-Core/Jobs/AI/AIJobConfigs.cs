@@ -369,29 +369,15 @@ namespace Action_Delay_API_Core.Jobs.AI
         {
             using var inputImage = SKBitmap.Decode(_sampleImage); // Load the image
 
-            Random rand = new Random();
-
-            //Iterate over the pixels
-            for (int y = 0; y < inputImage.Height; y++)
+            // 5% noise, enough to make every image a new one. On the bytes themselves: SetPixel makes a canvas
+            // and a paint for each of the 240,000 pixels, which was most of this program's processor time.
+            var pixels = inputImage.GetPixelSpan();
+            var noise = new byte[pixels.Length];
+            Random.Shared.NextBytes(noise);
+            for (var i = 0; i < pixels.Length; i++)
             {
-                for (int x = 0; x < inputImage.Width; x++)
-                {
-                    // Get the current pixel color
-                    var oldColor = inputImage.GetPixel(x, y);
-
-                    // Create noise
-                    var noise = new SKColor((byte)rand.Next(256),
-                        (byte)rand.Next(256),
-                        (byte)rand.Next(256));
-
-                    // Add noise to the old color (with a 5% factor to not distort the image too much)
-                    var newColor = new SKColor((byte)(oldColor.Red * 0.95f + noise.Red * 0.05f),
-                        (byte)(oldColor.Green * 0.95f + noise.Green * 0.05f),
-                        (byte)(oldColor.Blue * 0.95f + noise.Blue * 0.05f));
-
-                    // Set new pixel color to the image
-                    inputImage.SetPixel(x, y, newColor);
-                }
+                if (i % 4 != 3) // every fourth byte is the transparency
+                    pixels[i] = (byte)(pixels[i] * 0.95f + noise[i] * 0.05f);
             }
 
             using var data = inputImage.Encode(SKEncodedImageFormat.Jpeg, 80);

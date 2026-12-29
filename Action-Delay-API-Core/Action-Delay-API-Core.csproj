@@ -12,7 +12,7 @@
 	  <DebugType>portable</DebugType>
 	  <NeutralLanguage>en</NeutralLanguage>
 	  <SatelliteResourceLanguages>en-US</SatelliteResourceLanguages>
-	  <Version>2.8.1</Version>
+	  <Version>2.8.2</Version>
 	  <SelfContained>true</SelfContained>
 	  <EnableSourceLink>false</EnableSourceLink>
 	  <EmbedAllSources>false</EmbedAllSources>

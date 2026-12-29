@@ -255,4 +255,23 @@ public class AIJobConfigsTests
         Assert.True(WorkersAIJob.SplayOffset(30, 61) > WorkersAIJob.SplayOffset(29, 61));
         Assert.Equal(TimeSpan.Zero, WorkersAIJob.SplayOffset(0, 1));
     }
+
+    [Fact]
+    public void GetNewImage_IsTheSamplePhoto_SlightlyDifferentEachTime()
+    {
+        var first = _configs.GetNewImage();
+        var second = _configs.GetNewImage();
+        Assert.NotEqual(first, second);
+
+        using var a = SkiaSharp.SKBitmap.Decode(first);
+        using var b = SkiaSharp.SKBitmap.Decode(second);
+        Assert.Equal((480, 502), (a.Width, a.Height));
+        Assert.Equal(4, a.BytesPerPixel);
+
+        var x = a.GetPixelSpan();
+        var y = b.GetPixelSpan();
+        long difference = 0;
+        for (var i = 0; i < x.Length; i++) difference += Math.Abs(x[i] - y[i]);
+        Assert.InRange((double)difference / x.Length, 0.1, 15);
+    }
 }
