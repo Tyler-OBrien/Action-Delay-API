@@ -38,6 +38,15 @@ public class ClickHouseRetryTests
     }
 
     [Fact]
+    public void Pauses_OutlastARestart()
+    {
+        var total = Enumerable.Range(1, ClickHouseRetry.DefaultAttempts - 1)
+            .Sum(attempt => ClickHouseRetry.PauseAfter(attempt, ClickHouseRetry.DefaultPause).TotalSeconds);
+        Assert.InRange(total, 18, 25); // the US server's ClickHouse was away for 15 seconds
+        Assert.Equal(ClickHouseRetry.LongestPause, ClickHouseRetry.PauseAfter(50, ClickHouseRetry.DefaultPause));
+    }
+
+    [Fact]
     public async Task ErrorAnswerFromClickHouse_IsNotTriedAgain()
     {
         var calls = 0;
