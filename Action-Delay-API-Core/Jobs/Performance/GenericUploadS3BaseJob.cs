@@ -62,9 +62,7 @@ namespace Action_Delay_API_Core.Jobs.Performance
             SentrySdk.AddBreadcrumb($"Starting Job {Name}");
 
             _logger.LogInformation($"Trying to find job {Name} in dbContext {_dbContext.ContextId}");
-            var prefetchJobData = await _dbContext.JobData.AsTracking().Where(job => job.JobType == JobType).ToListAsync();
-            var listOfJobNames = new List<string>(prefetchJobData.Select(job => job.InternalJobName));
-            var prefetchJobLocsData = await _dbContext.JobLocations.AsTracking().Where(job => listOfJobNames.Contains(job.InternalJobName)).ToListAsync();
+            var stored = await StoredRows.Load(_dbContext, JobType);
 
             var getDownloadTasks = _config.PerfConfig!.S3Jobs;
 
@@ -87,62 +85,18 @@ namespace Action_Delay_API_Core.Jobs.Performance
                     {
                         foreach (var run in Runs)
                         {
-                            var tryGetJob = await _dbContext.JobData.AsTracking()
-                                .FirstOrDefaultAsync(job => job.InternalJobName == run.JobName);
-                            if (tryGetJob == null)
-                            {
-                                var newJobData = tryGetJob = new JobData()
-                                {
-                                    JobName = run.JobName,
-                                    InternalJobName = run.JobName,
-                                    JobType = "Perf",
-                                    JobDescription = "S3 Upload Test"
-                                };
-                                _dbContext.JobData.Add(newJobData);
-                            }
-                            else
-                            {
-                                tryGetJob.LastRunStatus = tryGetJob.CurrentRunStatus;
-                                tryGetJob.LastRunLengthMs = tryGetJob.CurrentRunLengthMs;
-                                tryGetJob.LastRunTime = tryGetJob.CurrentRunTime;
-                            }
+                            var jobRow = await stored.NextRun(run.JobName, "S3 Upload Test", run.RunTime,
+                                run.ResponseLatency, run.RunStatus); // for Perf jobs, run length = latency
 
-                            var tryGetDownloadTasks =
-                                getDownloadTasks.FirstOrDefault(download => download.Name == run.JobName);
-                            if (tryGetDownloadTasks != null)
-                                tryGetJob.JobDescription = tryGetDownloadTasks.Description ?? "Upload Test";
-
-                            tryGetJob.CurrentRunTime = run.RunTime;
-                            tryGetJob.CurrentRunLengthMs =
-                                run.ResponseLatency; // for Perf jobs, Latency = Latency
-                            tryGetJob.CurrentRunStatus = run.RunStatus;
+                            var jobConfig = getDownloadTasks.FirstOrDefault(download => download.Name == run.JobName);
+                            if (jobConfig != null)
+                                jobRow.JobDescription = jobConfig.Description ?? "Upload Test";
                         }
 
                         foreach (var location in Locations)
                         {
-                            var tryGetLocation = await _dbContext.JobLocations.AsTracking()
-                                .FirstOrDefaultAsync(job => job.InternalJobName == location.JobName && job.LocationName == location.LocationName);
-                            if (tryGetLocation == null)
-                            {
-                                var newJobData = tryGetLocation = new JobDataLocation()
-                                {
-                                    JobName = location.JobName,
-                                    InternalJobName = location.JobName,
-                                    LocationName = location.LocationName
-                                };
-                                _dbContext.JobLocations.Add(newJobData);
-                            }
-                            else
-                            {
-                                tryGetLocation.LastRunStatus = tryGetLocation.CurrentRunStatus;
-                                tryGetLocation.LastRunLengthMs = tryGetLocation.CurrentRunLengthMs;
-                                tryGetLocation.LastRunTime = tryGetLocation.CurrentRunTime;
-                            }
-
-                            tryGetLocation.CurrentRunTime = location.RunTime;
-                            tryGetLocation.CurrentRunLengthMs =
-                                location.ResponseLatency; // for Perf jobs, Latency = Latency
-                            tryGetLocation.CurrentRunStatus = location.RunStatus;
+                            await stored.NextRunAt(location.LocationName, location.JobName, location.RunTime,
+                                location.ResponseLatency, location.RunStatus);
                         }
 
                         await TrySave(true);

@@ -104,6 +104,9 @@ public class Program
                            options.SendDefaultPii = true;
                            options.AttachStacktrace = true;
                            options.TracesSampleRate = 1.0;
+                           // No span per database command: Sentry walks through all spans so far for each one, which took a
+                           // third of Core's processor time. Requests and jobs still have theirs.
+                           options.DisableDiagnosticSourceIntegration();
                            options.AutoSessionTracking = true;
                            options.IsGlobalModeEnabled = true;
                            options.SetBeforeSend((sentryEvent, hint) =>

@@ -113,9 +113,15 @@ All config lives under `"Base"` in `appsettings.json`. Each job type has its own
 - **PostgreSQL** (via EF Core + Npgsql): Stores `JobData` (per-job run status/timing) and `JobDataLocation` (per-location run status). Migrations are in `Migrations/`.
 - **ClickHouse**: Time-series storage for historical run data. `ClickHouseService` is split into partial classes: `.Insert.cs`, `.QuickAnalytics.cs`, `.SmartAnalytics.cs`, `.CompatAnalytics.cs`, `.Sync.cs`. Can optionally forward data to ClickHouse via NATS (`SendClickhouseResultsToNATS`).
 
-#### `TrySave()` / EF Core concurrency pattern
+#### Saving to Postgres
 
-`BasePropagationJob` keeps `JobData` and `JobDataLocation` as **untracked in-memory objects** (fetched with `AsNoTracking()`) to avoid EF ChangeTracker conflicts when many location tasks update state concurrently. `TrySave()` uses a `SemaphoreSlim(1)` to serialize DB saves: it re-fetches the tracked entity, copies the in-memory state onto it, then calls `SaveChangesAsync()`. The non-blocking (`Wait(0)`) variant skips the save if a save is already in progress.
+`BasePropagationJob` keeps `JobData` and `JobDataLocation` as **untracked in-memory objects** (fetched with `AsNoTracking()`) to avoid EF ChangeTracker conflicts when many location tasks update state concurrently. `TrySave()` uses a `SemaphoreSlim(1)` to serialize DB saves: it re-fetches the tracked entity, copies the in-memory state onto it, then calls `SaveChangesAsync()`.
+
+While a run is going, call `SaveProgress()`, never `TrySave()`: it saves in the background, at most once a second per job. The end of a run is always saved with `TrySave(true)`; a progress save still planned at that point is skipped, so it can't overwrite the result.
+
+Performance and AI jobs load their rows once per run with `StoredRows` (`Jobs/StoredRows.cs`) and look them up by name. Don't search the DbContext's tracked rows per result: EF compares every tracked row on each search, which was most of the performance tests' processor time.
+
+Sentry's database steps are off (`DisableDiagnosticSourceIntegration` in `Program.cs`), because they took about a third of Core's processor time.
 
 ### API Brokers
 

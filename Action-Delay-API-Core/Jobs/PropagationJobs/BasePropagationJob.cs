@@ -467,6 +467,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
 
                 try
                 {
+                    _runSaved = true;
                     await TrySave(true);
                 }
                 catch (Exception ex)
@@ -552,6 +553,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
             }
             try
             {
+                _runSaved = true;
                 await TrySave(true);
             }
             catch (Exception ex)
@@ -592,7 +594,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                         // The outcome is what says whether this was the target's fault or ours.
                         RunningLocationsData[location].CurrentRunStatus = Status.STATUS_ERRORED;
                         RecordOutcome(location, response.Outcome, response.FailureReasonCode);
-                        _ = TrySave();
+                        SaveProgress();
                         _ = PushJobLocationUpdate(RunningLocationsData[location]);
                         return false;
                     }
@@ -633,7 +635,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                     if (response.Done == false)
                     {
                         RunningLocationsData[location].CurrentRunStatus = Status.STATUS_UNDEPLOYED;
-                        _ = TrySave();
+                        SaveProgress();
                         // Use a backoff strategy for the delay between retries
                         var delay = CalculateBackoff((DateTime.UtcNow - utcStart).TotalSeconds) - elapsedTimeRunning;
                         if (delay.TotalMilliseconds > 0)
@@ -643,7 +645,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                     {
                         RunningLocationsData[location].CurrentRunStatus = Status.STATUS_DEPLOYED;
                         RecordOutcome(location, RunOutcome.Deployed, FailureReason.None);
-                        _ = TrySave();
+                        SaveProgress();
                         _ = PushJobLocationUpdate(RunningLocationsData[location]);
 
                         return true;
@@ -768,7 +770,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                             RunningLocationsData[location].CurrentRunLengthMs = 0;
                             RunningLocationsData[location].CurrentRunStatus = Status.STATUS_ERRORED;
                             RecordOutcome(location, response.Outcome, response.FailureReasonCode);
-                            _ = TrySave();
+                            SaveProgress();
                             _ = PushJobLocationUpdate(RunningLocationsData[location]);
                             return false;
                         }
@@ -785,7 +787,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                                 RecordRunLength(endTime);
                             }
                             RunningLocationsData[location].CurrentRunStatus = Status.STATUS_UNDEPLOYED;
-                            _ = TrySave();
+                            SaveProgress();
                             continue;
                         }
 
@@ -811,7 +813,7 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                         RecordRunLength(endTime);
                         RunningLocationsData[location].CurrentRunStatus = Status.STATUS_DEPLOYED;
                         RecordOutcome(location, RunOutcome.Deployed, FailureReason.None);
-                        _ = TrySave();
+                        SaveProgress();
                         _ = PushJobLocationUpdate(RunningLocationsData[location]);
                         return true;
                     }
@@ -890,23 +892,44 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
 
         private SemaphoreSlim _semaphore = new SemaphoreSlim(1);
 
+        /// <summary>How often a run's progress is written to Postgres, which passes every write on to two more servers.</summary>
+        private static readonly TimeSpan SaveProgressEvery = TimeSpan.FromSeconds(1);
+
+        private int _progressSavePlanned;
+        private long _progressSavedAt;
+        private volatile bool _runSaved;
+
+        /// <summary>
+        /// Saves the state in the background, at most once per <see cref="SaveProgressEvery"/>. Changes made while a save
+        /// is planned go along with it, so none is left behind when the next probe is far away.
+        /// </summary>
+        protected void SaveProgress()
+        {
+            if (Interlocked.Exchange(ref _progressSavePlanned, 1) == 0)
+                _ = SaveWhenDue();
+        }
+
+        private async Task SaveWhenDue()
+        {
+            var last = Interlocked.Read(ref _progressSavedAt);
+            var wait = last == 0 ? TimeSpan.Zero : SaveProgressEvery - Stopwatch.GetElapsedTime(last);
+            if (wait > TimeSpan.Zero)
+                await Task.Delay(wait);
+
+            Interlocked.Exchange(ref _progressSavedAt, Stopwatch.GetTimestamp());
+            // Before the save reads the state: a change from here on plans the next one.
+            Interlocked.Exchange(ref _progressSavePlanned, 0);
+            await TrySave();
+        }
+
         public async Task TrySave(bool force = false)
         {
-            bool hasLock = false;
+            await _semaphore.WaitAsync();
+            try
+            {
+                // A planned save that comes after the run's last one has nothing to add, and the DbContext may be gone.
+                if (force == false && _runSaved) return;
 
-            if (force)
-            {
-                await _semaphore.WaitAsync();
-                hasLock = true;
-            }
-            else
-            {
-                // Try to get the Lock without waiting
-                hasLock = _semaphore.Wait(0);
-            }
-
-            if (hasLock)
-            {
                 try
                 {
                     // Take Changes from Non-Tracked local objects and commit them to tracked versions
@@ -947,10 +970,10 @@ namespace Action_Delay_API_Core.Jobs.PropagationJobs
                 {
                     _logger.LogCritical(ex, "Error Saving.. continuing");
                 }
-                finally
-                {
-                    _semaphore.Release();
-                }
+            }
+            finally
+            {
+                _semaphore.Release();
             }
         }
 

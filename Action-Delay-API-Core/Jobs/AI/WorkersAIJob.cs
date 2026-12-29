@@ -75,9 +75,7 @@ namespace Action_Delay_API_Core.Jobs.AI
         {
             CaptureLocationSnapshot();
 
-            var prefetchJobData = await _dbContext.JobData.AsTracking().Where(job => job.JobType == JobType).ToListAsync();
-            var listOfJobNames = new List<string>(prefetchJobData.Select(job => job.InternalJobName));
-            var prefetchJobLocsData = await _dbContext.JobLocations.AsTracking().Where(job => listOfJobNames.Contains(job.InternalJobName)).ToListAsync();
+            var stored = await StoredRows.Load(_dbContext, JobType);
 
             var locationsEnabled = new HashSet<string>(_config.AI.Locations, StringComparer.OrdinalIgnoreCase);
             var getUsableLocations = RunLocations.Where(location =>
@@ -114,57 +112,19 @@ namespace Action_Delay_API_Core.Jobs.AI
                     {
                         foreach (var run in Runs)
                         {
-                            var tryGetJob = await _dbContext.JobData.AsTracking().FirstOrDefaultAsync(job => job.InternalJobName == run.JobName);
-                            if (tryGetJob == null)
-                            {
-                                var newJobData = tryGetJob = new JobData()
-                                {
-                                    JobName = run.JobName,
-                                    InternalJobName = run.JobName,
-                                    JobType = "AI",
-                                };
-                                _dbContext.JobData.Add(newJobData);
-                            }
-                            else
-                            {
-                                tryGetJob.LastRunStatus = tryGetJob.CurrentRunStatus;
-                                tryGetJob.LastRunLengthMs = tryGetJob.CurrentRunLengthMs;
-                                tryGetJob.LastRunTime = tryGetJob.CurrentRunTime;
-                            }
-
-                            // Kept in step with AIJobConfigs, so edits there reach existing jobs too.
-                            tryGetJob.JobDescription = _jobConfigs.Describe(run.JobName) ?? "AI Model Run";
-                            tryGetJob.CurrentRunTime = run.RunTime;
-                            tryGetJob.CurrentRunLengthMs = run.ResponseLatency; // for AI jobs, RunLength = Tokens, ResponseLatency = Latency
-                            tryGetJob.CurrentRunStatus = run.RunStatus;
+                            // The description is kept in step with AIJobConfigs, so edits there reach existing jobs too.
+                            var description = _jobConfigs.Describe(run.JobName) ?? "AI Model Run";
+                            var jobRow = await stored.NextRun(run.JobName, description, run.RunTime,
+                                run.ResponseLatency, run.RunStatus); // for AI jobs, RunLength = Tokens, ResponseLatency = Latency
+                            jobRow.JobDescription = description;
                         }
 
                         foreach (var location in Locations)
                         {
-                            var tryGetLocation = await _dbContext.JobLocations.AsTracking()
-                                .FirstOrDefaultAsync(job => job.InternalJobName == location.JobName && job.LocationName == location.LocationName);
-                            if (tryGetLocation == null)
-                            {
-                                var newJobData = tryGetLocation = new JobDataLocation()
-                                {
-                                    JobName = location.JobName,
-                                    InternalJobName = location.JobName,
-                                    LocationName = location.LocationName
-                                };
-                                _dbContext.JobLocations.Add(newJobData);
-                            }
-                            else
-                            {
-                                tryGetLocation.LastRunStatus = tryGetLocation.CurrentRunStatus;
-                                tryGetLocation.LastRunLengthMs = tryGetLocation.CurrentRunLengthMs;
-                                tryGetLocation.LastRunTime = tryGetLocation.CurrentRunTime;
-                            }
-
-                            tryGetLocation.CurrentRunTime = location.RunTime;
-                            tryGetLocation.CurrentRunLengthMs =
-                                location.ResponseLatency; // for AI jobs, RunLength = Tokens, ResponseLatency = Latency
-                            tryGetLocation.CurrentRunStatus = location.RunStatus;
+                            await stored.NextRunAt(location.LocationName, location.JobName, location.RunTime,
+                                location.ResponseLatency, location.RunStatus);
                         }
+
                         await TrySave(true);
 
                     }
