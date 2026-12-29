@@ -8,8 +8,8 @@ compatibility_flags = [ "nodejs_compat" ]
 # adp-proxy's GraphQL endpoint, called server-side from /api/compare. Keeping it
 # server-side is why the endpoint needs no CORS handling.
 #
-# Same host as the REST API: nginx routes only /graphql to adp-proxy on
-# 127.0.0.1:8124, and everything else on that host stays the .NET API.
+# Same host as the REST API: nginx passes only this path to adp-proxy
+# (Action-Delay-API-ClickHouse-Proxy), and everything else to the REST API.
 #
 # These vars are loaded in `astro dev` too, so this value would otherwise be
 # unconditional — set ADP_GRAPHQL_URL in .env to point dev at a local proxy

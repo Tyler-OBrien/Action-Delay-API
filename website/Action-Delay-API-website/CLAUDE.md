@@ -138,8 +138,8 @@ The one part of the site that reads from **adp-proxy's GraphQL endpoint** instea
 answers it in a single request with one bucket width for every line.
 
 The endpoint is `https://delay.cloudflare.chaika.me/api/internal/graphql` — the same host and hostname as
-the REST API. nginx routes that one path to adp-proxy on `127.0.0.1:8124`; everything else
-on that host is the .NET API as before, and adp-proxy's other route is a ClickHouse SQL
+the REST API. nginx passes that one path to adp-proxy (`Action-Delay-API-ClickHouse-Proxy` in this repo) on
+`127.0.0.1:8124` and everything else to the REST API. adp-proxy's other route is a ClickHouse SQL
 passthrough that must never be exposed.
 
 The browser never calls the endpoint — `/api/compare` does, server-side. That is why it
