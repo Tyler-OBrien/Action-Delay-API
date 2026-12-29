@@ -26,19 +26,22 @@ namespace Action_Delay_API_Core.Services
         {
             _config = baseConfigurationOptions;
             _logger = logger;
-            if (String.IsNullOrEmpty(_config.ClickhouseConnectionString))
+            if (String.IsNullOrEmpty(_config.ClickhouseConnectionString) && !_config.ClickhouseOnlyThroughNATS)
             {
                 _logger.LogWarning($"Warning: Empty string given for Clickhouse Connection String");
             }
 
-            if (_config.SendClickhouseResultsToNATS)
+            if (PublishesRows)
             {
                 var myRegistry = new MixedSerializerRegistry();
                 var options = NatsOpts.Default with { LoggerFactory = loggerFactory, Url = String.IsNullOrWhiteSpace(_config.NATSConnectionURLClickhouse) ?  _config.NATSConnectionURL : _config.NATSConnectionURLClickhouse, RequestTimeout = TimeSpan.FromSeconds(60), ConnectTimeout = TimeSpan.FromSeconds(60), SerializerRegistry = myRegistry, CommandTimeout = TimeSpan.FromSeconds(60), InboxPrefix = String.IsNullOrWhiteSpace(_config.CoreName) ? "_INBOX_ActionDelayAPI_clickhouse" : $"_INBOX_{_config.CoreName}_clickhouse", Name = String.IsNullOrWhiteSpace(_config.CoreName) ? "Action-Delay-API-Core-Clickhouse" : _config.CoreName + "-Clickhouse", SubPendingChannelCapacity = 10_000, SubscriptionCleanUpInterval = TimeSpan.FromMinutes(2), MaxReconnectRetry = -1 };
                 _natsConnection = new NatsConnection(options);
-                _logger.LogInformation($"NATS Enabled for Clickhouse Sync, Connection Status: {_natsConnection.ConnectionState}");
+                _logger.LogInformation("NATS Enabled for Clickhouse Sync, direct writes to Clickhouse {DirectWrites}", _config.ClickhouseOnlyThroughNATS ? "off" : "on");
             }
         }
+
+        private bool PublishesRows => _config.SendClickhouseResultsToNATS || _config.ClickhouseOnlyThroughNATS;
+
         public ClickHouseConnection CreateConnection(bool write = false)
         {
             return new(_config.ClickhouseConnectionString);

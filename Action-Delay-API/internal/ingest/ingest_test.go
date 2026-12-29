@@ -2,9 +2,18 @@ package ingest
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"action-delay-api/internal/clickhouse"
+	"action-delay-api/internal/connstr"
 )
 
 func TestAllowedTable(t *testing.T) {
@@ -37,4 +46,50 @@ func TestRound(t *testing.T) {
 	} {
 		assert.Equal(t, want, isInteger(columnType), columnType)
 	}
+}
+
+// fakeStream answers every publish at once.
+type fakeStream struct {
+	jetstream.JetStream
+	sent []*nats.Msg
+}
+
+type stored struct{ jetstream.PubAckFuture }
+
+func (stored) Ok() <-chan *jetstream.PubAck {
+	answer := make(chan *jetstream.PubAck, 1)
+	answer <- &jetstream.PubAck{}
+	return answer
+}
+func (stored) Err() <-chan error { return nil }
+
+func (f *fakeStream) PublishMsgAsync(message *nats.Msg, _ ...jetstream.PublishOpt) (jetstream.PubAckFuture, error) {
+	f.sent = append(f.sent, message)
+	return stored{}, nil
+}
+
+func TestStreamOnly(t *testing.T) {
+	database := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.NotContains(t, r.URL.RawQuery, "INSERT", "nothing is written from here")
+		_, _ = w.Write([]byte(`{"name":"time","type":"DateTime"}` + "\n"))
+	}))
+	address, err := url.Parse(database.URL)
+	require.NoError(t, err)
+	settings, err := connstr.ParseClickHouse("Host=" + address.Hostname() + ";Port=" + address.Port())
+	require.NoError(t, err)
+	stream := &fakeStream{}
+	w := &Writer{clickhouse: clickhouse.New(settings), nats: stream, streamOnly: true}
+	row := []Row{{Table: "cron", Data: json.RawMessage(`{"time":"2026-12-29T03:00:00Z"}`)}}
+
+	require.NoError(t, w.Rows(t.Context(), row))
+	require.Len(t, stream.sent, 1)
+	assert.Equal(t, "clickhouse.cron", stream.sent[0].Subject)
+	assert.Equal(t, "1", stream.sent[0].Header.Get("Stream-Only"))
+
+	assert.ErrorContains(t, w.Rows(t.Context(), []Row{{Table: "cron", Data: json.RawMessage(`{"tme":1}`)}}), "no column tme")
+	assert.Len(t, stream.sent, 1)
+
+	database.Close()
+	require.NoError(t, w.Rows(t.Context(), row), "taken in while ClickHouse is down")
+	assert.Len(t, stream.sent, 2)
 }

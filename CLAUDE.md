@@ -15,7 +15,7 @@ The solution (`Action-Delay-API.sln`) contains these projects:
 - **Action-Delay-API-Worker** — Lightweight Go worker (its own Go module, see its CLAUDE.md) deployed at each edge location. Listens for NATS requests from Core to perform HTTP/DNS checks from that location's vantage point.
 - **Action-Delay-API-Core-Tests** — xUnit tests for Core using Moq and in-memory EF Core.
 - **Action-Delay-API-ClickHouse-Proxy** — adp-proxy, a Go service (its own module, see its README) in front of ClickHouse on each main server. Picks the point width and the prepared table for a time range. Two sides: read-only GraphQL for the website, the only path nginx passes on, and SQL for Grafana on the same server. A new table for charts is a family in its `config.yaml`.
-- **Action-Delay-API-Clickhouse-Worker** — Sync worker for ClickHouse data.
+- **Action-Delay-API-Clickhouse-Worker** — the old .NET sync worker, replaced by `clickhouse-sync` in `Action-Delay-API-Go-Services`.
 - **scripts/** — Cloudflare Workers and related JS/TS scripts used by the system. `scripts/postgres-replication` keeps the Postgres copies in NL and Singapore (logical replication, replaced Action-Delay-API-Sync): a new column goes on Singapore, then NL, then US.
 
 ## Build and Run Commands
@@ -111,7 +111,7 @@ All config lives under `"Base"` in `appsettings.json`. Each job type has its own
 ### Data Storage
 
 - **PostgreSQL** (via EF Core + Npgsql): Stores `JobData` (per-job run status/timing) and `JobDataLocation` (per-location run status). Migrations are in `Migrations/`.
-- **ClickHouse**: Time-series storage for historical run data. `ClickHouseService` is split into partial classes: `.Insert.cs`, `.QuickAnalytics.cs`, `.SmartAnalytics.cs`, `.CompatAnalytics.cs`, `.Sync.cs`. Can optionally forward data to ClickHouse via NATS (`SendClickhouseResultsToNATS`). The servers' own settings are in `scripts/clickhouse`: pieces are merged 20 at a time, because one at a time rewrote the large ones all day.
+- **ClickHouse**: Time-series storage for historical run data. `ClickHouseService` is split into partial classes: `.Insert.cs`, `.QuickAnalytics.cs`, `.SmartAnalytics.cs`, `.CompatAnalytics.cs`, `.Sync.cs`. In production nothing writes to it directly: with `ClickhouseOnlyThroughNATS`, Core and the REST API publish rows to NATS JetStream and `clickhouse-sync` (`Action-Delay-API-Go-Services`) inserts them on each server, so a restart of ClickHouse loses nothing. Without it Core writes to ClickHouse itself, and with `SendClickhouseResultsToNATS` publishes a copy. The servers' own settings are in `scripts/clickhouse`: pieces are merged 20 at a time, because one at a time rewrote the large ones all day.
 
 #### Saving to Postgres
 

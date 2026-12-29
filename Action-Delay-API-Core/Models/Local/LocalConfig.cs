@@ -28,7 +28,14 @@ namespace Action_Delay_API_Core.Models.Local
         public PurgeTextConfig? PurgeText { get; set; }
 
 
+        /// <summary>Every row written to ClickHouse is also published to NATS JetStream, for the other servers.</summary>
         public bool SendClickhouseResultsToNATS { get; set; }
+
+        /// <summary>
+        /// Rows are only published to NATS JetStream and never written to ClickHouse from here. clickhouse-sync inserts
+        /// them, on every server that has a copy, so a restart of ClickHouse loses nothing. Needs clickhouse-sync to run.
+        /// </summary>
+        public bool ClickhouseOnlyThroughNATS { get; set; }
 
         public string ClickhouseConnectionString { get; set; }
 

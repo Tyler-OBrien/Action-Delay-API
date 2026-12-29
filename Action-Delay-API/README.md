@@ -40,7 +40,8 @@ sqlc generate    # after a change in sql/
 | `LocationRosterURLs` | Health check services, asked in this order. Default: the one on the same server |
 | `TracesURL` | Where to send traces (OTLP over HTTP), for example `http://127.0.0.1:4318`. Empty: nowhere |
 | `ArrivalsAPIKey` | Key for `/v2/externaljob/Arrivals` only, see below. Empty: nobody can report arrivals |
-| `NATSConnectionURLClickhouse` | NATS server for the rows of `SendClickhouseResultsToNATS`. Default: `NATSConnectionURL` |
+| `ClickhouseOnlyThroughNATS` | Rows go to NATS JetStream only, and clickhouse-sync inserts them on every server. So they are taken in while ClickHouse is down. Without it they are written to this server's ClickHouse, and with `SendClickhouseResultsToNATS` also published for the others |
+| `NATSConnectionURLClickhouse` | NATS server for those rows. Default: `NATSConnectionURL` |
 
 The numbers for Prometheus are only on the address of `Kestrel.Endpoints.HttpPrometheus`. Besides its own,
 they hold the newest finished run of every job (`adp_job_*`) and the health of every location

@@ -16,7 +16,7 @@ namespace Action_Delay_API_Core.Services
 
         public async Task InsertGeneric(List<object[]> data, string[] columns, string table, CancellationToken token = default)
         {
-            if (_config.SendClickhouseResultsToNATS)
+            if (PublishesRows)
             {
                 try
                 {
@@ -41,9 +41,11 @@ namespace Action_Delay_API_Core.Services
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error inserting into nats clickhouse queue");
+                    PublishFailed(ex);
                 }
             }
+
+            if (_config.ClickhouseOnlyThroughNATS) return;
 
             await using var connection = CreateConnection(write: true);
             try
@@ -77,7 +79,7 @@ namespace Action_Delay_API_Core.Services
 
         public async Task InsertRun(ClickhouseJobRun run, List<ClickhouseJobLocationRun>? locations, ClickhouseAPIError? apiError = null, CancellationToken token = default)
         {
-            if (_config.SendClickhouseResultsToNATS)
+            if (PublishesRows)
             {
                 try
                 {
@@ -144,9 +146,11 @@ namespace Action_Delay_API_Core.Services
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error inserting into nats clickhouse queue");
+                    PublishFailed(ex);
                 }
             }
+
+            if (_config.ClickhouseOnlyThroughNATS) return;
 
             try
             {
@@ -250,7 +254,7 @@ namespace Action_Delay_API_Core.Services
 
         public async Task InsertRunAI(List<ClickhouseJobRun> runs, List<ClickhouseJobLocationRun>? locations, List<ClickhouseAPIError>? apiErrors = null, CancellationToken token = default)
         {
-            if (_config.SendClickhouseResultsToNATS)
+            if (PublishesRows)
             {
                 try
                 {
@@ -325,10 +329,11 @@ namespace Action_Delay_API_Core.Services
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error inserting into nats clickhouse queue");
+                    PublishFailed(ex);
                 }
             }
 
+            if (_config.ClickhouseOnlyThroughNATS) return;
 
             try
             {
@@ -429,7 +434,7 @@ namespace Action_Delay_API_Core.Services
         public async Task InsertRunPerf(List<ClickhouseJobRunPerf> runs, List<ClickhouseJobLocationRunPerf>? locations,
             List<ClickhouseAPIErrorPerf>? apiErrors = null, CancellationToken token = default)
         {
-            if (_config.SendClickhouseResultsToNATS)
+            if (PublishesRows)
             {
                 try
                 {
@@ -503,10 +508,11 @@ namespace Action_Delay_API_Core.Services
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error inserting into nats clickhouse queue");
+                    PublishFailed(ex);
                 }
             }
 
+            if (_config.ClickhouseOnlyThroughNATS) return;
 
             try
             {

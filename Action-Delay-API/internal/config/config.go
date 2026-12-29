@@ -42,6 +42,9 @@ type Base struct {
 	NATSConnectionURL           string
 	NATSConnectionURLClickhouse string
 	SendClickhouseResultsToNATS bool
+	// With ClickhouseOnlyThroughNATS, rows are published and nothing else: clickhouse-sync inserts
+	// them on every server, this one included. So rows are taken in while ClickHouse is down.
+	ClickhouseOnlyThroughNATS bool
 
 	// The key for sending results and rows (/v2/externaljob). ArrivalsAPIKey only opens
 	// /v2/externaljob/Arrivals: other companies' services hold it.

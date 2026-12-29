@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"regexp"
 	"strconv"
@@ -39,11 +40,13 @@ type Writer struct {
 	clickhouse *clickhouse.Client
 	names      *names.Cache
 	nats       jetstream.JetStream // nil when rows are not published
+	streamOnly bool                // rows are only published, never inserted from here
 }
 
-// NewWriter returns a Writer. Without a NATS connection the rows stay on this server.
-func NewWriter(queries *db.Queries, ch *clickhouse.Client, cache *names.Cache, connection *nats.Conn) (*Writer, error) {
-	w := &Writer{db: queries, clickhouse: ch, names: cache}
+// NewWriter returns a Writer. Without a NATS connection the rows stay on this server. With
+// streamOnly they are only published, for clickhouse-sync to insert.
+func NewWriter(queries *db.Queries, ch *clickhouse.Client, cache *names.Cache, connection *nats.Conn, streamOnly bool) (*Writer, error) {
+	w := &Writer{db: queries, clickhouse: ch, names: cache, streamOnly: streamOnly}
 	if connection != nil {
 		js, err := jetstream.New(connection)
 		if err != nil {
@@ -103,54 +106,84 @@ func (w *Writer) Rows(ctx context.Context, rows []Row) error {
 func (w *Writer) insert(ctx context.Context, table string, rows []map[string]json.RawMessage) error {
 	types, err := w.clickhouse.ColumnTypes(ctx, table)
 	if err != nil {
-		return err
+		if !w.streamOnly {
+			return err
+		}
+		slog.WarnContext(ctx, "Took in rows without checking their columns", "table", table, "error", err)
 	}
 	encoded := make([][]byte, len(rows))
 	for i, row := range rows {
 		for column, value := range row {
+			// Once published, a row ClickHouse refuses would be tried again forever.
+			if w.streamOnly && err == nil && types[column] == "" {
+				return fmt.Errorf("table %s has no column %s", table, column)
+			}
 			// ClickHouse refuses a fraction for an integer. .NET rounded it.
 			if isInteger(types[column]) {
 				row[column] = round(value)
 			}
 		}
-		if encoded[i], err = json.Marshal(row); err != nil {
+		line, err := json.Marshal(row)
+		if err != nil {
 			return err
 		}
+		encoded[i] = line
 	}
-	if err := w.clickhouse.Insert(ctx, table, encoded); err != nil {
+	return w.store(ctx, table, encoded)
+}
+
+// store writes rows to this server's ClickHouse and hands them to the other servers, or leaves
+// both to clickhouse-sync.
+func (w *Writer) store(ctx context.Context, table string, rows [][]byte) error {
+	if w.streamOnly {
+		return w.publish(ctx, table, rows)
+	}
+	if err := w.clickhouse.Insert(ctx, table, rows); err != nil {
 		return err
 	}
-	w.publish(ctx, table, encoded)
+	if w.nats == nil {
+		return nil
+	}
+	// The rows are saved here, and an error would make the sender send them again.
+	if err := w.publish(ctx, table, rows); err != nil {
+		slog.ErrorContext(ctx, "Could not publish rows", "table", table, "error", err)
+	}
 	return nil
 }
 
-// publish hands rows to the other servers. Failing at that is only logged: the rows are saved
-// here, and an error would make the sender send them again.
-func (w *Writer) publish(ctx context.Context, table string, rows [][]byte) {
-	if w.nats == nil {
-		return
-	}
+// publish hands rows to clickhouse-sync, and returns once JetStream has stored all of them. They
+// are sent together, because the NATS server can be on another continent.
+func (w *Writer) publish(ctx context.Context, table string, rows [][]byte) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), publishTimeout)
 	defer cancel()
-	for _, row := range rows {
+	header := nats.Header{"Comp": {"1"}}
+	if w.streamOnly {
+		header["Stream-Only"] = []string{"1"} // see clickhouse-sync's StreamOnlyHeader
+	}
+	answers := make([]jetstream.PubAckFuture, len(rows))
+	for i, row := range rows {
 		payload, err := json.Marshal(struct {
 			TableName string
 			Data      json.RawMessage
 		}{table, row})
 		if err != nil {
-			slog.ErrorContext(ctx, "Could not publish a row", "table", table, "error", err)
-			return
+			return err
 		}
-		_, err = w.nats.PublishMsg(ctx, &nats.Msg{
-			Subject: "clickhouse." + table,
-			Header:  nats.Header{"Comp": {"1"}},
-			Data:    encoder.EncodeAll(payload, nil),
-		}, jetstream.WithMsgID(nuid.Next()))
-		if err != nil {
-			slog.ErrorContext(ctx, "Could not publish a row", "table", table, "error", err)
-			return
+		message := &nats.Msg{Subject: "clickhouse." + table, Header: maps.Clone(header), Data: encoder.EncodeAll(payload, nil)}
+		if answers[i], err = w.nats.PublishMsgAsync(message, jetstream.WithMsgID(nuid.Next())); err != nil {
+			return fmt.Errorf("publish to %s: %w", message.Subject, err)
 		}
 	}
+	for _, answer := range answers {
+		select {
+		case <-answer.Ok():
+		case err := <-answer.Err():
+			return fmt.Errorf("publish to clickhouse.%s: %w", table, err)
+		case <-ctx.Done():
+			return fmt.Errorf("publish to clickhouse.%s: %w", table, ctx.Err())
+		}
+	}
+	return nil
 }
 
 var encoder = func() *zstd.Encoder {
@@ -204,10 +237,9 @@ func (w *Writer) Result(ctx context.Context, result Result) error {
 	if err != nil {
 		return err
 	}
-	if err := w.clickhouse.Insert(ctx, "job_runs", [][]byte{row}); err != nil {
+	if err := w.store(ctx, "job_runs", [][]byte{row}); err != nil {
 		return err
 	}
-	w.publish(ctx, "job_runs", [][]byte{row})
 	return w.db.SaveJobResult(ctx, db.SaveJobResultParams{
 		InternalJobName: result.InternalJobName,
 		JobName:         result.JobName,

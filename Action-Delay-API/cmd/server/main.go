@@ -90,13 +90,13 @@ func run(ctx context.Context, path string) error {
 	metrics.MustRegister(state.Collector{DB: queries, Health: health})
 
 	var rowsOut *nats.Conn
-	if settings.Base.SendClickhouseResultsToNATS {
+	if settings.Base.SendClickhouseResultsToNATS || settings.Base.ClickhouseOnlyThroughNATS {
 		if rowsOut, err = connectNATS(settings.Base); err != nil {
 			return fmt.Errorf("nats: %w", err)
 		}
 		defer rowsOut.Close()
 	}
-	writer, err := ingest.NewWriter(queries, ch, known, rowsOut)
+	writer, err := ingest.NewWriter(queries, ch, known, rowsOut, settings.Base.ClickhouseOnlyThroughNATS)
 	if err != nil {
 		return err
 	}
