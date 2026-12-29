@@ -1,0 +1,1 @@
+SELECT toStartOfInterval(average_time, INTERVAL 360 MINUTE) AS t, job_name, quantilesMerge(0.5, 0.9, 0.99)(quan_run_length)[1] AS run_length FROM "default"."job_runs_mv_30_mins" WHERE average_time >= toDateTime(1751328000) AND average_time <= toDateTime(1759104000) AND job_name != 'bunnydns' GROUP BY t, job_name ORDER BY t ASC

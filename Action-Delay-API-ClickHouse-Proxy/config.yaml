@@ -1,0 +1,387 @@
+# The settings the servers run with. Secrets come from the environment instead
+# (deploy/adp-proxy.env.example): the variable named by clickhouse.passwordEnv,
+# and SENTRY_DSN. LOG_LEVEL and OTEL_* override their fields.
+
+# This server only. Everything except graphql.path forwards SQL to ClickHouse, so
+# nginx passes on that one path and Grafana, on the same server, uses the rest.
+listen: "127.0.0.1:8124"
+
+clickhouse:
+  upstream: "http://localhost:8123" # real ClickHouse HTTP interface
+  # The login for GraphQL: a user that can only read (see README.md). Forwarded
+  # SQL never gets it, Grafana signs in with its own.
+  user: adp_proxy
+  passwordEnv: CH_PASSWORD
+
+maxPoints: 500 # target points per series; overridable per-query via /* adp:max_points=N */
+honorQueryHints: true
+
+# Refuse any query the rewriter did NOT accelerate (raw per-row detail, non-family
+# tables, etc.) whose result would exceed this many rows. The proxy can't count
+# rows itself, so ClickHouse enforces it (max_result_rows + result_overflow_mode=
+# throw) and returns its own error. Rewritten queries are already bounded by
+# maxPoints and are never capped; system/information_schema introspection is
+# exempt. Set to 0 to disable (fully transparent passthrough).
+passthroughRowLimit: 50000
+
+logging:
+  level: info # debug|info|warn|error  (or $LOG_LEVEL)
+
+sentry:
+  dsn: "" # or $SENTRY_DSN (env wins); empty => Sentry disabled
+  environment: production
+  tracesSampleRate: 0.2
+
+otel:
+  serviceName: adp-proxy
+  # Sent only when $OTEL_TRACES_EXPORTER or $OTEL_METRICS_EXPORTER is set, see
+  # deploy/adp-proxy.env.example. Traces also go to Sentry when it has a DSN.
+
+# Read-only GraphQL endpoint over the families below, generated from this file at
+# startup — adding a family here adds a queryable field, with no code change.
+# The endpoint is public and needs no login,
+# so these limits are what bound the work one request can ask ClickHouse to do.
+graphql:
+  enabled: true
+  path: /api/internal/graphql
+  maxPoints: 5000 # ceiling on the per-query maxPoints argument
+  maxSpanDays: 400 # widest queryable range
+  # Row cap for generated queries. Separate from passthroughRowLimit on purpose:
+  # that one may be set to 0 for transparent proxying, which must not silently
+  # unbound this public endpoint.
+  maxRows: 50000
+  maxRootFields: 10 # each root field is one ClickHouse query
+  maxDepth: 12
+  maxBodyBytes: 65536
+  timeoutSeconds: 30
+
+  # Tables with no sampling model, reachable through the generic `table` query:
+  # mandatory time bounds, a hard row cap, no rollups. `columns` is an allowlist —
+  # AggregateFunction state columns read as opaque bytes and must not be listed,
+  # and it keeps unbounded free-text columns out of responses.
+  genericTables:
+    - table: cron
+      timeCol: timestamp
+      maxLimit: 5000
+      columns: [source, colo, coloid, machine]
+    - table: cloudflare_colos
+      timeCol: timestamp
+      maxLimit: 5000
+      columns: [coloid, activeMachineCount]
+    - table: bunny_regions
+      timeCol: timestamp
+      maxLimit: 5000
+      columns: [code, activeMachineCount]
+    # median_latency is AggregateFunction(quantile(0.5), UInt32) — deliberately
+    # omitted, it is unreadable without a -Merge and a GROUP BY.
+    # run_count and sum_latency are SimpleAggregateFunction(sum) since 2026-12-29:
+    # one stretch can still be several rows, so always sum() them.
+    - table: job_runs_locations_perf_colo_5m
+      timeCol: time_bucket
+      maxLimit: 5000
+      columns: [job_name, location_name, location_id, run_count, sum_latency]
+
+# Widths of a point. For a given span the proxy walks this ladder top to bottom,
+# picks the first width whose (spanMinutes / minutes) <= maxPoints, and reads it
+# from `tier`. Every width that is a multiple of 30 minutes comes from the prepared
+# half-hour tables: the same medians, from a fraction of the rows.
+intervalLadder:
+  - { minutes: 1,     tier: raw }
+  - { minutes: 2,     tier: raw }
+  - { minutes: 5,     tier: raw }
+  - { minutes: 10,    tier: raw }
+  - { minutes: 15,    tier: raw }
+  - { minutes: 30,    tier: m30 }
+  - { minutes: 45,    tier: raw }
+  - { minutes: 60,    tier: m30 }
+  - { minutes: 120,   tier: m30 }
+  - { minutes: 240,   tier: m30 }
+  - { minutes: 360,   tier: m30 }
+  - { minutes: 720,   tier: m30 }
+  - { minutes: 1440,  tier: h12 }
+  - { minutes: 4320,  tier: h12 }
+  - { minutes: 10080, tier: h12 }
+  - { minutes: 20160, tier: h12 }
+  - { minutes: 30240, tier: h12 }
+  - { minutes: 40320, tier: h12 }
+  - { minutes: 43200, tier: h12 }
+
+# Families map a raw table + its MV tiers + metric/column equivalences.
+# The tables are defined in Action-Delay-API-Core/Models/Database/Clickhouse/.
+families:
+  - name: workersDelay
+    raw: { table: job_runs, timeCol: run_time, deployedFilter: Deployed }
+    tiers:
+      m30: { table: job_runs_mv_30_mins, timeCol: average_time, granularityMin: 30 }
+      h12: { table: job_runs_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+    metrics:
+      run_length:
+        raw: run_length
+        min: min_run_length
+        max: max_run_length
+        avg: avg_run_length
+        quantile: quan_run_length
+      response_latency:
+        raw: response_latency
+        min: min_response_latency
+        max: max_response_latency
+        avg: avg_response_latency
+        quantile: quan_response_latency
+    dimensions: [job_name]
+
+  - name: workersDelayLocations
+    raw: { table: job_runs_locations, timeCol: run_time, deployedFilter: Deployed }
+    tiers:
+      m30: { table: job_runs_locations_mv_30_mins, timeCol: average_time, granularityMin: 30 }
+      h12: { table: job_runs_locations_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+    metrics:
+      run_length:
+        raw: run_length
+        min: min_run_length
+        max: max_run_length
+        avg: avg_run_length
+        quantile: quan_run_length
+      response_latency:
+        raw: response_latency
+        min: min_response_latency
+        max: max_response_latency
+        avg: avg_response_latency
+        quantile: quan_response_latency
+    dimensions: [job_name, location_name]
+
+  - name: ai
+    raw: { table: job_runs_ai, timeCol: run_time, deployedFilter: Success }
+    tiers:
+      m30: { table: job_runs_ai_mv_30_mins, timeCol: average_time, granularityMin: 30 }
+      h12: { table: job_runs_ai_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+    metrics:
+      run_length:
+        raw: run_length
+        min: min_run_length
+        max: max_run_length
+        avg: avg_run_length
+        quantile: quan_run_length
+      average_response_latency:
+        raw: average_response_latency
+        min: min_average_response_latency
+        max: max_average_response_latency
+        avg: avg_average_response_latency
+        quantile: quan_average_response_latency
+    dimensions: [job_name]
+
+  - name: aiLocations
+    raw: { table: job_runs_locations_ai, timeCol: run_time, deployedFilter: Success }
+    tiers:
+      m30: { table: job_runs_locations_ai_mv_30_mins, timeCol: average_time, granularityMin: 30 }
+      h12: { table: job_runs_locations_ai_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+    metrics:
+      run_length:
+        raw: run_length
+        min: min_run_length
+        max: max_run_length
+        avg: avg_run_length
+        quantile: quan_run_length
+      response_latency:
+        raw: response_latency
+        min: min_response_latency
+        max: max_response_latency
+        avg: avg_response_latency
+        quantile: quan_response_latency
+    dimensions: [job_name, location_name]
+
+  - name: perf
+    raw: { table: job_runs_perf, timeCol: run_time, deployedFilter: Success }
+    tiers:
+      m30: { table: job_runs_perf_mv_30_mins, timeCol: average_time, granularityMin: 30 }
+      h12: { table: job_runs_perf_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+    metrics:
+      average_response_latency:
+        raw: average_response_latency
+        min: min_average_response_latency
+        max: max_average_response_latency
+        avg: avg_average_response_latency
+        quantile: quan_average_response_latency
+    dimensions: [job_name]
+
+  - name: perfLocations
+    raw: { table: job_runs_locations_perf, timeCol: run_time, deployedFilter: Success }
+    tiers:
+      m30: { table: job_runs_locations_perf_mv_30_mins, timeCol: average_time, granularityMin: 30 }
+      h12: { table: job_runs_locations_perf_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+    metrics:
+      response_latency:
+        raw: response_latency
+        min: min_response_latency
+        max: max_response_latency
+        avg: avg_response_latency
+        quantile: quan_response_latency
+    dimensions: [job_name, location_name]
+
+  - name: apiErrors
+    raw: { table: api_errors, timeCol: run_time, deployedFilter: "" }
+    tiers:
+      m30: { table: api_errors_mv_30_mins, timeCol: average_time, granularityMin: 30 }
+      h12: { table: api_errors_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+    metrics:
+      errors:
+        count: error_count
+      response_latency:
+        raw: response_latency
+        min: min_response_latency
+        max: max_response_latency
+        avg: avg_response_latency
+        quantile: quan_response_latency
+    dimensions: [job_name, error_hash]
+    # The MVs group by error_hash but omit it from ORDER BY, so
+    # AggregatingMergeTree collapses distinct hashes within a (job, bucket) into
+    # one row. Querying it must stay on the raw table.
+    rawOnlyDimensions: [error_hash]
+
+  - name: apiErrorsAi
+    raw: { table: api_errors_ai, timeCol: run_time, deployedFilter: "" }
+    tiers:
+      m30: { table: api_errors_ai_mv_30_mins, timeCol: average_time, granularityMin: 30 }
+      h12: { table: api_errors_ai_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+    metrics:
+      errors:
+        count: error_count
+    # location_name is in the MVs' ORDER BY (job_name, location_name,
+    # average_time), so the rollups answer it correctly.
+    dimensions: [job_name, location_name, error_hash]
+    # The MVs group by error_hash but omit it from ORDER BY, so
+    # AggregatingMergeTree collapses distinct hashes within a (job, bucket) into
+    # one row. Querying it must stay on the raw table.
+    rawOnlyDimensions: [error_hash]
+
+  - name: apiErrorsPerf
+    raw: { table: api_errors_perf, timeCol: run_time, deployedFilter: "" }
+    tiers:
+      m30: { table: api_errors_perf_mv_30_mins, timeCol: average_time, granularityMin: 30 }
+      h12: { table: api_errors_perf_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+    metrics:
+      errors:
+        count: error_count
+    dimensions: [job_name, location_name, error_hash]
+    # The MVs group by error_hash but omit it from ORDER BY, so
+    # AggregatingMergeTree collapses distinct hashes within a (job, bucket) into
+    # one row. Querying it must stay on the raw table.
+    rawOnlyDimensions: [error_hash]
+
+  # --- GraphQL-only views over columns the rollups don't carry ----------------
+  # These read tables a family above already owns, so they set graphqlOnly: the
+  # SQL rewriter routes Grafana queries by table and must keep using the owning
+  # family. No tiers: always the raw table, with the bucket widened to stay
+  # bounded, plus the automatic `count` field. deployedFilter "" includes failed
+  # and cancelled rows, which is the point. They scan raw rows, so keep UI spans
+  # to ~30 days.
+
+  # Job-level outcome per run: whose fault a failure was (ApiError, ProbeDegraded,
+  # InsufficientCoverage, ...).
+  - name: workersDelayRuns
+    graphqlOnly: true
+    raw: { table: job_runs, timeCol: run_time, deployedFilter: "" }
+    metrics:
+      run_length: { raw: run_length }
+      response_latency: { raw: response_latency }
+    dimensions: [job_name, run_status, outcome]
+
+  # Every probe, including failures: outcome (Cancelled = still propagating at
+  # cutoff, UpstreamTimeout, TransportFailed, ...), failure_reason (timeout,
+  # no_responders, status_5xx, ...), and colo_id (the PoP that served it).
+  - name: workersDelayProbes
+    graphqlOnly: true
+    raw: { table: job_runs_locations, timeCol: run_time, deployedFilter: "" }
+    metrics:
+      run_length: { raw: run_length }
+      response_latency: { raw: response_latency }
+    dimensions: [job_name, location_name, run_status, outcome, failure_reason, colo_id]
+
+  # AI: total vs binding latency (time inside the binding call vs the whole
+  # request), plus outcomes.
+  - name: aiRuns
+    graphqlOnly: true
+    raw: { table: job_runs_ai, timeCol: run_time, deployedFilter: "" }
+    metrics:
+      average_response_latency: { raw: average_response_latency }
+      average_binding_response_latency: { raw: average_binding_response_latency }
+    dimensions: [job_name, run_status, outcome]
+  - name: aiProbes
+    graphqlOnly: true
+    raw: { table: job_runs_locations_ai, timeCol: run_time, deployedFilter: "" }
+    metrics:
+      response_latency: { raw: response_latency }
+      binding_response_latency: { raw: binding_response_latency }
+    dimensions: [job_name, location_name, run_status, outcome, failure_reason, colo_id]
+
+  # Perf: same split; location_id is the provider PoP that served the probe.
+  - name: perfRuns
+    graphqlOnly: true
+    raw: { table: job_runs_perf, timeCol: run_time, deployedFilter: "" }
+    metrics:
+      average_response_latency: { raw: average_response_latency }
+      average_binding_response_latency: { raw: average_binding_response_latency }
+    dimensions: [job_name, run_status, outcome]
+  - name: perfProbes
+    graphqlOnly: true
+    raw: { table: job_runs_locations_perf, timeCol: run_time, deployedFilter: "" }
+    metrics:
+      response_latency: { raw: response_latency }
+      binding_response_latency: { raw: binding_response_latency }
+    dimensions: [job_name, location_name, run_status, outcome, failure_reason, location_id]
+
+  # Requests per serving PoP, counts only, for the six jobs behind /routing (the only
+  # ones these rollups hold). Points under 30 minutes, or of 45, read raw rows. A
+  # rollup row is stamped with the start of its bucket and `to` is inclusive, so ask
+  # for a window that starts on a bucket and ends a minute before one: 12 hours past
+  # ~12 h per point, else 30 minutes.
+  - name: routingCounts
+    graphqlOnly: true
+    raw: { table: job_runs_locations_perf, timeCol: run_time, deployedFilter: Success }
+    tiers:
+      m30: { table: job_runs_locations_perf_regions_mv_30_mins, timeCol: average_time, granularityMin: 30 }
+      h12: { table: job_runs_locations_perf_regions_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+    metrics:
+      requests: { count: event_count }
+    dimensions: [job_name, location_name, location_id]
+
+  # Raw-only (MV-less) "dynamic" tables. No tiers: the proxy keeps queries on the
+  # raw table and only widens the toStartOfInterval bucket so results stay bounded
+  # at any range. DDL: Action-Delay-API-Core/Models/Database/Clickhouse/DynamicTablesEtc.txt
+  - name: websocketMonitoring
+    raw: { table: websocket_monitoring, timeCol: timestamp, deployedFilter: "", filter: "(closedby = '' OR pongsrecv > 0) AND closedby != 'monitor'" } # only sessions that opened and answered a ping; closedby is empty on rows from before wsmon
+    metrics:
+      duration: { raw: duration }
+      avgping: { raw: avgping }
+      connectms: { raw: connectms }
+    dimensions: [source, location, closecode, closedby]
+
+  # One row per location, endpoint and minute; a missing row means that client was down.
+  - name: websocketMonitoringMinute
+    raw: { table: websocket_monitoring_minute, timeCol: timestamp, deployedFilter: "", filter: "timestamp >= toDateTime('2026-11-09 00:04:00')" } # before this, CDN paths reached the old origin
+    metrics:
+      medping: { raw: medping }
+      p90ping: { raw: p90ping }
+      minping: { raw: minping }
+      maxping: { raw: maxping }
+      connections: { raw: connections }
+      pingssent: { raw: pingssent }
+      pongsrecv: { raw: pongsrecv }
+      pingslost: { raw: pingslost }
+      connectfailures: { raw: connectfailures }
+      sessionsended: { raw: sessionsended }
+    dimensions: [source, location]
+
+  - name: yabs
+    raw: { table: yabs_results, timeCol: timestamp, deployedFilter: "" }
+    metrics:
+      freq: { raw: freq }
+      ram: { raw: ram }
+      disk: { raw: disk }
+      speedrw: { raw: speedrw }
+      iorw: { raw: iorw }
+      geekbenchsingle: { raw: geekbenchsingle }
+      geekbenchmulti: { raw: geekbenchmulti }
+      geekbench7single: { raw: geekbench7single }
+      geekbench7multi: { raw: geekbench7multi }
+      startdelay: { raw: startdelay }
+    dimensions: [source, colo, cpumodel, distro, oskernel]

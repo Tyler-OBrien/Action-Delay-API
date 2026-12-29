@@ -1,0 +1,1 @@
+SELECT toStartOfInterval(run_time, INTERVAL 1 MINUTE) AS t, job_name, median(run_length) AS run_length FROM "default"."job_runs" WHERE ( run_time >= toDateTime(1751328000) AND run_time <= toDateTime(1759104000) ) AND ( run_status = 'Deployed' ) AND ( job_name != 'bunnydns' ) GROUP BY t, job_name ORDER BY t ASC

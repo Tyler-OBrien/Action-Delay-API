@@ -1,0 +1,1 @@
+SELECT toStartOfInterval(average_time, INTERVAL 360 MINUTE) AS t, avgMerge(avg_run_length) AS a FROM job_runs_mv_30_mins WHERE average_time >= toDateTime(1751328000) AND average_time <= toDateTime(1759104000) GROUP BY t

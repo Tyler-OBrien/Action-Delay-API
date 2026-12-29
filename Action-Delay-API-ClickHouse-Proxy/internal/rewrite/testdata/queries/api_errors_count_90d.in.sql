@@ -1,0 +1,1 @@
+SELECT job_name, toStartOfInterval(run_time, INTERVAL 1 MINUTE) AS t, count() AS c FROM api_errors WHERE run_time >= toDateTime(1751328000) AND run_time <= toDateTime(1759104000) GROUP BY job_name, t ORDER BY t

@@ -1,0 +1,1 @@
+SELECT job_name, toStartOfInterval(average_time, INTERVAL 720 MINUTE) AS t, medianMerge(quan_run_length) AS median_time FROM job_runs_mv_12_hours WHERE average_time >= toDateTime(1759093200) AND average_time <= toDateTime(1759104000) GROUP BY job_name, t ORDER BY t

@@ -1,0 +1,1 @@
+SELECT toStartOfInterval(timestamp, INTERVAL 260 MINUTE) AS t, source, median(geekbenchsingle) AS geekbenchsingle FROM "default"."yabs_results" WHERE timestamp >= toDateTime(1751328000) AND timestamp <= toDateTime(1759104000) AND source != 'static-test-manual' AND geekbenchsingle != 0 GROUP BY t, source ORDER BY t ASC

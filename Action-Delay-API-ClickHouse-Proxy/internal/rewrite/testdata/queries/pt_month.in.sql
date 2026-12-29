@@ -1,0 +1,1 @@
+SELECT job_name, toStartOfInterval(run_time, INTERVAL 1 MONTH) AS t, median(run_length) AS median_time FROM "default"."job_runs" WHERE run_time >= toDateTime(1751328000) AND run_time <= toDateTime(1759104000) AND run_status = 'Deployed' GROUP BY job_name, t ORDER BY t

@@ -1,0 +1,1 @@
+SELECT toStartOfInterval(run_time, INTERVAL 1 MINUTE) AS t, max(run_length) AS mx FROM job_runs WHERE run_time BETWEEN toDateTime(1751328000) AND toDateTime(1759104000) AND run_status = 'Deployed' GROUP BY t ORDER BY t

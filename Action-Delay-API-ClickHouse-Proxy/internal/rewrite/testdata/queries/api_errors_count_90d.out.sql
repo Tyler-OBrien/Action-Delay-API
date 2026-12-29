@@ -1,0 +1,1 @@
+SELECT job_name, toStartOfInterval(average_time, INTERVAL 360 MINUTE) AS t, countMerge(error_count) AS c FROM api_errors_mv_30_mins WHERE average_time >= toDateTime(1751328000) AND average_time <= toDateTime(1759104000) GROUP BY job_name, t ORDER BY t

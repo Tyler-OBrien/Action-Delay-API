@@ -1,0 +1,1 @@
+SELECT toStartOfInterval(timestamp, INTERVAL 1 MINUTE) AS t, source, median(speedrw) AS speedrw FROM "default"."yabs_results" WHERE timestamp >= toDateTime(1751328000) AND timestamp <= toDateTime(1759104000) AND source != 'static-test-manual' AND speedrw != 0 GROUP BY t, source ORDER BY t ASC

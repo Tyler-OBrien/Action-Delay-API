@@ -1,0 +1,1 @@
+SELECT job_name, toStartOfInterval(average_time, INTERVAL 360 MINUTE) AS t, quantilesMerge(0.5, 0.9, 0.99)(quan_run_length)[1] AS median_time FROM "default"."job_runs_mv_30_mins" WHERE average_time >= toDateTime(1751328000) AND average_time <= toDateTime(1759104000) GROUP BY job_name, t ORDER BY t

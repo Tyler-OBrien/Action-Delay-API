@@ -1,0 +1,1 @@
+SELECT toStartOfInterval(timestamp, INTERVAL 260 MINUTE) AS t, closecode, count() AS c FROM "default"."websocket_monitoring" WHERE timestamp >= toDateTime(1751328000) AND timestamp <= toDateTime(1759104000) GROUP BY t, closecode ORDER BY t ASC

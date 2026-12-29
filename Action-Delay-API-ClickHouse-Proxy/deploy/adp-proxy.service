@@ -1,0 +1,34 @@
+[Unit]
+Description=adp-proxy, GraphQL and SQL in front of ClickHouse
+Documentation=https://github.com/Tyler-OBrien/Action-Delay-API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+ExecStart=/opt/adp-proxy/adp-proxy -config /opt/adp-proxy/config.yaml
+# Read by systemd as root, so the file can stay mode 600.
+EnvironmentFile=/opt/adp-proxy/adp-proxy.env
+Restart=on-failure
+RestartSec=2
+
+# It only needs the network.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

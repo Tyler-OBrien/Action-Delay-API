@@ -1,0 +1,1 @@
+SELECT toStartOfInterval(average_time, INTERVAL 360 MINUTE) AS t, maxMerge(max_run_length) AS mx FROM job_runs_mv_30_mins WHERE average_time BETWEEN toDateTime(1751328000) AND toDateTime(1759104000) GROUP BY t ORDER BY t
