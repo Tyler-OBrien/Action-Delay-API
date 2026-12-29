@@ -1,0 +1,17 @@
+<clickhouse>
+    <!--
+        On each main server as /etc/clickhouse-server/config.d/zz_less_polling.xml. Needs a restart.
+
+        About one insert a second arrives here. The defaults are made for much more, and looking for work took about
+        half of the processor time ClickHouse used.
+    -->
+
+    <!-- Default 16, and each looks for new async inserts 100 times a second. -->
+    <async_insert_threads>4</async_insert_threads>
+
+    <!-- Default 50 ms. How often the memory in use is compared with what ClickHouse thinks it uses. -->
+    <memory_worker_period_ms>500</memory_worker_period_ms>
+
+    <!-- Default 1 s. They are collected every 15 or 30 seconds. -->
+    <asynchronous_metrics_update_period_s>10</asynchronous_metrics_update_period_s>
+</clickhouse>
