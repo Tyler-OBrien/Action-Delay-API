@@ -32,6 +32,7 @@ import (
 	"action-delay-api/internal/ingest"
 	"action-delay-api/internal/live"
 	"action-delay-api/internal/names"
+	"action-delay-api/internal/ready"
 	"action-delay-api/internal/roster"
 	"action-delay-api/internal/state"
 	"action-delay-api/internal/telemetry"
@@ -120,8 +121,29 @@ func run(ctx context.Context, path, address, metricsAddress string) error {
 	group.Go(func() error { <-ctx.Done(); hub.Close(); return nil })
 	group.Go(func() error { return serve(ctx, address, server.Handler(metrics)) })
 	group.Go(func() error { return serve(ctx, metricsAddress, metricsPage) })
+	group.Go(func() error { tellReady(ctx, address); return nil })
 	slog.Info("Started", "version", telemetry.Version, "address", address)
 	return group.Wait()
+}
+
+// tellReady reports that the API is ready once it answers a request that needs Postgres.
+func tellReady(ctx context.Context, address string) {
+	client := &http.Client{Timeout: 5 * time.Second}
+	for ctx.Err() == nil {
+		if answer, err := client.Get("http://" + address + "/v2/jobs"); err == nil {
+			answer.Body.Close()
+			if answer.StatusCode == http.StatusOK {
+				if err := ready.Tell(); err != nil {
+					slog.Error("Could not report that the API is ready", "error", err)
+				}
+				return
+			}
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
 }
 
 // serve answers requests until ctx ends, and then finishes those it has.

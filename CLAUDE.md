@@ -50,6 +50,9 @@ The solution targets `net11.0` (SDK 11.0.101 or later, pinned in `global.json` w
 
 Release builds of Core (and the old .NET REST API) publish a single self-contained `linux-x64` file (`PublishSingleFile`): hosts run just that binary with no .NET installed, so copy the file, not a folder of DLLs. Debug builds are portable.
 
+Core, the worker and the REST API tell systemd or Podman when they work (`NOTIFY_SOCKET`; `Helpers/Ready.cs` and the `ready` packages), so an
+update that never gets there can go back by itself. In a container, Core logs only to the console.
+
 ## Core Architecture
 
 ### Job System

@@ -18,6 +18,7 @@ using Action_Delay_API_Core.Broker.Fastly;
 using Action_Delay_API_Core.Broker.QueueTest;
 using Action_Delay_API_Core.Broker.Google;
 using Action_Delay_API_Core.Broker.ColoData;
+using Action_Delay_API_Core.Helpers;
 using Action_Delay_API_Core.Jobs.AI;
 using Action_Delay_API_Core.Models.Database.Postgres;
 using Action_Delay_API_Core.Models.Jobs;
@@ -72,7 +73,7 @@ public class Program
 
     public static async Task<int> Main(string[] args)
     {
-        Log.Logger = new LoggerConfiguration().MinimumLevel.Information()
+        var logging = new LoggerConfiguration().MinimumLevel.Information()
 #if !DEBUG
             .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
 #endif
@@ -80,11 +81,14 @@ public class Program
             .MinimumLevel.Override("System", LogEventLevel.Warning)
             .MinimumLevel.Override("System.Net.Http.HttpClient", LogEventLevel.Warning)
             .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
-            .WriteTo.File("Logs/Log.log", outputTemplate: outputFormat,
+            .WriteTo.Console(outputTemplate: outputFormat, restrictedToMinimumLevel: LogEventLevel.Information).Enrich
+            .FromLogContext();
+        // A container has nowhere to keep them, and the journal has the same lines.
+        if (Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") != "true")
+            logging.WriteTo.File("Logs/Log.log", outputTemplate: outputFormat,
                 restrictedToMinimumLevel: LogEventLevel.Information, retainedFileCountLimit: 10,
-                rollingInterval: RollingInterval.Day).WriteTo
-            .Console(outputTemplate: outputFormat, restrictedToMinimumLevel: LogEventLevel.Information).Enrich
-            .FromLogContext().CreateLogger();
+                rollingInterval: RollingInterval.Day);
+        Log.Logger = logging.CreateLogger();
         Log.Logger.Information("Loaded SeriLog Logger");
         TaskScheduler.UnobservedTaskException += TaskSchedulerOnUnobservedTaskException;
 
@@ -125,6 +129,8 @@ public class Program
 
                        }))
                 {
+                    // After every hosted service has started, so the roster is loaded.
+                    host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStarted.Register(Ready.Tell);
                     await host.RunAsync();
                 }
 

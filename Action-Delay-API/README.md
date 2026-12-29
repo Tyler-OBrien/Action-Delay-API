@@ -74,7 +74,8 @@ On the server, as root:
 5. For traces and numbers, copy `deploy/vector.yaml` and `deploy/install-vector.sh` and run the
    script. `deploy/grafana-dashboard.json` and `../scripts/grafana` show them.
 
-With `-address` and `-metrics-address` a second copy can run beside the first with the same settings file.
+The program tells systemd or Podman when it's ready, which is once it can answer from Postgres. With `-address`
+and `-metrics-address` a second copy can run beside the first with the same settings file.
 
 An update is step 1 and a restart. Visitors with live updates reconnect by themselves.
 

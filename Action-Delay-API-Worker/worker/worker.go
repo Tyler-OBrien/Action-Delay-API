@@ -18,6 +18,7 @@ import (
 	"action-delay-api-worker/config"
 	"action-delay-api-worker/metrics"
 	"action-delay-api-worker/models"
+	"action-delay-api-worker/ready"
 	"action-delay-api-worker/services"
 
 	"github.com/klauspost/compress/zstd"
@@ -120,6 +121,8 @@ type Worker struct {
 	encoderPool sync.Pool
 
 	inflight sync.WaitGroup // requests being handled, waited for on shutdown
+
+	tellReady sync.Once
 
 	// NATS connection tracking for health checks
 	connMu      sync.RWMutex
@@ -254,6 +257,11 @@ func (w *Worker) runNATSConnection(ctx context.Context, natsURL string) {
 
 		w.logger.Info("connected to NATS", "url", label)
 		metrics.NATSConnected(label, true)
+		w.tellReady.Do(func() {
+			if err := ready.Tell(); err != nil {
+				w.logger.Error("could not report that the worker is ready", "error", err)
+			}
+		})
 
 		var subWg sync.WaitGroup
 		subWg.Add(3)

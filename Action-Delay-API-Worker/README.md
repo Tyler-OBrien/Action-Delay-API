@@ -88,6 +88,10 @@ The worker subscribes to:
 - `DNS-{location}`: DNS requests
 - `PING-{location}`: Ping requests
 
+## Ready
+
+Once it's connected to NATS, the worker tells systemd or Podman that it's ready (`Type=notify`, `Notify=true`).
+
 ## Docker
 
 ```bash
