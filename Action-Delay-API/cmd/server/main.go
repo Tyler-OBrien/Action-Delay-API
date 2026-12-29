@@ -39,27 +39,32 @@ import (
 
 func main() {
 	path := flag.String("config", "appsettings.json", "settings file")
+	// So that two versions can run next to each other with one settings file.
+	address := flag.String("address", "", "listen here instead of at the settings file's Http address")
+	metricsAddress := flag.String("metrics-address", "", "the same for the metrics")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, *path); err != nil {
+	if err := run(ctx, *path, *address, *metricsAddress); err != nil {
 		slog.Error("Stopped", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, path string) error {
+func run(ctx context.Context, path, address, metricsAddress string) error {
 	settings, err := config.Load(path)
 	if err != nil {
 		return fmt.Errorf("settings: %w", err)
 	}
-	address, err := settings.Kestrel.Endpoints.HTTP.Address()
-	if err != nil {
-		return err
+	if address == "" {
+		if address, err = settings.Kestrel.Endpoints.HTTP.Address(); err != nil {
+			return err
+		}
 	}
-	metricsAddress, err := settings.Kestrel.Endpoints.HTTPPrometheus.Address()
-	if err != nil {
-		return err
+	if metricsAddress == "" {
+		if metricsAddress, err = settings.Kestrel.Endpoints.HTTPPrometheus.Address(); err != nil {
+			return err
+		}
 	}
 	flush, err := telemetry.Setup(ctx, settings.Base.SentryDSN, settings.Base.TracesURL)
 	if err != nil {
@@ -84,6 +89,9 @@ func run(ctx context.Context, path string) error {
 	}
 	metrics := prometheus.NewRegistry()
 	metrics.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	version := prometheus.NewGauge(prometheus.GaugeOpts{Name: "adp_api_build_info", Help: "The running version.", ConstLabels: prometheus.Labels{"version": telemetry.Version}})
+	version.Set(1)
+	metrics.MustRegister(version)
 	hub := live.NewHub(known, metrics)
 	health := roster.New(settings.Base.LocationRosterURLs)
 

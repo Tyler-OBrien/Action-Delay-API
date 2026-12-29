@@ -1,0 +1,17 @@
+# Goes to /etc/systemd/system/action-delay-api.service.d/limits.conf, with this server's addresses.
+# If somebody breaks into the API, this is what they can still reach.
+[Service]
+# An empty folder is all the program sees of the server, plus these files.
+RootDirectory=/opt/action-delay-api/root
+MountAPIVFS=yes
+# After a reboot it takes Tailscale a few seconds to set up the name server, and the program keeps the
+# settings from its start. So wait for it (outside the empty folder), but no longer than a minute.
+RootDirectoryStartOnly=yes
+ExecStartPre=-/usr/bin/timeout 60 sh -c "until getent hosts <a name from the settings> > /dev/null; do sleep 1; done"
+BindReadOnlyPaths=/opt/action-delay-api/action-delay-api
+BindReadOnlyPaths=/etc/ssl /usr/share/ca-certificates /etc/resolv.conf /etc/hosts /etc/nsswitch.conf
+# This server, the two other main servers, the name server, and Sentry (from its page "IP ranges").
+IPAddressDeny=any
+IPAddressAllow=localhost
+IPAddressAllow=<the other main servers> <name server>
+IPAddressAllow=34.160.81.0 34.102.210.18 2600:1901:0:5e8a::/64 2600:1901:0:7edb::/64

@@ -65,8 +65,16 @@ On the server, as root:
    and should be readable by root only (mode 600).
 2. Copy `deploy/action-delay-api.service` to `/etc/systemd/system/`, then `systemctl daemon-reload`
    and `systemctl restart action-delay-api`.
-3. For traces and numbers, copy `deploy/vector.yaml` and `deploy/install-vector.sh` and run the
+3. Give the API its own Postgres login instead of the superuser: `deploy/postgres-login.sql`. It can read
+   seven tables and write two. **A new table or a new kind of write needs a line there, on every server,**
+   or the API answers with errors.
+4. `deploy/limits.conf.example` limits what the program can reach: none of the server's other files, and of
+   the network only our own servers and Sentry. Fill in the addresses and create the empty folder
+   `/opt/action-delay-api/root` first.
+5. For traces and numbers, copy `deploy/vector.yaml` and `deploy/install-vector.sh` and run the
    script. `deploy/grafana-dashboard.json` and `../scripts/grafana` show them.
+
+With `-address` and `-metrics-address` a second copy can run beside the first with the same settings file.
 
 An update is step 1 and a restart. Visitors with live updates reconnect by themselves.
 
