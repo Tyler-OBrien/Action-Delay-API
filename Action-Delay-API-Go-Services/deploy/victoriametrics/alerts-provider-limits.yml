@@ -1,0 +1,14 @@
+# Limits of the providers' free plans that would stop more than one test. For the monitoring outside the
+# core hosts, which has the workers' numbers.
+groups:
+  - name: provider-limits
+    interval: 5m
+    rules:
+      - alert: VercelRequestsNearLimit
+        expr: 'sum(rate(adp_worker_host_requests_total{host=~".*-tests.vercel.app"}[1d])) * 86400 * 30 > 900000'
+        for: 6h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The Vercel tests make too many requests"
+          description: "At the pace of the last day they make {{ $value | humanize }} requests in 30 days. The free plan allows 1 million a month, and past that Vercel pauses the whole account. Let the Vercel jobs run less often."

@@ -50,12 +50,18 @@ def series(title, description, targets, unit, x, w=12, h=8, by_runner=True, stac
          "options": {"legend": {"displayMode": "table", "placement": "bottom", "showLegend": True, "calcs": list(legend_calcs)},
                      "tooltip": {"mode": "multi", "sort": "desc"}}}, w, h, x)
 
+def name_instances():
+    """The last panel's lines are named by scrape address: show the host's name and color instead."""
+    panels[-1]["fieldConfig"]["overrides"] += [{"matcher": {"id": "byRegexp", "options": address}, "properties": [
+        {"id": "displayName", "value": name}, {"id": "color", "value": {"mode": "fixed", "fixedColor": RUNNER_COLORS[name]}}]}
+        for address, name in (("^127\\.0\\.0\\.1:.*", "PDX"), ("^action-delay-api-nl:.*", "AMS"))]
+
 def quantile(q, metric, by="runner", selector=TSEL):
     return 'histogram_quantile(%s, sum by (le, %s) (rate(%s_bucket{%s}[$__rate_interval])))' % (q, by, metric, selector)
 
 # ---- Is it running?
 row("Now")
-stat("Since a worker last heard from NATS", "The longest any table's worker has gone without an answer from NATS. Workers ask every 5 seconds, so with scrape timing this reads up to about 15. If it keeps climbing, a worker has stopped or NATS is unreachable.",
+stat("Since a worker last heard from NATS", "The longest any table's worker has gone without an answer from NATS. Workers ask every 5 seconds, so with scrape timing this reads up to about 25. If it keeps climbing, NATS is unreachable, a worker has stopped, or ClickHouse is down and the workers keep sending it the rows they hold (then there are errors too).",
      'max by (runner) (time() - clickhouse_sync_last_fetch_timestamp_seconds{%s})' % SEL, "s", [(OK, None), (WARN, 30), (BAD, 120)], 0, decimals=0)
 stat("Rows waiting", "Rows published by Core that this host has not been sent yet, all tables. Normally 0 to a few thousand.",
      'sum by (runner) (clickhouse_sync_consumer_pending{%s})' % SEL, "short", [(OK, None), (WARN, 5000), (BAD, 20000)], 4, decimals=0)
@@ -72,7 +78,7 @@ y[0] += 5
 
 # ---- Is it keeping up, or slowing down?
 row("Keeping up")
-series("Rows inserted a second", "All selected tables. The two hosts receive the same rows, so the lines should sit on top of each other.",
+series("Rows inserted a second", "All selected tables. The hosts receive the same rows, so the lines should sit on top of each other.",
        [target('sum by (runner) (rate(clickhouse_sync_rows_total{%s}[$__rate_interval]))' % TSEL, "{{runner}}")], "short", 0)
 series("Row delay: publish to in ClickHouse", "How long rows wait. The 95th percentile is the slow end; the median is the usual case. A rising line here is the service falling behind or slowing down.",
        [target(quantile("0.95", "clickhouse_sync_row_delay_seconds"), "{{runner}} 95th percentile"),
@@ -80,7 +86,7 @@ series("Row delay: publish to in ClickHouse", "How long rows wait. The 95th perc
 panels[-1]["fieldConfig"]["overrides"] += [{"matcher": {"id": "byRegexp", "options": ".* median$"},
     "properties": [{"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [6, 6]}}, {"id": "custom.lineWidth", "value": 1}]}]
 y[0] += 8
-series("ClickHouse insert time", "How long ClickHouse takes to accept one batch (up to 500 rows), 95th percentile.",
+series("ClickHouse insert time", "How long ClickHouse takes to accept one batch (up to 5,000 rows), 95th percentile.",
        [target(quantile("0.95", "clickhouse_sync_insert_duration_seconds"), "{{runner}}")], "s", 0, w=8)
 series("Rows waiting", "Rows in the streams not yet sent to this host. A restart shows as a short spike that drains.",
        [target('sum by (runner) (clickhouse_sync_consumer_pending{%s})' % TSEL, "{{runner}}")], "short", 8, w=8)
@@ -90,16 +96,33 @@ series("Rows sent but not confirmed", "Solid: delivered and not yet acknowledged
 panels[-1]["fieldConfig"]["overrides"] += [{"matcher": {"id": "byRegexp", "options": ".* more than once$"},
     "properties": [{"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [6, 6]}}]}]
 y[0] += 8
+series("Rows a minute, by NATS server", "Which NATS server the rows came through. The main one carries most of them, the AMS one the Bunny jobs. A line at 0 means that Core there has stopped or cannot publish.",
+       [target('sum by (nats) (rate(clickhouse_sync_rows_total{%s}[5m])) * 60 / count by (nats) (clickhouse_sync_nats_connected{%s})' % (TSEL, SEL), "{{nats}}")], "short", 0, w=8, by_runner=False)
+series("Inserts a minute", "Each insert makes ClickHouse write a piece in the table and in every table prepared from it, so fewer is better.",
+       [target('sum by (runner) (rate(clickhouse_sync_batches_total{%s}[5m])) * 60' % TSEL, "{{runner}}")], "short", 8, w=8)
+series("Rows per insert", "Average over 5 minutes.",
+       [target('sum by (runner) (rate(clickhouse_sync_rows_total{%s}[5m])) / sum by (runner) (rate(clickhouse_sync_batches_total{%s}[5m]))' % (TSEL, TSEL), "{{runner}}")], "short", 16, w=8)
+y[0] += 8
 
 # ---- What went wrong?
 row("Errors and stops")
 series("Errors by kind", "Per interval. fetch: NATS did not answer. insert: ClickHouse did not take a batch. row: ClickHouse refused one row (it stays in the stream). decode: a message could not be read. columns: the table could not be read. ack: a row went in but could not be confirmed. state: the consumer could not be read.",
        [target('sum by (runner, kind) (increase(clickhouse_sync_errors_total{%s}[$__rate_interval])) > 0' % TSEL, "{{runner}} {{kind}}")], "short", 0, by_runner=False, stacked=True, bars=True, legend_calcs=("sum",))
-series("Seconds since each host's workers last heard from NATS", "The slowest table's worker on each host. Flat and under about 15 is healthy; a ramp is a stopped worker.",
+series("Seconds since each host's workers last heard from NATS", "The slowest table's worker on each host. Flat and under about 25 is healthy; a ramp is a stopped worker.",
        [target('max by (runner) (time() - clickhouse_sync_last_fetch_timestamp_seconds{%s})' % TSEL, "{{runner}}")], "s", 12, w=6)
 series("NATS connection", "1 is connected. Reconnects are counted in the table below the chart.",
        [target('clickhouse_sync_nats_connected{%s}' % SEL, "{{runner}} to {{nats}}"),
         target('increase(clickhouse_sync_nats_reconnects_total{%s}[$__rate_interval]) > 0' % SEL, "{{runner}} to {{nats}}, reconnects", ref="B")], "short", 18, w=6, legend_calcs=("lastNotNull", "sum"))
+y[0] += 8
+series("Rows left out because they came twice", "NATS delivered a row again, or its sender posted it again. It was in ClickHouse already, so it was not inserted a second time. Nothing to do.",
+       [target('sum by (runner) (increase(clickhouse_sync_repeats_total{%s}[$__rate_interval]))' % TSEL, "{{runner}}")], "short", 0, w=8, bars=True, legend_calcs=("sum",))
+series("Batches ClickHouse left out", "ClickHouse had stored a batch without answering, for example because it was stopped just then, and left it out when it was sent again. One batch counts once for its table and once for each table prepared from it. Not measured on SIN.",
+       [target('increase(ClickHouseProfileEvents_DuplicatedInsertedBlocks[$__rate_interval])', "{{instance}}")], "short", 8, w=8, by_runner=False, bars=True, legend_calcs=("sum",))
+name_instances()
+series("NATS storage in use", "Share of the space the streams may take. It fills while ClickHouse is down on a host. At 100% NATS refuses new rows, and they are lost.",
+       [target('gnatsd_varz_jetstream_stats_storage / gnatsd_varz_jetstream_config_max_storage', "{{instance}}")], "percentunit", 16, w=8, by_runner=False)
+panels[-1]["fieldConfig"]["defaults"]["max"] = 1
+name_instances()
 y[0] += 8
 
 # ---- Which table?

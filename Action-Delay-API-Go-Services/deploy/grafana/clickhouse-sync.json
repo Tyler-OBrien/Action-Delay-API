@@ -123,7 +123,7 @@
   {
    "type": "stat",
    "title": "Since a worker last heard from NATS",
-   "description": "The longest any table's worker has gone without an answer from NATS. Workers ask every 5 seconds, so with scrape timing this reads up to about 15. If it keeps climbing, a worker has stopped or NATS is unreachable.",
+   "description": "The longest any table's worker has gone without an answer from NATS. Workers ask every 5 seconds, so with scrape timing this reads up to about 25. If it keeps climbing, NATS is unreachable, a worker has stopped, or ClickHouse is down and the workers keep sending it the rows they hold (then there are errors too).",
    "targets": [
     {
      "datasource": {
@@ -556,7 +556,7 @@
   {
    "type": "timeseries",
    "title": "Rows inserted a second",
-   "description": "All selected tables. The two hosts receive the same rows, so the lines should sit on top of each other.",
+   "description": "All selected tables. The hosts receive the same rows, so the lines should sit on top of each other.",
    "targets": [
     {
      "datasource": {
@@ -816,7 +816,7 @@
   {
    "type": "timeseries",
    "title": "ClickHouse insert time",
-   "description": "How long ClickHouse takes to accept one batch (up to 500 rows), 95th percentile.",
+   "description": "How long ClickHouse takes to accept one batch (up to 5,000 rows), 95th percentile.",
    "targets": [
     {
      "datasource": {
@@ -1183,9 +1183,60 @@
    }
   },
   {
-   "type": "row",
-   "title": "Errors and stops",
-   "collapsed": false,
+   "type": "timeseries",
+   "title": "Rows a minute, by NATS server",
+   "description": "Which NATS server the rows came through. The main one carries most of them, the AMS one the Bunny jobs. A line at 0 means that Core there has stopped or cannot publish.",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     },
+     "expr": "sum by (nats) (rate(clickhouse_sync_rows_total{runner=~\"$runner\",table=~\"$table\"}[5m])) * 60 / count by (nats) (clickhouse_sync_nats_connected{runner=~\"$runner\"})",
+     "legendFormat": "{{nats}}",
+     "refId": "A",
+     "editorMode": "code",
+     "range": true,
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "axisBorderShow": false
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
    "id": 14,
    "datasource": {
     "type": "prometheus",
@@ -1194,6 +1245,248 @@
    "gridPos": {
     "x": 0,
     "y": 23,
+    "w": 8,
+    "h": 8
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Inserts a minute",
+   "description": "Each insert makes ClickHouse write a piece in the table and in every table prepared from it, so fewer is better.",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     },
+     "expr": "sum by (runner) (rate(clickhouse_sync_batches_total{runner=~\"$runner\",table=~\"$table\"}[5m])) * 60",
+     "legendFormat": "{{runner}}",
+     "refId": "A",
+     "editorMode": "code",
+     "range": true,
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "axisBorderShow": false
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^AMS( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#5794F2"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^SIN( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#E0752D"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^PDX( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 15,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${datasource}"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 23,
+    "w": 8,
+    "h": 8
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Rows per insert",
+   "description": "Average over 5 minutes.",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     },
+     "expr": "sum by (runner) (rate(clickhouse_sync_rows_total{runner=~\"$runner\",table=~\"$table\"}[5m])) / sum by (runner) (rate(clickhouse_sync_batches_total{runner=~\"$runner\",table=~\"$table\"}[5m]))",
+     "legendFormat": "{{runner}}",
+     "refId": "A",
+     "editorMode": "code",
+     "range": true,
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "axisBorderShow": false
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^AMS( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#5794F2"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^SIN( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#E0752D"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^PDX( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 16,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${datasource}"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 23,
+    "w": 8,
+    "h": 8
+   }
+  },
+  {
+   "type": "row",
+   "title": "Errors and stops",
+   "collapsed": false,
+   "id": 17,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${datasource}"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 31,
     "w": 24,
     "h": 1
    }
@@ -1252,14 +1545,14 @@
      "sort": "desc"
     }
    },
-   "id": 15,
+   "id": 18,
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
    },
    "gridPos": {
     "x": 0,
-    "y": 24,
+    "y": 32,
     "w": 12,
     "h": 8
    }
@@ -1267,7 +1560,7 @@
   {
    "type": "timeseries",
    "title": "Seconds since each host's workers last heard from NATS",
-   "description": "The slowest table's worker on each host. Flat and under about 15 is healthy; a ramp is a stopped worker.",
+   "description": "The slowest table's worker on each host. Flat and under about 25 is healthy; a ramp is a stopped worker.",
    "targets": [
     {
      "datasource": {
@@ -1365,14 +1658,14 @@
      "sort": "desc"
     }
    },
-   "id": 16,
+   "id": 19,
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
    },
    "gridPos": {
     "x": 12,
-    "y": 24,
+    "y": 32,
     "w": 6,
     "h": 8
    }
@@ -1490,15 +1783,339 @@
      "sort": "desc"
     }
    },
-   "id": 17,
+   "id": 20,
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
    },
    "gridPos": {
     "x": 18,
-    "y": 24,
+    "y": 32,
     "w": 6,
+    "h": 8
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Rows left out because they came twice",
+   "description": "NATS delivered a row again, or its sender posted it again. It was in ClickHouse already, so it was not inserted a second time. Nothing to do.",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     },
+     "expr": "sum by (runner) (increase(clickhouse_sync_repeats_total{runner=~\"$runner\",table=~\"$table\"}[$__rate_interval]))",
+     "legendFormat": "{{runner}}",
+     "refId": "A",
+     "editorMode": "code",
+     "range": true,
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "drawStyle": "bars",
+      "lineWidth": 2,
+      "fillOpacity": 80,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "axisBorderShow": false
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^AMS( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#5794F2"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^SIN( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#E0752D"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^PDX( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": [
+      "sum"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 21,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${datasource}"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 40,
+    "w": 8,
+    "h": 8
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Batches ClickHouse left out",
+   "description": "ClickHouse had stored a batch without answering, for example because it was stopped just then, and left it out when it was sent again. One batch counts once for its table and once for each table prepared from it. Not measured on SIN.",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     },
+     "expr": "increase(ClickHouseProfileEvents_DuplicatedInsertedBlocks[$__rate_interval])",
+     "legendFormat": "{{instance}}",
+     "refId": "A",
+     "editorMode": "code",
+     "range": true,
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "drawStyle": "bars",
+      "lineWidth": 2,
+      "fillOpacity": 80,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "axisBorderShow": false
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^127\\.0\\.0\\.1:.*"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "PDX"
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^action-delay-api-nl:.*"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "AMS"
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#5794F2"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": [
+      "sum"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 22,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${datasource}"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 40,
+    "w": 8,
+    "h": 8
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "NATS storage in use",
+   "description": "Share of the space the streams may take. It fills while ClickHouse is down on a host. At 100% NATS refuses new rows, and they are lost.",
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     },
+     "expr": "gnatsd_varz_jetstream_stats_storage / gnatsd_varz_jetstream_config_max_storage",
+     "legendFormat": "{{instance}}",
+     "refId": "A",
+     "editorMode": "code",
+     "range": true,
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      },
+      "axisBorderShow": false
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "min": 0,
+     "max": 1
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^127\\.0\\.0\\.1:.*"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "PDX"
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^action-delay-api-nl:.*"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "AMS"
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#5794F2"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 23,
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${datasource}"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 40,
+    "w": 8,
     "h": 8
    }
   },
@@ -1506,14 +2123,14 @@
    "type": "row",
    "title": "By table",
    "collapsed": false,
-   "id": 18,
+   "id": 24,
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
    },
    "gridPos": {
     "x": 0,
-    "y": 32,
+    "y": 48,
     "w": 24,
     "h": 1
    }
@@ -1775,14 +2392,14 @@
      "show": false
     }
    },
-   "id": 19,
+   "id": 25,
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
    },
    "gridPos": {
     "x": 0,
-    "y": 33,
+    "y": 49,
     "w": 24,
     "h": 12
    }
@@ -1842,14 +2459,14 @@
      "sort": "desc"
     }
    },
-   "id": 20,
+   "id": 26,
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
    },
    "gridPos": {
     "x": 0,
-    "y": 45,
+    "y": 61,
     "w": 12,
     "h": 8
    }
@@ -1909,14 +2526,14 @@
      "sort": "desc"
     }
    },
-   "id": 21,
+   "id": 27,
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
    },
    "gridPos": {
     "x": 12,
-    "y": 45,
+    "y": 61,
     "w": 12,
     "h": 8
    }
@@ -1925,14 +2542,14 @@
    "type": "row",
    "title": "The process",
    "collapsed": false,
-   "id": 22,
+   "id": 28,
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
    },
    "gridPos": {
     "x": 0,
-    "y": 53,
+    "y": 69,
     "w": 24,
     "h": 1
    }
@@ -2038,14 +2655,14 @@
      "sort": "desc"
     }
    },
-   "id": 23,
+   "id": 29,
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
    },
    "gridPos": {
     "x": 0,
-    "y": 54,
+    "y": 70,
     "w": 8,
     "h": 8
    }
@@ -2151,14 +2768,14 @@
      "sort": "desc"
     }
    },
-   "id": 24,
+   "id": 30,
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
    },
    "gridPos": {
     "x": 8,
-    "y": 54,
+    "y": 70,
     "w": 8,
     "h": 8
    }
@@ -2264,14 +2881,14 @@
      "sort": "desc"
     }
    },
-   "id": 25,
+   "id": 31,
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
    },
    "gridPos": {
     "x": 16,
-    "y": 54,
+    "y": 70,
     "w": 8,
     "h": 8
    }

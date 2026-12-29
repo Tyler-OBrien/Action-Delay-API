@@ -22,8 +22,29 @@ groups:
       labels:
         severity: warning
       annotations:
-        summary: Rows have been waiting for ClickHouse for 5 minutes ({{ $labels.consumer_name }})
-        description: "{{ $value }} rows for {{ $labels.consumer_name }} could not be inserted for 5 minutes and are waiting in the stream: ClickHouse is down there, or refuses them. The reason is in the journal of action-delay-api-clickhouse-sync-go on that host (-AMS, -SIN or -PDX): look for 'Failure to write'."
+        summary: ClickHouse has been refusing rows for 5 minutes ({{ $labels.consumer_name }})
+        description: "{{ $value }} rows for {{ $labels.consumer_name }} keep coming back and are waiting in the stream. The reason is in the journal of action-delay-api-clickhouse-sync-go on that host (-AMS, -SIN or -PDX): look for 'Failure to write a row'."
+
+    # While ClickHouse doesn't answer, the service holds its rows and sends them again every few seconds. Nothing is delivered
+    # again then, so ClickhouseSyncRowStuck doesn't see it.
+    - alert: ClickhouseSyncCannotInsert
+      expr: 'count by (runner) (sum by (runner, table) (increase(clickhouse_sync_errors_total{kind="insert"}[3m])) > 0)'
+      for: 5m
+      labels:
+        severity: critical
+      annotations:
+        summary: "ClickHouse on {{ $labels.runner }} has not been taking rows for 5 minutes"
+        description: "Inserts fail for {{ $value }} tables on {{ $labels.runner }}: ClickHouse is down there, overloaded, or refuses them. The rows wait in NATS and go in once it is back. See journalctl -u action-delay-api-clickhouse-sync-go on that host."
+
+    # Rows come every minute through both NATS servers: the main one, and the AMS one with the Bunny jobs.
+    - alert: ClickhouseSyncNoRows
+      expr: 'sum by (nats) (increase(clickhouse_sync_rows_total[10m])) == 0'
+      for: 3m
+      labels:
+        severity: critical
+      annotations:
+        summary: "No results have come through NATS on {{ $labels.nats }} for 10 minutes"
+        description: "No host has stored a row from {{ $labels.nats }}. NATS is down there, or Core next to it has stopped or cannot publish. Rows that cannot be published are lost after about 20 seconds. Check nats and action-delay-api-core on that host."
 
     # clickhouse-sync's own metrics (port 9469 on all three hosts).
     # This is the only check that sees the service on the SIN host, which has no node exporter here.
@@ -36,20 +57,21 @@ groups:
         summary: "clickhouse-sync on {{ $labels.instance }} cannot be scraped"
         description: "No metrics from {{ $labels.instance }} for 5 minutes: action-delay-api-clickhouse-sync-go is down there, or the host cannot be reached."
 
-    # Each table's worker asks NATS for rows every 5 seconds, also when there are none.
+    # Each table's worker asks NATS for rows every 5 seconds, also when there are none. While ClickHouse is down it is busy
+    # sending its rows again; ClickhouseSyncCannotInsert reports that.
     - alert: ClickhouseSyncWorkerStopped
-      expr: 'time() - clickhouse_sync_last_fetch_timestamp_seconds > 120'
+      expr: '(time() - clickhouse_sync_last_fetch_timestamp_seconds > 120) unless on (runner, nats, table) (increase(clickhouse_sync_errors_total{kind="insert"}[3m]) > 0)'
       for: 5m
       labels:
         severity: critical
       annotations:
         summary: "ClickHouse sync has stopped for {{ $labels.table }} on {{ $labels.runner }}"
-        description: "The worker for {{ $labels.table }} on {{ $labels.runner }} ({{ $labels.instance }}) has had no answer from NATS for {{ $value | humanizeDuration }}. Its rows are waiting in the stream; nothing is lost. Check the service's journal and its NATS connection."
+        description: "The worker for {{ $labels.table }} on {{ $labels.runner }} ({{ $labels.instance }}) has had no answer from NATS on {{ $labels.nats }} for {{ $value | humanizeDuration }}. Its rows are waiting in the stream; nothing is lost. Check the service's journal and its NATS connection."
 
     # These units restart themselves, so this means a crash loop, or a unit that was stopped by
     # hand (after rolling one back to its old .NET unit, take its name out of this rule).
     - alert: ActionDelayServiceDown
-      expr: 'node_systemd_unit_state{state="active", name=~"http-request-every-second-go.service|pages-banned-domain-go.service|action-delay-api-incident-monitoring-v2-go.service|action-delay-api-internal-monitoring-go.service|action-delay-api-clickhouse-sync-go.service|action-delay-api-go.service|action-delay-api-v2.service|action-delay-healthchecks.service"} == 0'
+      expr: 'node_systemd_unit_state{state="active", name=~"http-request-every-second-go.service|pages-banned-domain-go.service|action-delay-api-incident-monitoring-v2-go.service|action-delay-api-internal-monitoring-go.service|action-delay-api-clickhouse-sync-go.service|action-delay-api-go.service|action-delay-api-v2.service|action-delay-healthchecks.service|action-delay-api.service|action-delay-api-core.service|action-delay-api-perf.service|action-delay-api-ai.service|adp-proxy.service|nats.service"} == 0'
       for: 5m
       labels:
         severity: critical

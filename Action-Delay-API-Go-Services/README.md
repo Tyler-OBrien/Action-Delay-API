@@ -442,7 +442,8 @@ On the main host:
   `/var/lib/grafana/dashboards-action-delay-services/`; Grafana picks up a changed file within a
   minute. The provider is `deploy/grafana/provisioning-dashboards.yaml`.
 - Alerts: `deploy/victoriametrics/alerts-action-delay-services.yml`, installed in
-  `/opt/victoriametrics/rules/`.
+  `/opt/victoriametrics/rules/`. `alerts-clickhouse-storing.yml` belongs to the monitoring outside the core hosts: it watches
+  the inserts ClickHouse itself counts, so it also works when the main host is down. `alerts-provider-limits.yml` belongs there too.
 
 ### Install and roll back
 
