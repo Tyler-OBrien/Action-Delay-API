@@ -38,19 +38,6 @@ async function getJson<T>(url: string, pick: (json: any) => T[] | undefined): Pr
 	}
 }
 
-// Which Cloudflare city each plan reaches is for the main site; the others show only the probes.
-const [locations, steadyRows, colos, enterpriseRows, freeRows] = await Promise.all([
-	getJson<LocationInfo>(`${API_URL}/v2/locations`, json => json.data),
-	!isMain ? getJson<JobLocation>(`${API_URL}/v2/jobs/${STEADY_JOB.job}/locations`, json => json.data) : [],
-	// Public /v2/colos is answered by the cf-colo-handler Worker ({ results }), but a subrequest from this
-	// Worker skips that route and reaches the .NET origin, which wraps the same items as { data }.
-	!isMain ? [] : getJson<ColoInfo>(`${API_URL}/v2/colos`, json => json.results ?? json.data),
-	!isMain ? [] : getJson<JobLocation>(`${API_URL}/v2/jobs/${ENTERPRISE_JOB}/locations`, json => json.data),
-	!isMain ? [] : getJson<JobLocation>(`${API_URL}/v2/jobs/${FREE_JOB}/locations`, json => json.data),
-]);
-
-const coloIdToIATA = new Map<number, string>(colos.map(colo => [colo.ID, colo.IATA]));
-
 // 24 h of "which city served this probe" per plan, from adp-proxy's perfProbes. Edge-cached
 // for 5 minutes so page views don't each scan ClickHouse; any failure just hides the bars.
 async function servedFromPoints(plan: Plan): Promise<ProbePoint[] | null> {
@@ -67,7 +54,22 @@ async function servedFromPoints(plan: Plan): Promise<ProbePoint[] | null> {
 	}
 	return points;
 }
-const [enterprisePoints, freePoints] = !isMain ? [null, null] : await Promise.all([servedFromPoints('enterprise'), servedFromPoints('free')]);
+
+// Which Cloudflare city each plan reaches is for the main site; the others show only the probes.
+const [locations, steadyRows, colos, enterpriseRows, freeRows, enterprisePoints, freePoints] = await Promise.all([
+	getJson<LocationInfo>(`${API_URL}/v2/locations`, json => json.data),
+	!isMain ? getJson<JobLocation>(`${API_URL}/v2/jobs/${STEADY_JOB.job}/locations`, json => json.data) : [],
+	// Public /v2/colos is answered by the cf-colo-handler Worker ({ results }), but a subrequest from this
+	// Worker skips that route and reaches the .NET origin, which wraps the same items as { data }.
+	!isMain ? [] : getJson<ColoInfo>(`${API_URL}/v2/colos`, json => json.results ?? json.data),
+	!isMain ? [] : getJson<JobLocation>(`${API_URL}/v2/jobs/${ENTERPRISE_JOB}/locations`, json => json.data),
+	!isMain ? [] : getJson<JobLocation>(`${API_URL}/v2/jobs/${FREE_JOB}/locations`, json => json.data),
+	!isMain ? null : servedFromPoints('enterprise'),
+	!isMain ? null : servedFromPoints('free'),
+]);
+
+const coloIdToIATA = new Map<number, string>(colos.map(colo => [colo.ID, colo.IATA]));
+
 const enterpriseShares = enterprisePoints ? sharesByLocation(enterprisePoints, coloIdToIATA) : new Map<string, CityShare[]>();
 const freeShares = freePoints ? sharesByLocation(freePoints, coloIdToIATA) : new Map<string, CityShare[]>();
 

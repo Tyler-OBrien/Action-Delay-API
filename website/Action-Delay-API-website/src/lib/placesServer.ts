@@ -39,9 +39,10 @@ export async function placeTimes(kind: JobKind, job: string, from: number, to: n
   const { times, metric, requests } = FAMILIES[kind];
   return cached<PlaceTime[]>(`places/${kind}/${encodeURIComponent(job)}/${start}/${end}`, async () => {
     const name = JSON.stringify(job), counted = requests && end - start <= COUNTED_DAYS * DAY;
+    // 50 points, not 48: a day is a few minutes longer than 24 hours here, and half-hour points come from a prepared table
     const [data, known] = await Promise.all([
       graphql<{ times: { points: Row[] }; requests?: { points: Row[] } }>(`{
-        times: ${times}(${timeArgs(start, end)}, maxPoints:48, jobName:[${name}]) { points { locationName median${metric} p90${metric} } }
+        times: ${times}(${timeArgs(start, end)}, maxPoints:50, jobName:[${name}]) { points { locationName median${metric} p90${metric} } }
         ${counted ? `requests: ${requests}(${timeArgs(start, end)}, maxPoints:1, jobName:[${name}]) { points { locationName runStatus count } }` : ''}
       }`, 8000),
       knownPlaces(),

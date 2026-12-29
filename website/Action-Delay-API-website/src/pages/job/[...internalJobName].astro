@@ -7,6 +7,7 @@ import JobDetailHeader from '../../components/JobDetailHeader.astro';
 import JobTimeOfDay from '../../components/insights/JobTimeOfDay.jsx';
 import { jobStructured } from '../../lib/site';
 import HistoryTable from '../../components/HistoryTable.astro';
+import { early } from '../../lib/early';
 import { dailyHistory, withLatestMedian } from '../../lib/history';
 import Failures from '../../components/displays/Failures.jsx';
 import OverTime from '../../components/displays/OverTime.jsx';
@@ -27,6 +28,16 @@ interface Props {
 
 const { internalJobName } = Astro.params;
 
+const data = early(internalJobName ?? '', (name) => {
+	const propagates = PROPAGATION_DELAY_JOBS.has(name);
+	return Promise.all([
+		fetch(`${API_URL}/v1/quick/QuickAnalytics/` + name),
+		dailyHistory(name, 'job'),
+		propagates ? providerChanges(name) : [],
+		propagates ? placeTimesToday('job', name) : null,
+	]);
+});
+
 const jobResp = await fetch(`${API_URL}/v2/jobs/` + internalJobName);
 // A name the API doesn't know is a missing page, not an empty one
 if (jobResp.status === 404) return Astro.rewrite("/404");
@@ -39,12 +50,7 @@ if (!job) {
 if (!isMain && job.jobType && job.jobType !== DELAY_TYPE) return Astro.rewrite("/404");
 
 const propagates = PROPAGATION_DELAY_JOBS.has(job.internalJobName);
-const [quickAnalyticsResponse, history, elsewhere, places] = await Promise.all([
-	fetch(`${API_URL}/v1/quick/QuickAnalytics/` + (job?.internalJobName ?? job?.jobName)),
-	dailyHistory(job.internalJobName, 'job'),
-	propagates ? providerChanges(job.internalJobName) : [],
-	propagates ? placeTimesToday('job', job.internalJobName) : null,
-]);
+const [quickAnalyticsResponse, history, elsewhere, places] = await data(job.internalJobName);
 let quickAnalyticsData = [];
 if (quickAnalyticsResponse.ok) {
 	quickAnalyticsData = await quickAnalyticsResponse.json();

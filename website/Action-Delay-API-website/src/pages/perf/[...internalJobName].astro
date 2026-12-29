@@ -6,6 +6,7 @@ import type { Job } from '../../../models/cloudflare/job';
 import JobDetailHeader from '../../components/JobDetailHeader.astro';
 import { jobStructured } from '../../lib/site';
 import HistoryTable from '../../components/HistoryTable.astro';
+import { early } from '../../lib/early';
 import { dailyHistory, typicalTimes, withLatestMedian } from '../../lib/history';
 import Failures from '../../components/displays/Failures.jsx';
 import OverTime from '../../components/displays/OverTime.jsx';
@@ -28,6 +29,13 @@ interface Props {
 
 const { internalJobName } = Astro.params;
 
+const data = early(internalJobName ?? '', (name) => Promise.all([
+	typicalTimes('perf'),
+	dailyHistory(name, 'perf'),
+	placeTimesToday('perf', name),
+	sameTest(name).catch(() => null),
+]));
+
 const jobResp = await fetch(`${API_URL}/v2/jobs/` + internalJobName);
 // Until December 2026 Bunny's site had a page for every provider's tests; the main site has them
 if (SITE_KEY === "bunny" && jobResp.ok && !ownPerfTest(internalJobName ?? "")) return Astro.redirect(`${SITES[0].url}/perf/${internalJobName}/`, 301);
@@ -36,12 +44,7 @@ if (jobResp.status === 404 || !ownPerfTest(internalJobName ?? "")) return Astro.
 const job: Job = (await jobResp.json()).data;
 
 const stopped = isStopped(job);
-const [typical, history, places, same] = await Promise.all([
-	typicalTimes('perf'),
-	dailyHistory(job.internalJobName, 'perf'),
-	stopped ? null : placeTimesToday('perf', job.internalJobName),
-	stopped ? null : sameTest(job.internalJobName).catch(() => null),
-]);
+const [typical, history, places, same] = await data(job.internalJobName);
 const medians = typical.filter((row) => row.job_name.toLowerCase() === job.internalJobName.toLowerCase());
 
 // "Cloudflare · Workers · Code response · HTTPS": the service is the heading, the rest what sets this test apart

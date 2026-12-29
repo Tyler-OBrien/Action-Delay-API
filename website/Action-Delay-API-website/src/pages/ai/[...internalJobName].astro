@@ -4,8 +4,9 @@ import Hero from '../../components/Hero.astro';
 import Icon from '../../components/Icon.astro';
 import type { Job } from '../../../models/cloudflare/job';
 import JobDetailHeader from '../../components/JobDetailHeader.astro';
-import { jobStructured } from '../../lib/site';
+import { API_URL, jobStructured } from '../../lib/site';
 import HistoryTable from '../../components/HistoryTable.astro';
+import { early } from '../../lib/early';
 import { dailyHistory, typicalTimes, withLatestMedian } from '../../lib/history';
 import Failures from '../../components/displays/Failures.jsx';
 import OverTime from '../../components/displays/OverTime.jsx';
@@ -22,39 +23,33 @@ interface Props {
 
 const { internalJobName } = Astro.params;
 
-const jobResp = await fetch("https://delay.cloudflare.chaika.me/v2/jobs/" + internalJobName);
+// The share of requests that worked in the last 24 hours, for the chip at the top. Left out when it can't be read.
+async function successOf(name: string): Promise<number | null> {
+	const now = Date.now(), dayAgo = now - 24 * 60 * 60 * 1000;
+	try {
+		const response = await fetch(`${API_URL}/v2/jobs/${encodeURIComponent(name)}/successrate?StartDateTime=${new Date(dayAgo).toISOString()}&EndDateTime=${new Date(now).toISOString()}`);
+		return response.ok ? (await response.json())?.data?.successRate ?? null : null;
+	} catch {
+		return null;
+	}
+}
+
+const data = early(internalJobName ?? '', (name) => Promise.all([
+	typicalTimes('ai'),
+	dailyHistory(name, 'ai'),
+	aiStats(),
+	placeTimesToday('ai', name),
+	successOf(name),
+]));
+
+const jobResp = await fetch(`${API_URL}/v2/jobs/` + internalJobName);
 // A name the API doesn't know is a missing page, not an empty one
 if (jobResp.status === 404) return Astro.rewrite("/404");
 const job: Job = (await jobResp.json()).data;
 
 const stopped = isStopped(job);
-const [typical, history, stats, places] = await Promise.all([
-	typicalTimes('ai'),
-	dailyHistory(job.internalJobName, 'ai'),
-	aiStats(),
-	stopped ? null : placeTimesToday('ai', job.internalJobName),
-]);
+const [typical, history, stats, places, successRate] = await data(job.internalJobName);
 const medians = typical.filter((row) => row.job_name.toLowerCase() === job.internalJobName.toLowerCase());
-
-const enc = job.internalJobName.replaceAll("/", "%2F");
-
-// 24h success rate for the header chip. Gracefully omitted if the endpoint
-// isn't available yet (pre-deploy) or returns no data.
-let successRate: number | null = null;
-try {
-	const now = new Date();
-	const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-	const srResp = await fetch(
-		`https://delay.cloudflare.chaika.me/v2/jobs/${enc}/successrate` +
-		`?StartDateTime=${dayAgo.toISOString()}&EndDateTime=${now.toISOString()}`
-	);
-	if (srResp.ok) {
-		const sr = (await srResp.json())?.data;
-		if (sr && sr.successRate != null) successRate = sr.successRate;
-	}
-} catch {
-	// leave successRate null
-}
 ---
 
 <BaseLayout title={job?.jobName ?? ""} description={withLatestMedian(job?.jobDescription, history)} structured={jobStructured({ name: "AI Models", path: "/ai/" }, job, Astro.url.pathname)}>
