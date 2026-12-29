@@ -10,7 +10,7 @@
   "editable": true,
   "refresh": "",
   "time": {
-    "from": "now-24h",
+    "from": "now-14d",
     "to": "now"
   },
   "timezone": "",
@@ -26,6 +26,52 @@
           "value": ""
         },
         "options": []
+      },
+      {
+        "name": "route",
+        "label": "Its address",
+        "type": "query",
+        "datasource": {
+          "type": "victoriametrics-logs-datasource",
+          "uid": "action-delay-api-spans"
+        },
+        "query": {
+          "type": "fieldValue",
+          "field": "span_attr:http.route",
+          "query": "trace_id:=\"$trace\" kind:=2",
+          "limit": 1,
+          "refId": "v"
+        },
+        "definition": "",
+        "refresh": 2,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "hide": 2
+      },
+      {
+        "name": "asked",
+        "label": "What it asked",
+        "type": "query",
+        "datasource": {
+          "type": "victoriametrics-logs-datasource",
+          "uid": "action-delay-api-spans"
+        },
+        "query": {
+          "type": "fieldValue",
+          "field": "span_attr:adp.asked",
+          "query": "trace_id:=\"$trace\" kind:=2",
+          "limit": 1,
+          "refId": "v"
+        },
+        "definition": "",
+        "refresh": 2,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "current": {},
+        "hide": 2
       }
     ]
   },
@@ -69,7 +115,7 @@
             "uid": "action-delay-api-spans"
           },
           "refId": "A",
-          "expr": "trace_id:=\"$trace\" kind:=2 | fields _time, \"span_attr:url.path\", \"resource_attr:host.name\", \"span_attr:http.response.status_code\", duration, trace_id, status_message",
+          "expr": "trace_id:=\"$trace\" kind:=2 | copy \"span_attr:adp.asked\" asked | format if (asked:* \"span_attr:http.route\":=\"/\") \"SQL: <asked>\" as \"span_attr:url.path\" | format if (asked:* \"span_attr:http.route\":!=\"/\") \"GraphQL: <asked>\" as \"span_attr:url.path\" | fields _time, \"span_attr:url.path\", \"resource_attr:host.name\", \"span_attr:http.response.status_code\", duration, trace_id, status_message",
           "editorMode": "code",
           "queryType": "instant",
           "maxLines": 100
@@ -125,7 +171,7 @@
           "custom": {
             "filterable": false
           },
-          "noValue": "No request with this ID in the chosen time"
+          "noValue": "No request with this ID in the last 14 days"
         },
         "overrides": [
           {
@@ -259,6 +305,384 @@
       "gridPos": {
         "x": 0,
         "y": 4,
+        "w": 4,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "Took",
+      "description": "",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "action-delay-api-spans"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "action-delay-api-spans"
+          },
+          "refId": "A",
+          "expr": "trace_id:=\"$trace\" kind:=2 | stats max(duration) n",
+          "editorMode": "code",
+          "queryType": "stats"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ns",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "–",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "gridPos": {
+        "x": 4,
+        "y": 4,
+        "w": 4,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "In ClickHouse",
+      "description": "Steps that ran at the same time are added up.",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "action-delay-api-spans"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "action-delay-api-spans"
+          },
+          "refId": "A",
+          "expr": "trace_id:=\"$trace\" kind:=3 \"span_attr:db.system.name\":=clickhouse | stats sum(duration) n",
+          "editorMode": "code",
+          "queryType": "stats"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ns",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "–",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "gridPos": {
+        "x": 8,
+        "y": 4,
+        "w": 4,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "In Postgres",
+      "description": "Steps that ran at the same time are added up.",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "action-delay-api-spans"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "action-delay-api-spans"
+          },
+          "refId": "A",
+          "expr": "trace_id:=\"$trace\" kind:=3 \"span_attr:db.system.name\":=postgresql | stats sum(duration) n",
+          "editorMode": "code",
+          "queryType": "stats"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ns",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "–",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 4,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "Usually",
+      "description": "Half of all requests to this address in the last day were answered within this time. For the ClickHouse proxy: with the same question.",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "action-delay-api-spans"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "action-delay-api-spans"
+          },
+          "refId": "A",
+          "expr": "kind:=2 \"span_attr:http.route\":=\"$route\" \"span_attr:adp.asked\":=\"$asked\" _time:1d | stats quantile(0.5, duration) n",
+          "editorMode": "code",
+          "queryType": "stats"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ns",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "–",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 6,
+      "gridPos": {
+        "x": 16,
+        "y": 4,
+        "w": 4,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "95 of 100",
+      "description": "95 of 100 requests to this address in the last day were answered within this time. For the ClickHouse proxy: with the same question.",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "action-delay-api-spans"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "action-delay-api-spans"
+          },
+          "refId": "A",
+          "expr": "kind:=2 \"span_attr:http.route\":=\"$route\" \"span_attr:adp.asked\":=\"$asked\" _time:1d | stats quantile(0.95, duration) n",
+          "editorMode": "code",
+          "queryType": "stats"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ns",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "–",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 7,
+      "gridPos": {
+        "x": 20,
+        "y": 4,
+        "w": 4,
+        "h": 4
+      },
+      "type": "stat",
+      "title": "Requests a day",
+      "description": "To this address. Click for all of them. For the ClickHouse proxy: with the same question.",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "action-delay-api-spans"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "action-delay-api-spans"
+          },
+          "refId": "A",
+          "expr": "kind:=2 \"span_attr:http.route\":=\"$route\" \"span_attr:adp.asked\":=\"$asked\" _time:1d | stats count() n",
+          "editorMode": "code",
+          "queryType": "stats"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "–",
+          "decimals": 0,
+          "links": [
+            {
+              "title": "Details",
+              "url": "/d/adp-traces?var-address=${route}"
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 8,
+      "gridPos": {
+        "x": 0,
+        "y": 8,
         "w": 24,
         "h": 14
       },
@@ -286,12 +710,12 @@
       "options": {}
     },
     {
-      "id": 3,
+      "id": 9,
       "gridPos": {
         "x": 0,
-        "y": 18,
+        "y": 22,
         "w": 24,
-        "h": 9
+        "h": 10
       },
       "type": "table",
       "title": "Database steps",
@@ -422,6 +846,235 @@
                   "type": "auto",
                   "wrapText": true
                 }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Error"
+            },
+            "properties": [
+              {
+                "id": "noValue",
+                "value": "–"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 10,
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 10
+      },
+      "type": "table",
+      "title": "The slowest requests to the same address",
+      "description": "In the last day. Click one to open it. For the ClickHouse proxy: with the same question.",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "action-delay-api-spans"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "action-delay-api-spans"
+          },
+          "refId": "A",
+          "expr": "kind:=2 \"span_attr:http.route\":=\"$route\" \"span_attr:adp.asked\":=\"$asked\" _time:1d | sort by (duration desc) limit 20 | copy \"span_attr:adp.asked\" asked | format if (asked:* \"span_attr:http.route\":=\"/\") \"SQL: <asked>\" as \"span_attr:url.path\" | format if (asked:* \"span_attr:http.route\":!=\"/\") \"GraphQL: <asked>\" as \"span_attr:url.path\" | fields _time, \"span_attr:url.path\", \"resource_attr:host.name\", \"span_attr:http.response.status_code\", duration, trace_id",
+          "editorMode": "code",
+          "queryType": "instant",
+          "maxLines": 100
+        }
+      ],
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": true,
+            "keepTime": true
+          }
+        },
+        {
+          "id": "convertFieldType",
+          "options": {
+            "conversions": [
+              {
+                "targetField": "duration",
+                "destinationType": "number"
+              }
+            ]
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {
+              "Time": 0,
+              "span_attr:url.path": 1,
+              "resource_attr:host.name": 2,
+              "span_attr:http.response.status_code": 3,
+              "duration": 4,
+              "trace_id": 5
+            },
+            "renameByName": {
+              "span_attr:url.path": "Address",
+              "resource_attr:host.name": "Server",
+              "span_attr:http.response.status_code": "Status",
+              "duration": "Took",
+              "trace_id": "Trace"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Took",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": false
+          },
+          "noValue": "Nothing in this time"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Time"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              },
+              {
+                "id": "unit",
+                "value": "time:MMM D, HH:mm:ss"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Server"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^action-delay-api(:.*)?$",
+                      "result": {
+                        "text": "US",
+                        "index": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^action-delay-api-nl.*",
+                      "result": {
+                        "text": "NL",
+                        "index": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^sgp.*",
+                      "result": {
+                        "text": "Singapore",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Took"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ns"
+              },
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 65
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Address"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open this request",
+                    "url": "/d/adp-trace?var-trace=${__data.fields.Trace}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Trace"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom.viz",
+                "value": true
               }
             ]
           },
