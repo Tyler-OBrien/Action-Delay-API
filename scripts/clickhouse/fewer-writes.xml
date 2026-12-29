@@ -1,0 +1,23 @@
+<clickhouse>
+    <!--
+        On each main server as /etc/clickhouse-server/config.d/zz_fewer_writes.xml. Needs a restart, which takes a few seconds.
+
+        Every insert here is a handful of rows and makes a small piece. By default ClickHouse soon merges it into a
+        neighbour of 100,000 rows and more, so most of what it wrote was the same old rows again: about ten times as
+        much as with these three. Now it waits until there are 20 pieces.
+
+        All three are needed. With only the first, pieces over 10 MB or older than ten minutes are still merged one
+        at a time, and it wrote more than before.
+
+        The tables that existed on 2026-12-29 also have the three set on themselves (ALTER TABLE ... MODIFY SETTING),
+        which goes before this file. To change a number, change it there too, or RESET SETTING.
+    -->
+    <merge_tree>
+        <merge_selector_small_parts_min_count>20</merge_selector_small_parts_min_count>
+        <merge_selector_small_parts_threshold>1000000000000</merge_selector_small_parts_threshold>
+        <merge_selector_small_parts_max_age>100000000</merge_selector_small_parts_max_age>
+    </merge_tree>
+
+    <!-- Nobody reads it, and it was rewritten eight times a minute. -->
+    <asynchronous_insert_log remove="1"/>
+</clickhouse>

@@ -111,7 +111,7 @@ All config lives under `"Base"` in `appsettings.json`. Each job type has its own
 ### Data Storage
 
 - **PostgreSQL** (via EF Core + Npgsql): Stores `JobData` (per-job run status/timing) and `JobDataLocation` (per-location run status). Migrations are in `Migrations/`.
-- **ClickHouse**: Time-series storage for historical run data. `ClickHouseService` is split into partial classes: `.Insert.cs`, `.QuickAnalytics.cs`, `.SmartAnalytics.cs`, `.CompatAnalytics.cs`, `.Sync.cs`. Can optionally forward data to ClickHouse via NATS (`SendClickhouseResultsToNATS`).
+- **ClickHouse**: Time-series storage for historical run data. `ClickHouseService` is split into partial classes: `.Insert.cs`, `.QuickAnalytics.cs`, `.SmartAnalytics.cs`, `.CompatAnalytics.cs`, `.Sync.cs`. Can optionally forward data to ClickHouse via NATS (`SendClickhouseResultsToNATS`). The servers' own settings are in `scripts/clickhouse`: pieces are merged 20 at a time, because one at a time rewrote the large ones all day.
 
 #### Saving to Postgres
 
