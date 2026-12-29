@@ -1,10 +1,9 @@
 {
 	"dependencies": {
-		"@microlabs/otel-cf-workers": "^1.0.0-rc.52",
 		"flareutils": "^0.4.0",
 		"toucan-js": "^3.4.0"
 	},
 	"devDependencies": {
-		"wrangler": "^4.148.0"
+		"wrangler": "^4.177.0"
 	}
 }
