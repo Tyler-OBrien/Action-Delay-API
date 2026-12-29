@@ -5,6 +5,8 @@ package ingest
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,7 +21,6 @@ import (
 	"github.com/klauspost/compress/zstd"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
-	"github.com/nats-io/nuid"
 
 	"action-delay-api/internal/clickhouse"
 	"action-delay-api/internal/db"
@@ -161,6 +162,7 @@ func (w *Writer) publish(ctx context.Context, table string, rows [][]byte) error
 		header["Stream-Only"] = []string{"1"} // see clickhouse-sync's StreamOnlyHeader
 	}
 	answers := make([]jetstream.PubAckFuture, len(rows))
+	sent := map[string]int{}
 	for i, row := range rows {
 		payload, err := json.Marshal(struct {
 			TableName string
@@ -170,7 +172,7 @@ func (w *Writer) publish(ctx context.Context, table string, rows [][]byte) error
 			return err
 		}
 		message := &nats.Msg{Subject: "clickhouse." + table, Header: maps.Clone(header), Data: encoder.EncodeAll(payload, nil)}
-		if answers[i], err = w.nats.PublishMsgAsync(message, jetstream.WithMsgID(nuid.Next())); err != nil {
+		if answers[i], err = w.nats.PublishMsgAsync(message, jetstream.WithMsgID(rowID(table, row, sent))); err != nil {
 			return fmt.Errorf("publish to %s: %w", message.Subject, err)
 		}
 	}
@@ -184,6 +186,16 @@ func (w *Writer) publish(ctx context.Context, table string, rows [][]byte) error
 		}
 	}
 	return nil
+}
+
+// rowID names a row by what is in it. A sender that did not get our answer posts its rows again, and
+// NATS (for two minutes) and clickhouse-sync (for the last 25,000 rows or more) leave out an id they
+// know. sent counts the equal rows of one post, which are all kept.
+func rowID(table string, row []byte, sent map[string]int) string {
+	hash := sha256.Sum256(append([]byte(table+"\n"), row...))
+	id := hex.EncodeToString(hash[:16])
+	sent[id]++
+	return id + "-" + strconv.Itoa(sent[id])
 }
 
 var encoder = func() *zstd.Encoder {

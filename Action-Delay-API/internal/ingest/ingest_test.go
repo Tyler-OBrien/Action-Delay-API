@@ -68,6 +68,22 @@ func (f *fakeStream) PublishMsgAsync(message *nats.Msg, _ ...jetstream.PublishOp
 	return stored{}, nil
 }
 
+// The id decides what NATS and clickhouse-sync take for a row they have already.
+func TestRowID(t *testing.T) {
+	post := func(table string, rows ...string) []string {
+		sent, ids := map[string]int{}, []string{}
+		for _, row := range rows {
+			ids = append(ids, rowID(table, []byte(row), sent))
+		}
+		return ids
+	}
+	first := post("cron", `{"a":1}`, `{"a":2}`, `{"a":1}`)
+	assert.Equal(t, first, post("cron", `{"a":1}`, `{"a":2}`, `{"a":1}`), "the same post again")
+	assert.NotEqual(t, first[0], first[1])
+	assert.NotEqual(t, first[0], first[2], "equal rows of one post are all kept")
+	assert.NotEqual(t, first[0], post("yabs_results", `{"a":1}`)[0])
+}
+
 func TestStreamOnly(t *testing.T) {
 	database := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.NotContains(t, r.URL.RawQuery, "INSERT", "nothing is written from here")
