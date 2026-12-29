@@ -9,7 +9,7 @@ DS = {"type": "prometheus", "uid": "${datasource}"}
 SEL = 'runner=~"$runner"'
 TSEL = SEL + ',table=~"$table"'
 # One fixed color per host, wherever it appears. Status colors are kept for the status tiles.
-RUNNER_COLORS = {"AMS": "#5794F2", "SIN": "#E0752D"}
+RUNNER_COLORS = {"AMS": "#5794F2", "SIN": "#E0752D", "PDX": "#B877D9"}
 OK, WARN, BAD = "green", "#E0B400", "red"
 
 panels, next_id, y = [], [1], [0]
@@ -98,8 +98,8 @@ series("Errors by kind", "Per interval. fetch: NATS did not answer. insert: Clic
 series("Seconds since each host's workers last heard from NATS", "The slowest table's worker on each host. Flat and under about 15 is healthy; a ramp is a stopped worker.",
        [target('max by (runner) (time() - clickhouse_sync_last_fetch_timestamp_seconds{%s})' % TSEL, "{{runner}}")], "s", 12, w=6)
 series("NATS connection", "1 is connected. Reconnects are counted in the table below the chart.",
-       [target('clickhouse_sync_nats_connected{%s}' % SEL, "{{runner}}"),
-        target('increase(clickhouse_sync_nats_reconnects_total{%s}[$__rate_interval]) > 0' % SEL, "{{runner}} reconnects", ref="B")], "short", 18, w=6, legend_calcs=("lastNotNull", "sum"))
+       [target('clickhouse_sync_nats_connected{%s}' % SEL, "{{runner}} to {{nats}}"),
+        target('increase(clickhouse_sync_nats_reconnects_total{%s}[$__rate_interval]) > 0' % SEL, "{{runner}} to {{nats}}, reconnects", ref="B")], "short", 18, w=6, legend_calcs=("lastNotNull", "sum"))
 y[0] += 8
 
 # ---- Which table?

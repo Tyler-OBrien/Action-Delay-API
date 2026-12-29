@@ -4,8 +4,8 @@ groups:
 
   rules:
 
-    # clickhouse-sync copies the rows Core publishes on NATS into ClickHouse on the AMS
-    # and SIN core hosts. In normal running a consumer's backlog is 0 and peaks at a few thousand.
+    # clickhouse-sync inserts the rows Core and the API publish on NATS into ClickHouse, on all three core hosts.
+    # Nothing else writes there. In normal running a consumer's backlog is 0 and peaks at a few thousand.
     - alert: ClickhouseSyncBacklog
       expr: 'jetstream_consumer_num_pending{stream_name=~"clickhouse_.*"} > 20000'
       for: 10m
@@ -13,19 +13,19 @@ groups:
         severity: warning
       annotations:
         summary: ClickHouse sync is behind ({{ $labels.consumer_name }})
-        description: "{{ $value }} rows are waiting for {{ $labels.consumer_name }} and have been for 10 minutes. Consumers ending in -AMS are read by action-delay-api-clickhouse-sync-go on the AMS core host, -SIN on the SIN one. Check that unit and ClickHouse on that host."
+        description: "{{ $value }} rows are waiting for {{ $labels.consumer_name }} and have been for 10 minutes. Consumers ending in -AMS are read by action-delay-api-clickhouse-sync-go on the AMS core host, -PDX on the main host, -SIN on the SIN one. Check that unit and ClickHouse on that host."
 
     # A row ClickHouse refuses is never acknowledged, so NATS keeps delivering it again.
     - alert: ClickhouseSyncRowStuck
       expr: 'jetstream_consumer_num_redelivered{stream_name=~"clickhouse_.*"} > 0'
-      for: 15m
+      for: 5m
       labels:
         severity: warning
       annotations:
-        summary: ClickHouse sync cannot insert a row ({{ $labels.consumer_name }})
-        description: "{{ $value }} rows for {{ $labels.consumer_name }} have been delivered more than once for 15 minutes. The reason is in the journal of action-delay-api-clickhouse-sync-go on that host (-AMS or -SIN): look for 'Failure to write a row to Clickhouse'."
+        summary: Rows have been waiting for ClickHouse for 5 minutes ({{ $labels.consumer_name }})
+        description: "{{ $value }} rows for {{ $labels.consumer_name }} could not be inserted for 5 minutes and are waiting in the stream: ClickHouse is down there, or refuses them. The reason is in the journal of action-delay-api-clickhouse-sync-go on that host (-AMS, -SIN or -PDX): look for 'Failure to write'."
 
-    # clickhouse-sync's own metrics (port 9469 on both hosts).
+    # clickhouse-sync's own metrics (port 9469 on all three hosts).
     # This is the only check that sees the service on the SIN host, which has no node exporter here.
     - alert: ClickhouseSyncNotScraped
       expr: 'up{job="clickhouse-sync"} == 0'

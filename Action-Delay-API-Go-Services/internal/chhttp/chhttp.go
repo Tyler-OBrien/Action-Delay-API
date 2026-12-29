@@ -40,12 +40,17 @@ func (e *StatusError) Error() string {
 // Insert sends rows, one JSON object a line, into table. ClickHouse converts each value to its
 // column's type. Dates may be ISO 8601 ("2026-12-12T01:41:05.8911139Z"), a column missing from a
 // row gets its default, and a key that is not a column is an error.
+//
+// async_insert is off, because the rows were gathered before they came here. With it, ClickHouse
+// holds them for a moment first, and when it is stopped just then it stores them without
+// answering, so that they are sent again and stored twice.
 func (c *Client) Insert(ctx context.Context, table string, rows []byte) error {
 	parameters := url.Values{
 		"database":                         {c.Settings.Database},
 		"query":                            {"INSERT INTO `" + table + "` FORMAT JSONEachRow"},
 		"date_time_input_format":           {"best_effort"},
 		"input_format_skip_unknown_fields": {"0"},
+		"async_insert":                     {"0"},
 	}
 	_, err := c.post(ctx, c.Settings.URL()+"?"+parameters.Encode(), bytes.NewReader(rows))
 	return err

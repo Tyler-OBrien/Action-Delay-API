@@ -1,6 +1,6 @@
-// Package chsync copies rows from NATS JetStream into this host's ClickHouse. Core publishes each
-// row it writes to its own ClickHouse on subject clickhouse.<table>; every other core host runs
-// this service with a durable consumer per table and inserts the rows locally.
+// Package chsync copies rows from NATS JetStream into this host's ClickHouse. Core and the REST API
+// publish every row on subject clickhouse.<table> of the NATS server next to them; every core host
+// runs this service with a durable consumer per table and server, and inserts the rows locally.
 //
 // A message is acknowledged only after ClickHouse accepted its row, so a row that cannot be
 // inserted is delivered again (after the consumer's ack wait, 20 or 30 seconds) until it can.
@@ -32,7 +32,14 @@ type Message interface {
 	Ack() error
 	// Published is when the message was stored in the stream; zero if unknown.
 	Published() time.Time
+	// StreamOnly reports whether the sender wrote the row nowhere else (see StreamOnlyHeader).
+	StreamOnly() bool
 }
+
+// StreamOnlyHeader is set on the rows of a program that leaves all writing to this service
+// (ClickhouseOnlyThroughNATS in its settings). Other programs also write the row to one server's
+// ClickHouse themselves, and that server must not insert it a second time.
+const StreamOnlyHeader = "Stream-Only"
 
 // ConsumerState is what the log line reports about the consumer. It is read every StateEvery, so
 // the numbers in a log line can be that old.
@@ -45,7 +52,8 @@ type ConsumerState struct {
 // Consumer is a table's durable pull consumer. It keeps a pull open with NATS, so rows arrive as
 // Core publishes them and wait in a small buffer until Next hands them out.
 type Consumer interface {
-	// Next waits up to wait for the next message. No message in that time is (nil, nil).
+	// Next waits up to wait for the next message. No message in that time, or before ctx ends, is
+	// (nil, nil).
 	Next(ctx context.Context, wait time.Duration) (Message, error)
 	// Reset throws away the messages that have arrived but were not handed out yet. They were
 	// not acknowledged, so NATS delivers them again after the consumer's ack wait.
@@ -202,6 +210,9 @@ func (w *Worker) RunOnce(ctx context.Context) bool {
 		}
 		messages = append(messages, next)
 	}
+	// From here on a stop waits: an insert that is cut off may have gone in, and its rows would
+	// come back and be stored twice.
+	ctx = context.WithoutCancel(ctx)
 	columns, err := w.columnTypes(ctx)
 	if err != nil {
 		w.Metrics.failed(w.Table, ErrColumns)
@@ -277,9 +288,6 @@ func (w *Worker) insert(ctx context.Context, lines [][]byte, messages []Message)
 	w.columnsRead = time.Time{} // the table may have changed: read its columns again next time
 	var inserted []Message
 	for i, line := range lines {
-		if ctx.Err() != nil {
-			break
-		}
 		if err := w.Database.Insert(ctx, w.Table, line); err != nil {
 			w.Metrics.failed(w.Table, ErrRow)
 			w.Logger.Error("Failure to write a row to Clickhouse, it stays in the stream", "table", w.Table,
@@ -331,9 +339,11 @@ var zstdReader = func() *zstd.Decoder {
 // Decode turns a message into one line of JSONEachRow for its table. Core sends
 // {"TableName": "...", "Data": {column: value, ...}} compressed with zstd.
 //
-// ClickHouse converts the values itself, with one exception it refuses: a number with a fraction
-// for an integer column (yabs_results sends "freq": 2549.998 for a UInt32). Those are rounded
-// here, to the nearest whole number with halves going to the even one, as .NET's Convert did.
+// ClickHouse converts the values itself, with two exceptions it refuses. A number with a fraction
+// for an integer column (yabs_results sends "freq": 2549.998 for a UInt32) is rounded here, to the
+// nearest whole number with halves going to the even one, as .NET's Convert did. A negative number
+// for an unsigned column wraps around, as Core's own writes do: colo_id is -1 without a data
+// center, and the US server's column is a UInt32.
 func Decode(data []byte, table string, columns map[string]string) ([]byte, error) {
 	if bytes.HasPrefix(data, zstdMagic) {
 		plain, err := zstdReader.DecodeAll(data, nil)
@@ -357,9 +367,16 @@ func Decode(data []byte, table string, columns map[string]string) ([]byte, error
 		return nil, errors.New("Data is not an object")
 	}
 	for name, value := range row {
-		if isInteger(columns[name]) {
-			if rounded, changed := roundNumber(value); changed {
-				row[name] = rounded
+		bits, unsigned := integerType(columns[name])
+		if bits == 0 {
+			continue
+		}
+		if rounded, changed := roundNumber(value); changed {
+			value, row[name] = rounded, rounded
+		}
+		if unsigned {
+			if wrapped, changed := wrapNegative(value, bits); changed {
+				row[name] = wrapped
 			}
 		}
 	}
@@ -383,23 +400,40 @@ func Decode(data []byte, table string, columns map[string]string) ([]byte, error
 	return line.Bytes(), nil
 }
 
-// isInteger reports whether a ClickHouse type is an integer, looking through Nullable and
-// LowCardinality.
-func isInteger(columnType string) bool {
+// integerType returns how many bits a ClickHouse integer type has and whether it is unsigned,
+// looking through Nullable and LowCardinality. It is 0 for a type that is not an integer.
+func integerType(columnType string) (bits int, unsigned bool) {
 	for _, wrapper := range []string{"Nullable(", "LowCardinality("} {
-		if strings.HasPrefix(columnType, wrapper) {
-			return isInteger(strings.TrimSuffix(strings.TrimPrefix(columnType, wrapper), ")"))
+		if inner, found := strings.CutPrefix(columnType, wrapper); found {
+			return integerType(strings.TrimSuffix(inner, ")"))
 		}
 	}
-	rest, found := strings.CutPrefix(columnType, "UInt")
-	if !found {
-		rest, found = strings.CutPrefix(columnType, "Int")
+	rest, unsigned := strings.CutPrefix(columnType, "UInt")
+	if !unsigned {
+		var signed bool
+		if rest, signed = strings.CutPrefix(columnType, "Int"); !signed {
+			return 0, false
+		}
 	}
-	if !found {
-		return false
+	bits, err := strconv.Atoi(rest)
+	if err != nil {
+		return 0, false
 	}
-	_, err := strconv.Atoi(rest)
-	return err == nil
+	return bits, unsigned
+}
+
+// wrapNegative rewrites a negative whole number as the one an unsigned column of up to 64 bits
+// stores for it.
+func wrapNegative(value json.RawMessage, bits int) (json.RawMessage, bool) {
+	text := string(bytes.TrimSpace(value))
+	if !strings.HasPrefix(text, "-") || bits > 64 {
+		return value, false
+	}
+	number, err := strconv.ParseInt(text, 10, 64)
+	if err != nil {
+		return value, false
+	}
+	return json.RawMessage(strconv.FormatUint(uint64(number)<<(64-bits)>>(64-bits), 10)), true
 }
 
 // roundNumber rewrites a JSON number that has a fraction or an exponent as a whole number.

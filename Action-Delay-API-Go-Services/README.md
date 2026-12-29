@@ -10,7 +10,7 @@ and is installed as a second unit so that going back is starting the old one.
 | `pages-banned-domain` | `PagesBannedDomain` (.NET 8, own repo) | Live on the main host since 2026-12-12 |
 | `internal-monitoring` | `utils/Action-Delay-Api-Internal-Monitoring` (.NET 10) | Live on the SIN and AMS core hosts since 2026-12-12 |
 | `incident-monitoring` | `utils/Action-Delay-Api-Incidient-Monitoring-v2` (.NET) | Live on the main host since 2026-12-12 |
-| `clickhouse-sync` | `Action-Delay-API-Clickhouse-Worker` (.NET) | Live on the SIN and AMS core hosts since 2026-12-12 |
+| `clickhouse-sync` | `Action-Delay-API-Clickhouse-Worker` (.NET) | Live on the SIN and AMS core hosts since 2026-12-12, on the main host since 2026-12-29 |
 | `bunny-machine-stats` | `utils/Action-Delay-API-Bunny-Machine-Stats` (.NET) | Live (cron) since 2026-12-11 |
 | `looking-glass` | nothing; new | Live on the AMS core host since 2026-12-22 |
 
@@ -312,18 +312,26 @@ Run on one host only: two copies would open and close each other's incidents.
 
 ## clickhouse-sync
 
-Runs on the core hosts that keep their own copy of ClickHouse (`SIN` and
-`AMS`). Core publishes every row it writes to its own ClickHouse on the
-NATS subject `clickhouse.<table>`, compressed with zstd, as
+Runs on every core host and is the only thing that writes to ClickHouse there. The runners are
+`PDX` (the main host), `AMS` and `SIN`. Core and the REST API publish every row on the
+NATS subject `clickhouse.<table>` of the NATS server next to them, compressed with zstd, as
 `{"TableName": "job_runs", "Data": {"job_name": "dns", "run_time": "2026-12-12T01:41:05.89Z", …}}`.
-For each table in `TablesToSync` this service keeps a pull open on the durable consumer
+For each NATS server, and each table in `TablesToSync`, this service keeps a pull open on the durable consumer
 `clickhouse-<table>-<RunnerName>` on stream `clickhouse_<table>`. When a row arrives it gathers
 the rows that follow within five seconds, or until there are 500, inserts them into the local table
 in one statement, and only then acknowledges them.
 
+While ClickHouse is down the rows wait in the stream, up to 20 million a table: about two days of performance
+results, longer for the rest.
+
 It reads `/opt/action-delay-api-clickhouse-sync/appsettings.json`: `Base.RunnerName`,
-`Base.NATSConnectionURL`, `Base.ClickhouseConnectionString`, `Base.TablesToSync`,
-`Base.SENTRY_DSN`.
+`Base.NATSConnectionURLs` (every server to read from), `Base.ClickhouseConnectionString`, `Base.TablesToSync`,
+`Base.SENTRY_DSN`, `Base.OnlyStreamOnlyRows`.
+
+**Rows are inserted once.** Core and the API run with `ClickhouseOnlyThroughNATS`: they write nowhere else, and mark their
+rows with the header `Stream-Only`. Without that setting they also write to the main host's ClickHouse themselves.
+The main host has `OnlyStreamOnlyRows`, so it skips rows without the mark, and a program can be switched to either way,
+or back to an older version, without a missing or double row. The other hosts take every row.
 
 Kept from the .NET service: the stream, subject and consumer names, so it continues from the
 same position; at most 500 rows an insert; acknowledging after the insert; the log line
@@ -357,6 +365,11 @@ for the same time windows.
   rows are dropped unacknowledged and NATS delivers them again after the consumer's ack wait
   (20 or 30 seconds). Otherwise a row could wait past its ack wait, be delivered a second time,
   and be inserted twice.
+- **A stop waits for the insert in hand** (since 0.10.0), and inserts are not ClickHouse's async ones. When an insert is cut
+  off, or ClickHouse is stopped while it holds an async one, the rows go in without an answer, are delivered again and
+  stored twice. In a trial with six restarts of ClickHouse that was 2,516 rows, and none without async inserts.
+- **A negative number for an unsigned column wraps around**, as Core's own writes did: `colo_id` is -1 without a data center,
+  and the main host's column is a `UInt32`.
 - **The consumer's state is read every 15 seconds**, beside the loop, instead of before every
   fetch. `Ack pending`, `NumRedelivered` and `num pending` in a log line can be that old.
 - **One insert per fetch.** The .NET service made one insert per distinct set of columns in the
@@ -372,7 +385,7 @@ for the same time windows.
   settings on every start (create or update). This looks them up and creates one only if it is
   missing. The live consumers differ: an ack wait of 20 seconds on AMS (as the .NET source
   says) and 30 on SIN. Both stay as they are; a new consumer is created with 30.
-- **One NATS connection** for all tables instead of one per table.
+- **One NATS connection** a server for all tables instead of one per table.
 - **A key that is not a column** is still an error, and the row stays in the stream until the
   table has the column. The error now comes from ClickHouse.
 - **Sentry gets warnings too** (lost acks, NATS disconnects), not only errors.
@@ -399,12 +412,12 @@ If the port cannot be used the service logs that and syncs without metrics.
 | `clickhouse_sync_nats_connected`, `clickhouse_sync_nats_reconnects_total` | the NATS connection |
 | `clickhouse_sync_build_info{version,goversion}` | what is running |
 
-Every series also has `runner` (`AMS`, `SIN`). Go's and the process's own metrics (memory, CPU,
+Every series also has `runner` (`PDX`, `AMS`, `SIN`), and all but the last `nats`, the server the rows come from. Go's and the process's own metrics (memory, CPU,
 goroutines) are included. The oldest row of a batch normally waits five seconds plus the trip from NATS.
 
 On the main host:
 
-- VictoriaMetrics scrapes both hosts: job `clickhouse-sync` in
+- VictoriaMetrics scrapes all three hosts: job `clickhouse-sync` in
   `/opt/victoriametrics/config/prometheus.yml`.
 - Grafana dashboard "ClickHouse Sync" (`/d/clickhouse-sync`, folder "Action Delay services"). It
   is a file: `deploy/grafana/clickhouse-sync.json`, written by
@@ -416,7 +429,7 @@ On the main host:
 
 ### Install and roll back
 
-Canary on the SIN host, then AMS. Both units use the same consumers, so
+Canary on the SIN host, then AMS, then the main host. Both units use the same consumers, so
 switching in either direction loses nothing; rows in flight at the moment of the switch can be
 inserted twice, as on any restart of the .NET service.
 

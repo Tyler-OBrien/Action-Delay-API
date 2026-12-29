@@ -108,13 +108,35 @@ func TestDecodeRefusals(t *testing.T) {
 	}
 }
 
-func TestIsInteger(t *testing.T) {
-	for _, columnType := range []string{"UInt8", "UInt16", "UInt32", "UInt64", "Int32", "Int64", "Nullable(Int32)", "LowCardinality(UInt16)", "LowCardinality(Nullable(UInt8))"} {
-		assert.True(t, isInteger(columnType), columnType)
+func TestIntegerType(t *testing.T) {
+	type kind struct {
+		bits     int
+		unsigned bool
 	}
-	for _, columnType := range []string{"", "Float32", "String", "LowCardinality(String)", "DateTime", "DateTime64(3)", "IntervalDay", "Interval", "UInt"} {
-		assert.False(t, isInteger(columnType), columnType)
+	for columnType, want := range map[string]kind{
+		"UInt8": {8, true}, "UInt32": {32, true}, "UInt64": {64, true}, "Int32": {32, false}, "Int64": {64, false},
+		"Nullable(Int32)": {32, false}, "LowCardinality(UInt16)": {16, true}, "LowCardinality(Nullable(UInt8))": {8, true},
+		"": {}, "Float32": {}, "String": {}, "LowCardinality(String)": {}, "DateTime": {}, "DateTime64(3)": {},
+		"IntervalDay": {}, "Interval": {}, "UInt": {},
+	} {
+		bits, unsigned := integerType(columnType)
+		assert.Equal(t, want.bits, bits, columnType)
+		assert.Equal(t, want.unsigned, unsigned && bits > 0, columnType)
 	}
+}
+
+// colo_id is -1 without a data center. The US server's column is a UInt32, the others' an Int32.
+func TestDecodeWrapsNegativesForUnsignedColumns(t *testing.T) {
+	for columnType, want := range map[string]string{
+		"UInt32": "4294967295", "UInt64": "18446744073709551615", "LowCardinality(UInt8)": "255", "Int32": "-1", "UInt256": "-1", "String": "-1",
+	} {
+		line, err := Decode([]byte(`{"TableName":"t","Data":{"colo_id":-1}}`), "t", map[string]string{"colo_id": columnType})
+		require.NoError(t, err)
+		assert.Equal(t, `{"colo_id":`+want+"}\n", string(line), columnType)
+	}
+	line, err := Decode([]byte(`{"TableName":"t","Data":{"colo_id":665}}`), "t", map[string]string{"colo_id": "UInt32"})
+	require.NoError(t, err)
+	assert.Equal(t, "{\"colo_id\":665}\n", string(line))
 }
 
 type fakeMessage struct {
@@ -123,7 +145,10 @@ type fakeMessage struct {
 	name      string
 	err       error
 	published time.Time
+	twoWays   bool // the sender also wrote the row to ClickHouse itself
 }
+
+func (m fakeMessage) StreamOnly() bool { return !m.twoWays }
 
 func (m fakeMessage) Published() time.Time { return m.published }
 
@@ -242,6 +267,42 @@ func TestBatchIsInsertedOnceThenAcknowledged(t *testing.T) {
 	assert.Equal(t, []string{"1", "2", "3"}, f.acked)
 	// The log collector drops lines containing both of these on the host.
 	assert.Regexp(t, `msg="Handled 3 messages for clickhouse_job_runs, in \d+ms\. Ack pending: 0, NumRedelivered: 0, num pending: 0"`, f.logs.String())
+}
+
+// On the US server Core's own write is already there: only rows sent nowhere else go in.
+func TestStreamOnlyConsumerLeavesOutRowsWrittenTwoWays(t *testing.T) {
+	f := newFixture("job_runs", map[string]string{"run_length": "UInt64"})
+	twoWays := f.message("m1", jobRun("dns")).(fakeMessage)
+	twoWays.twoWays = true
+	f.consumer.batches = [][]Message{{twoWays, f.message("m2", jobRun("waf")), twoWays}}
+	f.worker.Consumer = StreamOnlyConsumer{f.consumer}
+	require.True(t, f.worker.RunOnce(t.Context()))
+	require.Len(t, f.database.inserts, 1)
+	assert.Equal(t, 1, strings.Count(f.database.inserts[0], "job_name"))
+	assert.Contains(t, f.database.inserts[0], "waf")
+	assert.Equal(t, []string{"m1", "m1", "m2"}, f.acked, "all of them are done")
+}
+
+// An insert that is cut off may have gone in, and its rows would come back.
+func TestAStopWaitsForTheInsert(t *testing.T) {
+	f := newFixture("job_runs", map[string]string{"run_length": "UInt64"})
+	f.consumer.batches = [][]Message{{f.message("m1", jobRun("dns"))}}
+	ctx, stop := context.WithCancel(t.Context())
+	f.worker.Database = stoppedDuringInsert{f.database, stop, t}
+	require.True(t, f.worker.RunOnce(ctx))
+	assert.Equal(t, []string{"m1"}, f.acked)
+}
+
+type stoppedDuringInsert struct {
+	*fakeDatabase
+	stop context.CancelFunc
+	t    *testing.T
+}
+
+func (d stoppedDuringInsert) Insert(ctx context.Context, table string, rows []byte) error {
+	d.stop()
+	assert.NoError(d.t, ctx.Err(), "the insert must not notice the stop")
+	return d.fakeDatabase.Insert(ctx, table, rows)
 }
 
 func TestLogLineReportsTheBacklog(t *testing.T) {

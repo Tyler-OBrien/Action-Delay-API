@@ -621,6 +621,21 @@
         }
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^PDX( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
+        }
+       }
+      ]
      }
     ]
    },
@@ -728,6 +743,21 @@
         "value": {
          "mode": "fixed",
          "fixedColor": "#E0752D"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^PDX( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
         }
        }
       ]
@@ -851,6 +881,21 @@
         }
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^PDX( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
+        }
+       }
+      ]
      }
     ]
    },
@@ -946,6 +991,21 @@
         "value": {
          "mode": "fixed",
          "fixedColor": "#E0752D"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^PDX( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
         }
        }
       ]
@@ -1056,6 +1116,21 @@
         "value": {
          "mode": "fixed",
          "fixedColor": "#E0752D"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^PDX( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
         }
        }
       ]
@@ -1257,6 +1332,21 @@
         }
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^PDX( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
+        }
+       }
+      ]
      }
     ]
    },
@@ -1298,7 +1388,7 @@
       "uid": "${datasource}"
      },
      "expr": "clickhouse_sync_nats_connected{runner=~\"$runner\"}",
-     "legendFormat": "{{runner}}",
+     "legendFormat": "{{runner}} to {{nats}}",
      "refId": "A",
      "editorMode": "code",
      "range": true,
@@ -1310,7 +1400,7 @@
       "uid": "${datasource}"
      },
      "expr": "increase(clickhouse_sync_nats_reconnects_total{runner=~\"$runner\"}[$__rate_interval]) > 0",
-     "legendFormat": "{{runner}} reconnects",
+     "legendFormat": "{{runner}} to {{nats}}, reconnects",
      "refId": "B",
      "editorMode": "code",
      "range": true,
@@ -1364,6 +1454,21 @@
         "value": {
          "mode": "fixed",
          "fixedColor": "#E0752D"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^PDX( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
         }
        }
       ]
@@ -1900,6 +2005,21 @@
         }
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^PDX( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
+        }
+       }
+      ]
      }
     ]
    },
@@ -1998,6 +2118,21 @@
         }
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^PDX( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
+        }
+       }
+      ]
      }
     ]
    },
@@ -2093,6 +2228,21 @@
         "value": {
          "mode": "fixed",
          "fixedColor": "#E0752D"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": "^PDX( .*)?$"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#B877D9"
         }
        }
       ]

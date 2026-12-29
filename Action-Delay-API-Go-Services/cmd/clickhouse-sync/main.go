@@ -1,5 +1,5 @@
-// Command clickhouse-sync inserts the rows Core publishes on NATS into this host's ClickHouse. It
-// reads the .NET service's appsettings.json from the working directory. See internal/chsync.
+// Command clickhouse-sync inserts the rows Core and the REST API publish on NATS into this host's
+// ClickHouse. It reads appsettings.json from the working directory. See internal/chsync.
 package main
 
 import (
@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"sync"
@@ -30,15 +31,57 @@ import (
 	"action-delay-services/internal/telemetry"
 )
 
-// settings is the part of the .NET appsettings.json that is used.
+// settings is the part of appsettings.json that is used.
 type settings struct {
 	Base struct {
-		RunnerName                 string
-		SentryDSN                  string `json:"SENTRY_DSN"`
-		NATSConnectionURL          string
+		RunnerName string
+		SentryDSN  string `json:"SENTRY_DSN"`
+		// Every NATS server to read from. NATSConnectionURL is one more, from when there was only one.
+		NATSConnectionURLs []string
+		NATSConnectionURL  string
+		// For a host whose ClickHouse some programs also write to directly: only insert the rows
+		// that were sent nowhere else.
+		OnlyStreamOnlyRows         bool
 		ClickhouseConnectionString string
 		TablesToSync               []string
 	}
+}
+
+// server is one NATS server, by its host and port.
+type server struct {
+	name       string
+	connection *nats.Conn
+	stream     jetstream.JetStream
+}
+
+func connect(logger *slog.Logger, address, runner string, retry bool) (server, error) {
+	parsed, err := url.Parse(address)
+	if err != nil || parsed.Hostname() == "" {
+		return server{}, errors.New("a NATS address is not a URL such as nats://host:4222") // it may hold a password
+	}
+	name := parsed.Host
+	logger = logger.With("nats", name)
+	connection, err := nats.Connect(address,
+		nats.Name("clickhouse-sync-"+runner),
+		nats.Timeout(60*time.Second),
+		nats.MaxReconnects(-1),
+		nats.RetryOnFailedConnect(retry),
+		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
+			if err != nil {
+				logger.Warn("NATS disconnected", "error", err.Error())
+			}
+		}),
+		nats.ReconnectHandler(func(*nats.Conn) { logger.Info("NATS reconnected") }),
+	)
+	if err != nil {
+		return server{}, fmt.Errorf("nats %s: %w", name, err)
+	}
+	stream, err := jetstream.New(connection)
+	if err != nil {
+		connection.Close()
+		return server{}, err
+	}
+	return server{name, connection, stream}, nil
 }
 
 func main() {
@@ -66,9 +109,13 @@ func run(args []string) error {
 		return err
 	}
 	base := cfg.Base
+	addresses := base.NATSConnectionURLs
+	if base.NATSConnectionURL != "" {
+		addresses = append(addresses, base.NATSConnectionURL)
+	}
 	switch {
-	case base.NATSConnectionURL == "":
-		return errors.New("Base.NATSConnectionURL must be set in " + *configPath)
+	case len(addresses) == 0:
+		return errors.New("Base.NATSConnectionURLs must be set in " + *configPath)
 	case base.RunnerName == "":
 		return errors.New("Base.RunnerName must be set in " + *configPath)
 	case len(base.TablesToSync) == 0:
@@ -96,72 +143,77 @@ func run(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	connection, err := nats.Connect(base.NATSConnectionURL,
-		nats.Name("clickhouse-sync-"+base.RunnerName),
-		nats.Timeout(60*time.Second),
-		nats.MaxReconnects(-1),
-		nats.RetryOnFailedConnect(!*check),
-		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
-			if err != nil {
-				logger.Warn("NATS disconnected", "error", err.Error())
-			}
-		}),
-		nats.ReconnectHandler(func(*nats.Conn) { logger.Info("NATS reconnected") }),
-	)
-	if err != nil {
-		return fmt.Errorf("nats: %w", err)
-	}
-	defer connection.Close()
-	stream, err := jetstream.New(connection)
-	if err != nil {
-		return err
+	var servers []server
+	for _, address := range addresses {
+		connected, err := connect(logger, address, base.RunnerName, !*check)
+		if err != nil {
+			return err
+		}
+		defer connected.connection.Close()
+		servers = append(servers, connected)
 	}
 	database := chsync.ClickHouse{Client: chhttp.New(clickHouse)}
 
 	if *check {
-		return runCheck(ctx, stream, database, base.TablesToSync, base.RunnerName)
+		return runCheck(ctx, servers, database, base.TablesToSync, base.RunnerName)
 	}
 
 	logger.Info("Starting", "version", buildinfo.Version, "go", buildinfo.GoVersion(), "runner", base.RunnerName,
-		"tables", len(base.TablesToSync), "clickhouse", clickHouse.URL()+clickHouse.Database, "sentry", dsn != "")
-	var metrics *chsync.Metrics
+		"tables", len(base.TablesToSync), "nats", len(servers), "only stream-only rows", base.OnlyStreamOnlyRows, "clickhouse", clickHouse.URL()+clickHouse.Database, "sentry", dsn != "")
+	var registry *prometheus.Registry
 	if *metricsAddress != "" {
-		registry := prometheus.NewRegistry()
-		metrics = chsync.NewMetrics(prometheus.WrapRegistererWith(prometheus.Labels{"runner": base.RunnerName}, registry), base.TablesToSync)
-		registerProcessMetrics(registry, connection, base.RunnerName)
+		registry = prometheus.NewRegistry()
+		registerProcessMetrics(registry, base.RunnerName)
 		serveMetrics(ctx, logger, *metricsAddress, registry)
 	}
 	var workers sync.WaitGroup
-	for _, table := range base.TablesToSync {
-		consumer := &chsync.JetStreamConsumer{JetStream: stream, Table: table, Runner: base.RunnerName}
-		worker := chsync.NewWorker(logger, table, consumer, database)
-		consumer.Buffer = worker.BatchSize
-		worker.Metrics = metrics
-		workers.Go(func() { worker.Run(ctx) })
+	for _, server := range servers {
+		var metrics *chsync.Metrics
+		if registry != nil {
+			labelled := prometheus.WrapRegistererWith(prometheus.Labels{"runner": base.RunnerName, "nats": server.name}, registry)
+			metrics = chsync.NewMetrics(labelled, base.TablesToSync)
+			registerConnectionMetrics(labelled, server.connection)
+		}
+		for _, table := range base.TablesToSync {
+			stream := &chsync.JetStreamConsumer{JetStream: server.stream, Table: table, Runner: base.RunnerName}
+			var consumer chsync.Consumer = stream
+			if base.OnlyStreamOnlyRows {
+				consumer = chsync.StreamOnlyConsumer{Consumer: stream}
+			}
+			worker := chsync.NewWorker(logger.With("nats", server.name), table, consumer, database)
+			stream.Buffer = worker.BatchSize
+			worker.Metrics = metrics
+			workers.Go(func() { worker.Run(ctx) })
+		}
 	}
 	workers.Wait()
+	for _, server := range servers {
+		_ = server.connection.FlushTimeout(5 * time.Second) // the last acknowledgements
+	}
 	logger.Info("Stopped")
 	return nil
 }
 
-// registerProcessMetrics adds the build, the NATS connection, and Go's and the process's own numbers.
-func registerProcessMetrics(registry *prometheus.Registry, connection *nats.Conn, runner string) {
-	labels := prometheus.Labels{"runner": runner}
+// registerProcessMetrics adds the build, and Go's and the process's own numbers.
+func registerProcessMetrics(registry *prometheus.Registry, runner string) {
 	build := prometheus.NewGauge(prometheus.GaugeOpts{Name: "clickhouse_sync_build_info", Help: "Always 1; the labels say what is running.",
 		ConstLabels: prometheus.Labels{"runner": runner, "version": buildinfo.Version, "goversion": buildinfo.GoVersion()}})
 	build.Set(1)
-	registry.MustRegister(build,
-		prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "clickhouse_sync_nats_connected", Help: "1 while connected to NATS.", ConstLabels: labels},
+	registry.MustRegister(build, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+}
+
+// registerConnectionMetrics adds the connection to one NATS server.
+func registerConnectionMetrics(registry prometheus.Registerer, connection *nats.Conn) {
+	registry.MustRegister(
+		prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "clickhouse_sync_nats_connected", Help: "1 while connected to NATS."},
 			func() float64 {
 				if connection.IsConnected() {
 					return 1
 				}
 				return 0
 			}),
-		prometheus.NewCounterFunc(prometheus.CounterOpts{Name: "clickhouse_sync_nats_reconnects_total", Help: "Times the NATS connection was re-established.", ConstLabels: labels},
+		prometheus.NewCounterFunc(prometheus.CounterOpts{Name: "clickhouse_sync_nats_reconnects_total", Help: "Times the NATS connection was re-established."},
 			func() float64 { return float64(connection.Stats().Reconnects) }),
-		collectors.NewGoCollector(),
-		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 	)
 }
 
@@ -189,28 +241,31 @@ func serveMetrics(ctx context.Context, logger *slog.Logger, address string, regi
 }
 
 // runCheck reads nothing from the streams and creates nothing.
-func runCheck(ctx context.Context, stream jetstream.JetStream, database chsync.Database, tables []string, runner string) error {
+func runCheck(ctx context.Context, servers []server, database chsync.Database, tables []string, runner string) error {
 	failed := 0
-	for _, table := range tables {
-		consumer := &chsync.JetStreamConsumer{JetStream: stream, Table: table, Runner: runner, ReadOnly: true}
-		info, err := consumer.Info(ctx)
-		if err != nil {
-			fmt.Printf("%-28s NATS: %v\n", table, err)
-			failed++
-			continue
+	for _, server := range servers {
+		fmt.Printf("NATS %s\n", server.name)
+		for _, table := range tables {
+			consumer := &chsync.JetStreamConsumer{JetStream: server.stream, Table: table, Runner: runner, ReadOnly: true}
+			info, err := consumer.Info(ctx)
+			if err != nil {
+				fmt.Printf("%-28s NATS: %v\n", table, err)
+				failed++
+				continue
+			}
+			columns, err := database.ColumnTypes(ctx, table)
+			if err != nil || len(columns) == 0 {
+				fmt.Printf("%-28s ClickHouse: %d columns, %v\n", table, len(columns), err)
+				failed++
+				continue
+			}
+			fmt.Printf("%-28s consumer %s: ack_wait=%s max_ack_pending=%d ack_policy=%s deliver=%s max_deliver=%d | ack_pending=%d redelivered=%d pending=%d | %d columns\n",
+				table, info.Name, info.Config.AckWait, info.Config.MaxAckPending, info.Config.AckPolicy, info.Config.DeliverPolicy,
+				info.Config.MaxDeliver, info.NumAckPending, info.NumRedelivered, info.NumPending, len(columns))
 		}
-		columns, err := database.ColumnTypes(ctx, table)
-		if err != nil || len(columns) == 0 {
-			fmt.Printf("%-28s ClickHouse: %d columns, %v\n", table, len(columns), err)
-			failed++
-			continue
-		}
-		fmt.Printf("%-28s consumer %s: ack_wait=%s max_ack_pending=%d ack_policy=%s deliver=%s max_deliver=%d | ack_pending=%d redelivered=%d pending=%d | %d columns\n",
-			table, info.Name, info.Config.AckWait, info.Config.MaxAckPending, info.Config.AckPolicy, info.Config.DeliverPolicy,
-			info.Config.MaxDeliver, info.NumAckPending, info.NumRedelivered, info.NumPending, len(columns))
 	}
 	if failed > 0 {
-		return fmt.Errorf("%d of %d tables are not ready", failed, len(tables))
+		return fmt.Errorf("%d of %d consumers are not ready", failed, len(tables)*len(servers))
 	}
 	return nil
 }

@@ -129,9 +129,11 @@ func (c *JetStreamConsumer) Next(ctx context.Context, wait time.Duration) (Messa
 		c.forget()
 		return nil, err
 	}
-	message, err := messages.Next(jetstream.NextMaxWait(wait))
+	waitCtx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	message, err := messages.Next(jetstream.NextContext(waitCtx))
 	switch {
-	case errors.Is(err, nats.ErrTimeout):
+	case err != nil && waitCtx.Err() != nil, errors.Is(err, nats.ErrTimeout):
 		return nil, nil
 	case err != nil:
 		// The consumer is gone, the pull was closed, or the connection is: start again.
@@ -151,6 +153,26 @@ func (m streamMessage) Published() time.Time {
 		return time.Time{}
 	}
 	return metadata.Timestamp
+}
+
+// StreamOnly implements Message.
+func (m streamMessage) StreamOnly() bool { return m.Headers().Get(StreamOnlyHeader) != "" }
+
+// StreamOnlyConsumer leaves out the rows whose sender also writes them to this host's ClickHouse
+// itself. They are acknowledged, because they are done.
+type StreamOnlyConsumer struct{ Consumer }
+
+// Next implements Consumer.
+func (c StreamOnlyConsumer) Next(ctx context.Context, wait time.Duration) (Message, error) {
+	for deadline := time.Now().Add(wait); ; {
+		message, err := c.Consumer.Next(ctx, time.Until(deadline))
+		if message == nil || err != nil || message.StreamOnly() {
+			return message, err
+		}
+		if err := message.Ack(); err != nil {
+			return nil, err
+		}
+	}
 }
 
 // State implements Consumer.
