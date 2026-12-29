@@ -8,7 +8,8 @@
 
 /* ---- replay ---- */
 .replay > header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem 1.5rem; margin-bottom: 0.75rem; }
-.replay > header p { margin-top: 0.35rem; min-height: 1.3rem; font-size: var(--fs-sm); }
+.replay > header > div:first-child { flex: 1 1 28rem; }
+.replay > header p { max-width: 90ch; margin-top: 0.35rem; min-height: 1.3rem; font-size: var(--fs-sm); }
 .runs { display: flex; gap: 0.25rem; padding: 0.2rem; border: 1px solid var(--surface-border); border-radius: 999rem; }
 .runs button { padding: 0.3rem 0.9rem; border-radius: 999rem; font-size: 0.875rem; color: var(--gray-200); }
 .runs button[aria-pressed="true"] { background: var(--accent-regular); color: #fff; }
@@ -23,6 +24,12 @@
 .probe-never { fill: var(--surface-bg); stroke: var(--status-bad); stroke-width: 3; }
 .ring { fill: none; stroke: var(--mark); stroke-width: 2; opacity: 0; animation: ring 0.9s ease-out; }
 @keyframes ring { from { r: 5px; opacity: 0.8; } to { r: 24px; opacity: 0; } }
+.start { pointer-events: none; }
+.start-mark { fill: none; stroke: var(--gray-0); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
+.start-line { stroke: var(--gray-300); stroke-width: 1; }
+.ring-start { stroke: var(--gray-0); animation: ring-start 1.4s ease-out; }
+@keyframes ring-start { from { r: 12px; opacity: 0.9; } to { r: 70px; opacity: 0; } }
+.key-start { width: 0.6rem; height: 0.6rem; border: 1.5px solid var(--gray-0); transform: rotate(45deg); }
 .map-label { font-size: 13px; font-weight: 600; fill: var(--gray-0); paint-order: stroke; stroke: var(--surface-bg); stroke-width: 4px; stroke-linejoin: round; }
 .map-clock { position: absolute; left: 0.75rem; bottom: 0.5rem; display: flex; flex-direction: column; pointer-events: none; }
 .map-clock strong { font-family: var(--font-brand); font-size: clamp(1.5rem, 4vw, 2.75rem); font-weight: 600; line-height: 1.05; color: var(--gray-0); white-space: nowrap; }
@@ -56,7 +63,8 @@
 @media (max-width: 40em) {
 	.probe, .probe-has { r: 9px; } .probe-late { r: 11px; }
 	/* Too small to read on the map, so a line of text says it instead. */
-	.map-label { display: none; } .late-list { display: block; }
+	.map-label, .start-line { display: none; } .late-list { display: block; }
+	.start-mark { transform: scale(1.7); transform-box: fill-box; transform-origin: center; stroke-width: 1.5; }
 	.map-clock { position: static; flex-direction: row; align-items: baseline; gap: 0.75rem; margin: 0.5rem 0.5rem 0; }
 	.replay-controls small { margin-left: 0; }
 }

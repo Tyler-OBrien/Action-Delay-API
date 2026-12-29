@@ -17,10 +17,15 @@ export interface RunPlace {
 export interface Run {
   job: string;
   time: string;
+  /** Where the change was made. Null when that location isn't known any more. */
+  start: Omit<RunPlace, "ms"> | null;
   places: RunPlace[];
   /** When the slowest run of the last day started. */
   slowest: string | null;
 }
+
+/** The location next to the server that makes the changes: Bunny's are made in Amsterdam, everyone else's in Portland. */
+export const startOf = (job: string) => (job.startsWith("bunny") ? "AMS" : "PDX");
 
 /** `at` is the minute the run started, or null for the newest finished one. `job` must be a known propagation job. */
 export async function loadRun(job: string, at: number | null, now = Date.now()): Promise<Run | null> {
@@ -35,15 +40,19 @@ export async function loadRun(job: string, at: number | null, now = Date.now()):
   // Each job starts at most one run a minute, so one minute of probes is one run.
   const { x } = await graphql<{ x: { points: { time: string; locationName: string; runStatus: string; medianRunLength: number }[] } }>(
     `{ x: workersDelayProbes(${timeArgs(start, start + MINUTE - 1000)}, maxPoints:1, jobName:["${job}"]) { points { time locationName runStatus medianRunLength } } }`);
+  const placed = (id: string) => {
+    const l = known.get(id);
+    return l ? { id, city: cityOf(l.friendlyLocationName) || id, lat: l.locationLatitude, lon: l.locationLongitude } : null;
+  };
   const seen = x.points.flatMap((p) => {
-    const l = known.get(p.locationName);
-    if (!l) return [];
-    return [{ id: p.locationName, city: cityOf(l.friendlyLocationName) || p.locationName, lat: l.locationLatitude, lon: l.locationLongitude, ms: p.runStatus === "Deployed" ? p.medianRunLength : null }];
+    const place = placed(p.locationName);
+    return place ? [{ ...place, ms: p.runStatus === "Deployed" ? p.medianRunLength : null }] : [];
   });
   if (!seen.length) return null;
   return {
     job,
     time: new Date(start).toISOString(),
+    start: placed(startOf(job)),
     places: seen.sort((a, b) => (a.ms ?? Infinity) - (b.ms ?? Infinity)),
     slowest: runs.length ? runs.reduce((a, b) => (b.medianRunLength > a.medianRunLength ? b : a)).time : null,
   };

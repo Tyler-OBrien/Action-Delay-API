@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatDuration } from '../../lib/duration';
+import { isMain } from '../../lib/provider';
 import { HEIGHT, landPath, mapLabels, mapX, mapY, roundTimes, timeLabel, timeScale, WIDTH } from '../../lib/flatMap';
 import './displays.css';
 
@@ -24,6 +25,26 @@ function readRun(run) {
     labels: mapLabels(late, run.places, (p) => `${p.city} ${formatDuration(p.ms)}`, MAX_LABELS).map((l) => ({ ...l, ms: late.find((p) => p.id === l.id).ms })),
     ...timeScale(start, end),
   };
+}
+
+/** Where the change was made, which explains why some locations are first. Cloudflare's own jobs are the ones without a provider in front. */
+const PURGES = ['purge', 'purgetag'], CLOUDFLARE = [...PURGES, 'worker', 'wfp', 'dns', 'dnsfree', 'waf', 'pagerule', 'customhostnames'];
+function startText(job, city) {
+  if (isMain && PURGES.includes(job)) return `The purge starts in ${city} and spreads from there without going through Cloudflare's core, so nearby locations usually have it first.`;
+  return `The change starts in ${city}${isMain && CLOUDFLARE.includes(job) ? ", next to Cloudflare's core" : ''}.`;
+}
+
+/** A diamond around the starting location, with its name up where there are no locations. */
+function Start({ start, moving }) {
+  const x = mapX(start.lon), y = mapY(start.lat), side = x > 200 ? -1 : 1;
+  return (
+    <g class="start" aria-hidden="true">
+      {moving && <circle cx={x} cy={y} class="ring ring-start" />}
+      <path d={`M${x + 11 * side} ${y}L${x + 30 * side} ${y - 40}`} class="start-line" />
+      <path d={`M${x} ${y - 11}l11 11l-11 11l-11 -11z`} class="start-mark" />
+      <text x={x + 26 * side} y={y - 46} text-anchor={side < 0 ? 'end' : 'start'} class="map-label">Starts in {start.city}</text>
+    </g>
+  );
 }
 
 const PLAY_MS = 6000;
@@ -134,6 +155,7 @@ export default function RunReplay({ jobName }) {
             {info && <>
               {run.places.length} locations, {asked ? 'run' : 'latest run'} started {asked ? dateAndClock(run.time) : clock(run.time)}.
               {info.missing > 0 && ` ${info.missing} never saw it before we stopped waiting.`}
+              {run.start && ` ${startText(jobName, run.start.city)}`}
             </>}
           </p>
         </div>
@@ -147,7 +169,7 @@ export default function RunReplay({ jobName }) {
 
       <div class="map">
         <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img"
-          aria-label={info ? `World map. Half of ${run.places.length} locations had the change in ${formatDuration(info.half)}, the last after ${formatDuration(info.last.ms)}.` : 'World map'}>
+          aria-label={info ? `World map. Half of ${run.places.length} locations had the change in ${formatDuration(info.half)}, the last after ${formatDuration(info.last.ms)}.${run.start ? ` The change was made in ${run.start.city}.` : ''}` : 'World map'}>
           <path d={land} class="land" />
           {info && run.places.map((p) => {
             const has = p.ms != null && p.ms <= t;
@@ -161,13 +183,14 @@ export default function RunReplay({ jobName }) {
               </a>
             );
           })}
+          {info && run.start && <Start start={run.start} moving={u > 0} />}
           {info?.labels.filter((l) => l.ms <= t).map((l) => (
             <text key={l.id} x={l.x + (l.left ? -9 : 9)} y={l.y + 4} text-anchor={l.left ? 'end' : 'start'} class="map-label">{l.text}</text>
           ))}
         </svg>
         {info && (
           <div class="map-clock" aria-hidden="true">
-            <strong>{formatDuration(t)}</strong>
+            <strong>{formatDuration(Math.min(t, info.last.ms))}</strong>
             <span>{count} of {run.places.length} have it</span>
           </div>
         )}
@@ -188,6 +211,7 @@ export default function RunReplay({ jobName }) {
             {playing ? 'Pause' : done ? 'Replay' : 'Play'}
           </button>
           <ul class="keys">
+            {run.start && <li><i class="key-start" />Starts here</li>}
             <li><i class="key-dot key-waits" />Waiting</li>
             <li><i class="key-dot key-has" />Has it</li>
             {info.late.length > 0 && <li><i class="key-dot key-late" />Late</li>}
