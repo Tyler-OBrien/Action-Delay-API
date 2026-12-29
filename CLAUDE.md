@@ -48,7 +48,8 @@ dotnet ef database update --project Action-Delay-API-Core.csproj --context Actio
 
 The solution targets `net11.0` (SDK 11.0.101 or later, pinned in `global.json` with `rollForward: latestFeature`). The runtime ships inside the published files, so a .NET security release only reaches the hosts with a rebuild and redeploy. Use `dotnet-ef` 11 for migrations; the project has two DbContexts, hence `--context`.
 
-Release builds of Core (and the old .NET REST API) publish a single self-contained `linux-x64` file (`PublishSingleFile`): hosts run just that binary with no .NET installed, so copy the file, not a folder of DLLs. Debug builds are portable.
+Release builds of Core (and the old .NET REST API) publish a single self-contained `linux-x64` file (`PublishSingleFile`): hosts run just that binary with no .NET installed, so copy the file, not a folder of DLLs. Debug builds are portable. Release builds only take the packages in `packages.release.lock.json`; after a package change,
+`dotnet restore Action-Delay-API-Core -p:Configuration=Release` writes it anew.
 
 Core, the worker and the REST API tell systemd or Podman when they work (`NOTIFY_SOCKET`; `Helpers/Ready.cs` and the `ready` packages), so an
 update that never gets there can go back by itself. In a container, Core logs only to the console.
@@ -110,6 +111,9 @@ The `Worker` BackgroundService loops every 1 second, checks each job's `NextExec
 ### Configuration (`LocalConfig`)
 
 All config lives under `"Base"` in `appsettings.json`. Each job type has its own config section (e.g., `DelayJob`, `DNSJob`, `WAFJob`, `PerfConfig`, `AI`). Jobs check their config section's `Enabled` flag to self-disable. The `Locations` array defines the edge locations to poll; each location can be disabled individually.
+
+`ProviderStandIn` is for tests only: every request to a provider goes to that address instead, with the real host in `X-Stand-In-For`
+(`Helpers/StandInHandler.cs`), so a test can't touch a real account.
 
 ### Data Storage
 

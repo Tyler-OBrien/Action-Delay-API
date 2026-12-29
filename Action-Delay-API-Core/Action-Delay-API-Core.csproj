@@ -12,7 +12,7 @@
 	  <DebugType>portable</DebugType>
 	  <NeutralLanguage>en</NeutralLanguage>
 	  <SatelliteResourceLanguages>en-US</SatelliteResourceLanguages>
-	  <Version>2.9.0</Version>
+	  <Version>2.10.0</Version>
 	  <SelfContained>true</SelfContained>
 	  <EnableSourceLink>false</EnableSourceLink>
 	  <EmbedAllSources>false</EmbedAllSources>
@@ -28,6 +28,12 @@
 	  <!-- Hosts run a single file (/opt/.../<binary>) with no .NET installed, so a plain Release publish must bundle the runtime. -->
 	  <PublishSingleFile>true</PublishSingleFile>
 	  <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+	  <!-- What the image is built from: exactly the packages in this file. A Release restore after a change writes it anew.
+	       Not the usual name, since Debug builds and the tests would pick that up and rewrite it. -->
+	  <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+	  <NuGetLockFilePath>packages.release.lock.json</NuGetLockFilePath>
+	  <!-- Homebrew's .NET brings its own build of a package, with another checksum than nuget.org's. -->
+	  <DisableImplicitLibraryPacksFolder>true</DisableImplicitLibraryPacksFolder>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
@@ -76,7 +82,7 @@
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
     <PackageReference Include="SkiaSharp" Version="4.153.1" />
     <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.153.1" />
-    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.153.1" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.153.1" />
     <PackageReference Include="ZstdSharp.Port" Version="0.8.8" />
   </ItemGroup>
 

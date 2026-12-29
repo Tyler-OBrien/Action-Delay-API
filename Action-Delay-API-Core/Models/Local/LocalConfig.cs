@@ -39,6 +39,9 @@ namespace Action_Delay_API_Core.Models.Local
 
         public string ClickhouseConnectionString { get; set; }
 
+        /// <summary>For tests: every request to a provider goes to this address instead, so none can reach a real account.</summary>
+        public string? ProviderStandIn { get; set; }
+
         public string ActionDelayProxySecret { get; set; }
 
 
@@ -125,11 +128,12 @@ namespace Action_Delay_API_Core.Models.Local
 
     public class PerfConfig : BaseConfig
     {
-        public List<DownloadJobGeneric> BasicDownloadJobList { get; set; }
+        // .NET reads an empty list in the settings as null, hence the defaults.
+        public List<DownloadJobGeneric> BasicDownloadJobList { get; set; } = new();
 
-        public List<UploadS3Job> S3Jobs { get; set; }
-        public List<DownloadS3Job> S3DownloadJobs { get; set; }
-        public List<UploadJobGeneric> UploadJobs { get; set; }
+        public List<UploadS3Job> S3Jobs { get; set; } = new();
+        public List<DownloadS3Job> S3DownloadJobs { get; set; } = new();
+        public List<UploadJobGeneric> UploadJobs { get; set; } = new();
 
         // Seconds of each minute the perf probes are spread across (see PerfSplay). Null = 45, 0 = fire everything at once.
         public int? SplayWindowSeconds { get; set; }

@@ -159,6 +159,9 @@ public class Program
                 services.Configure<LocalConfig>(configuration);
                 services.AddSingleton<LocalConfig>(baseConfiguration);
 
+                if (!string.IsNullOrWhiteSpace(baseConfiguration.ProviderStandIn))
+                    services.ConfigureHttpClientDefaults(client => client.AddHttpMessageHandler(() => new StandInHandler(new Uri(baseConfiguration.ProviderStandIn))));
+
                 // Registered ahead of the job scheduler: hosted services start in registration order,
                 // so this guarantees no job ever sees an unpopulated provider.
                 // NOT "CustomClient" - its ConnectCallback does a DnsClient lookup, which fails on a
