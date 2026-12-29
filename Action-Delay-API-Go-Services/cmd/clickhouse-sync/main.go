@@ -166,6 +166,7 @@ func run(args []string) error {
 		registerProcessMetrics(registry, base.RunnerName)
 		serveMetrics(ctx, logger, *metricsAddress, registry)
 	}
+	stored := map[string]*chsync.Memory{}
 	var workers sync.WaitGroup
 	for _, server := range servers {
 		var metrics *chsync.Metrics
@@ -182,6 +183,11 @@ func run(args []string) error {
 			}
 			worker := chsync.NewWorker(logger.With("nats", server.name), table, consumer, database)
 			stream.Buffer = worker.BatchSize
+			// One memory a table: a row that was posted again can come from the other server.
+			if stored[table] == nil {
+				stored[table] = worker.Stored
+			}
+			worker.Stored = stored[table]
 			worker.Metrics = metrics
 			workers.Go(func() { worker.Run(ctx) })
 		}

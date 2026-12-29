@@ -318,7 +318,7 @@ NATS subject `clickhouse.<table>` of the NATS server next to them, compressed wi
 `{"TableName": "job_runs", "Data": {"job_name": "dns", "run_time": "2026-12-12T01:41:05.89Z", …}}`.
 For each NATS server, and each table in `TablesToSync`, this service keeps a pull open on the durable consumer
 `clickhouse-<table>-<RunnerName>` on stream `clickhouse_<table>`. When a row arrives it gathers
-the rows that follow within five seconds, or until there are 500, inserts them into the local table
+the rows that follow within five seconds, or until there are 5,000, inserts them into the local table
 in one statement, and only then acknowledges them.
 
 While ClickHouse is down the rows wait in the stream, up to 20 million a table: about two days of performance
@@ -333,8 +333,26 @@ rows with the header `Stream-Only`. Without that setting they also write to the 
 The main host has `OnlyStreamOnlyRows`, so it skips rows without the mark, and a program can be switched to either way,
 or back to an older version, without a missing or double row. The other hosts take every row.
 
+A row can still come twice, and is left out in two ways (since 0.11.0):
+
+- **NATS delivers it again, or its sender posted it again.** The service remembers the ids (`Nats-Msg-Id`) of the last
+  25,000 to 50,000 rows of each table, from all NATS servers together, and acknowledges a known one without inserting it
+  (`clickhouse_sync_repeats_total`). NATS itself refuses an id it had in the last two minutes.
+- **ClickHouse went away in the middle of an insert**, so nobody knows whether the rows went in. The service sends the same
+  batch again with the same `insert_deduplication_token` until it gets an answer. ClickHouse only remembers tokens on
+  tables with `non_replicated_deduplication_window`, which is off by default. All synced tables have it at 100 inserts since
+  2026-12-29. A new table needs it, **and so does the table every materialized view fills** (`.inner_id…`, or the one after
+  `TO`): on the main table alone, a repeat is left out there but counted twice in the views.
+  `ALTER TABLE … MODIFY SETTING non_replicated_deduplication_window = 100` needs no restart.
+
+**Repairs by hand:** ClickHouse now also leaves out an insert without a token whose rows equal one of the last 100 inserts, even
+if they have been deleted since, and reports no error. Add `deduplicate_insert = 'disable'` to such an insert.
+
+In a trial that lost 67 of ClickHouse's answers and killed it twice, no row was double with the setting; without it 5 to 42 %
+were, depending on the table.
+
 Kept from the .NET service: the stream, subject and consumer names, so it continues from the
-same position; at most 500 rows an insert; acknowledging after the insert; the log line
+same position; acknowledging after the insert; the log line
 `Handled 3 messages for clickhouse_job_runs, in 29ms. Ack pending: 0, NumRedelivered: 0, num
 pending: 0`, which the log collector drops when the three numbers are zero.
 
@@ -357,14 +375,13 @@ for the same time windows.
     ClickHouse on its own refuses such a row.
 - **A pull stays open** (since 0.8.0). The .NET service, and this one up to 0.7.0, asked NATS for
   500 rows each time, so every batch cost a round trip before it. Now rows arrive as Core publishes
-  them, and an insert goes out five seconds after its first row, or at once with 500 rows. From
+  them, and an insert goes out five seconds after its first row, or at once when there are 5,000 (500 up to 0.10.0). From
   0.8.0 to 0.9.0 that was 250 ms, which made twice as many inserts, and each one makes ClickHouse
   write a piece in the table and in every table prepared from it.
-- **Rows that waited too long are not inserted from the buffer.** Up to 500 rows can be waiting
+- **Rows that waited too long are not inserted from the buffer.** Up to 5,000 rows can be waiting
   here while a batch is inserted. If a batch fails, or takes more than 10 seconds, the waiting
   rows are dropped unacknowledged and NATS delivers them again after the consumer's ack wait
-  (20 or 30 seconds). Otherwise a row could wait past its ack wait, be delivered a second time,
-  and be inserted twice.
+  (20 or 30 seconds).
 - **A stop waits for the insert in hand** (since 0.10.0), and inserts are not ClickHouse's async ones. When an insert is cut
   off, or ClickHouse is stopped while it holds an async one, the rows go in without an answer, are delivered again and
   stored twice. In a trial with six restarts of ClickHouse that was 2,516 rows, and none without async inserts.
@@ -375,10 +392,10 @@ for the same time windows.
 - **One insert per fetch.** The .NET service made one insert per distinct set of columns in the
   fetch. Rows with different columns now go in together; a column a row leaves out gets its
   default, as before.
-- **One bad row no longer blocks its neighbours.** If ClickHouse refuses an insert, each row is
-  tried on its own and only the refused ones stay in the stream (logged with the row). In .NET
+- **One bad row no longer blocks its neighbours.** If ClickHouse refuses an insert, each half is
+  tried on its own, and so on, and only the refused rows stay in the stream (logged with the row). In .NET
   the whole group failed and was delivered again together. When ClickHouse is down or overloaded
-  nothing is tried row by row.
+  the batch is not split.
 - **A message that cannot be read stays in the stream** and the rest of the fetch is inserted.
   In .NET it abandoned the whole fetch.
 - **Streams and consumers are never changed.** The .NET service sent its stream and consumer

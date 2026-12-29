@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -140,12 +141,13 @@ func TestDecodeWrapsNegativesForUnsignedColumns(t *testing.T) {
 }
 
 type fakeMessage struct {
-	data      []byte
-	acked     *[]string
-	name      string
-	err       error
-	published time.Time
-	twoWays   bool // the sender also wrote the row to ClickHouse itself
+	inProgress *[]string
+	data       []byte
+	acked      *[]string
+	name       string
+	err        error
+	published  time.Time
+	twoWays    bool // the sender also wrote the row to ClickHouse itself
 }
 
 func (m fakeMessage) StreamOnly() bool { return !m.twoWays }
@@ -153,6 +155,15 @@ func (m fakeMessage) StreamOnly() bool { return !m.twoWays }
 func (m fakeMessage) Published() time.Time { return m.published }
 
 func (m fakeMessage) Data() []byte { return m.data }
+
+func (m fakeMessage) ID() string { return m.name }
+
+func (m fakeMessage) InProgress() error {
+	if m.inProgress != nil {
+		*m.inProgress = append(*m.inProgress, m.name)
+	}
+	return nil
+}
 
 func (m fakeMessage) Ack() error {
 	*m.acked = append(*m.acked, m.name)
@@ -211,6 +222,7 @@ type fakeDatabase struct {
 	columnsErr  error
 	columnReads int
 	inserts     []string // table + "|" + body
+	tokens      []string // of every attempt
 	fail        func(body string) error
 	events      *[]string
 }
@@ -220,7 +232,8 @@ func (f *fakeDatabase) ColumnTypes(context.Context, string) (map[string]string, 
 	return f.columns, f.columnsErr
 }
 
-func (f *fakeDatabase) Insert(_ context.Context, table string, rows []byte) error {
+func (f *fakeDatabase) Insert(_ context.Context, table string, rows []byte, token string) error {
+	f.tokens = append(f.tokens, token)
 	if f.fail != nil {
 		if err := f.fail(string(rows)); err != nil {
 			return err
@@ -231,22 +244,23 @@ func (f *fakeDatabase) Insert(_ context.Context, table string, rows []byte) erro
 }
 
 type fixture struct {
-	worker   *Worker
-	consumer *fakeConsumer
-	database *fakeDatabase
-	acked    []string
-	logs     *bytes.Buffer
+	worker     *Worker
+	consumer   *fakeConsumer
+	database   *fakeDatabase
+	acked      []string
+	inProgress []string
+	logs       *bytes.Buffer
 }
 
 func newFixture(table string, columns map[string]string) *fixture {
 	f := &fixture{consumer: &fakeConsumer{}, database: &fakeDatabase{columns: columns}, logs: &bytes.Buffer{}}
 	f.worker = NewWorker(slog.New(slog.NewTextHandler(f.logs, nil)), table, f.consumer, f.database)
-	f.worker.ErrorPause = time.Millisecond
+	f.worker.ErrorPause, f.worker.RetryPause = time.Millisecond, time.Millisecond
 	return f
 }
 
 func (f *fixture) message(name, body string) Message {
-	return fakeMessage{data: compressed(body), acked: &f.acked, name: name}
+	return fakeMessage{data: compressed(body), acked: &f.acked, inProgress: &f.inProgress, name: name}
 }
 
 func jobRun(job string) string {
@@ -299,10 +313,10 @@ type stoppedDuringInsert struct {
 	t    *testing.T
 }
 
-func (d stoppedDuringInsert) Insert(ctx context.Context, table string, rows []byte) error {
+func (d stoppedDuringInsert) Insert(ctx context.Context, table string, rows []byte, token string) error {
 	d.stop()
 	assert.NoError(d.t, ctx.Err(), "the insert must not notice the stop")
-	return d.fakeDatabase.Insert(ctx, table, rows)
+	return d.fakeDatabase.Insert(ctx, table, rows, token)
 }
 
 func TestLogLineReportsTheBacklog(t *testing.T) {
@@ -324,7 +338,9 @@ func TestNoMessagesDoesNothing(t *testing.T) {
 }
 
 // nl's journal has two ClickHouse connection errors in 14 days.
-func TestClickHouseDownAcknowledgesNothing(t *testing.T) {
+// While ClickHouse gives no clear answer the rows may have gone in, so the same batch is sent again
+// under the same token, and NATS is told to wait.
+func TestTheSameBatchIsSentAgainUntilClickHouseAnswers(t *testing.T) {
 	for name, failure := range map[string]error{
 		"refused":    errors.New("clickhouse: dial tcp 127.0.0.1:8123: connect: connection refused"),
 		"overloaded": &chhttp.StatusError{Code: 500, Message: "Code: 241. DB::Exception: Memory limit exceeded"},
@@ -333,13 +349,92 @@ func TestClickHouseDownAcknowledgesNothing(t *testing.T) {
 		f := newFixture("job_runs", jobRunsColumns)
 		f.consumer.batches = [][]Message{{f.message("1", jobRun("dns")), f.message("2", jobRun("waf"))}}
 		attempts := 0
-		f.database.fail = func(string) error { attempts++; return failure }
-		assert.False(t, f.worker.RunOnce(context.Background()), name)
-		assert.Empty(t, f.acked, name)
-		assert.Equal(t, 1, attempts, "%s: no row-by-row attempts when the whole server is the problem", name)
-		assert.Contains(t, f.logs.String(), `level=ERROR msg="Failure to write to Clickhouse" table=job_runs rows=2`, name)
-		assert.NotContains(t, f.logs.String(), "Handled", name)
+		f.database.fail = func(string) error {
+			assert.Empty(t, f.acked, name)
+			if attempts++; attempts < 3 {
+				return failure
+			}
+			return nil
+		}
+		assert.True(t, f.worker.RunOnce(context.Background()), name)
+		assert.Equal(t, 3, attempts, "%s: no row-by-row attempts when the whole server is the problem", name)
+		require.Len(t, f.database.tokens, 3, name)
+		assert.NotEmpty(t, f.database.tokens[0], name)
+		assert.Equal(t, f.database.tokens[0], f.database.tokens[1], name)
+		assert.Equal(t, f.database.tokens[0], f.database.tokens[2], name)
+		assert.Equal(t, []string{"1", "2", "1", "2"}, f.inProgress, name)
+		assert.Equal(t, []string{"1", "2"}, f.acked, name)
+		assert.Contains(t, f.logs.String(), `level=ERROR msg="Failure to write to Clickhouse, trying again" table=job_runs rows=2`, name)
 	}
+}
+
+func TestAStopEndsTheRetriesAndAcknowledgesNothing(t *testing.T) {
+	f := newFixture("job_runs", jobRunsColumns)
+	f.worker.RetryPause = time.Minute
+	f.consumer.batches = [][]Message{{f.message("1", jobRun("dns")), f.message("2", jobRun("waf"))}}
+	ctx, stop := context.WithCancel(context.Background())
+	f.database.fail = func(string) error { stop(); return errors.New("connection refused") }
+	assert.False(t, f.worker.RunOnce(ctx))
+	assert.Len(t, f.database.tokens, 1)
+	assert.Empty(t, f.acked)
+	assert.NotContains(t, f.logs.String(), "Handled")
+}
+
+// NATS delivers a row again when its acknowledgement was lost.
+func TestARowDeliveredAgainIsNotInsertedAgain(t *testing.T) {
+	f := newFixture("job_runs", jobRunsColumns)
+	withMetrics(f)
+	dns, waf, worker := f.message("1", jobRun("dns")), f.message("2", jobRun("waf")), f.message("3", jobRun("worker"))
+	f.consumer.batches = [][]Message{{dns, waf}, {waf, worker, worker}}
+	require.True(t, f.worker.RunOnce(context.Background()))
+	require.True(t, f.worker.RunOnce(context.Background()))
+	require.Len(t, f.database.inserts, 2)
+	assert.NotContains(t, f.database.inserts[1], "waf")
+	assert.Equal(t, 1, strings.Count(f.database.inserts[1], "worker"))
+	assert.Equal(t, []string{"1", "2", "3", "2", "3"}, f.acked, "repeats are done too")
+	assert.Equal(t, 2.0, testutil.ToFloat64(f.worker.Metrics.repeats.WithLabelValues("job_runs")))
+
+	// A row ClickHouse refused is not in, so its copy stays in the stream as well.
+	f = newFixture("job_runs", jobRunsColumns)
+	bad := f.message("bad", jobRun("refused"))
+	f.consumer.batches = [][]Message{{bad, bad}}
+	f.database.fail = func(string) error { return &chhttp.StatusError{Code: 400, Message: "Cannot parse input"} }
+	require.False(t, f.worker.RunOnce(context.Background()))
+	assert.Empty(t, f.acked)
+}
+
+func TestOneBadRowInALargeBatchTakesFewInserts(t *testing.T) {
+	f := newFixture("job_runs", jobRunsColumns)
+	var rows []Message
+	for i := range 1000 {
+		job := "dns"
+		if i == 700 {
+			job = "refused"
+		}
+		rows = append(rows, f.message(strconv.Itoa(i), jobRun(job)))
+	}
+	f.consumer.batches = [][]Message{rows}
+	f.database.fail = func(body string) error {
+		if strings.Contains(body, "refused") {
+			return &chhttp.StatusError{Code: 400, Message: "Cannot parse input"}
+		}
+		return nil
+	}
+	require.False(t, f.worker.RunOnce(context.Background()))
+	assert.Len(t, f.acked, 999)
+	assert.NotContains(t, f.acked, "700")
+	assert.Less(t, len(f.database.tokens), 25)
+}
+
+func TestMemoryForgetsTheOldestHalf(t *testing.T) {
+	m := NewMemory(4)
+	for _, id := range []string{"a", "b", "c", "d"} {
+		m.Add(id)
+	}
+	assert.True(t, m.Has("a") && m.Has("d"))
+	m.Add("e")
+	assert.False(t, m.Has("a") || m.Has("b"))
+	assert.True(t, m.Has("c") && m.Has("d") && m.Has("e"))
 }
 
 func TestOneRefusedRowDoesNotHoldBackTheOthers(t *testing.T) {
@@ -516,8 +611,9 @@ func TestWaitingRowsAreDroppedWhenTheyMayBeStale(t *testing.T) {
 
 	down := newFixture("job_runs", jobRunsColumns)
 	down.consumer.batches = [][]Message{{down.message("1", jobRun("dns")), down.message("2", jobRun("waf"))}}
-	down.database.fail = func(string) error { return errors.New("connection refused") }
-	require.False(t, down.worker.RunOnce(context.Background()))
+	ctx, stop := context.WithCancel(context.Background())
+	down.database.fail = func(string) error { stop(); return errors.New("connection refused") }
+	require.False(t, down.worker.RunOnce(ctx))
 	assert.Equal(t, 1, down.consumer.resets)
 
 	// One unreadable message does not make its neighbours stale.

@@ -9,12 +9,15 @@ package chsync
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,6 +33,10 @@ import (
 type Message interface {
 	Data() []byte
 	Ack() error
+	// InProgress tells NATS that the row is still being worked on, so that its ack wait starts again.
+	InProgress() error
+	// ID is the id the sender gave the row; empty if it gave none.
+	ID() string
 	// Published is when the message was stored in the stream; zero if unknown.
 	Published() time.Time
 	// StreamOnly reports whether the sender wrote the row nowhere else (see StreamOnlyHeader).
@@ -65,8 +72,9 @@ type Consumer interface {
 type Database interface {
 	// ColumnTypes returns a table's column types by column name.
 	ColumnTypes(ctx context.Context, table string) (map[string]string, error)
-	// Insert sends rows, one JSON object a line.
-	Insert(ctx context.Context, table string, rows []byte) error
+	// Insert sends rows, one JSON object a line. A second insert with the same token does nothing,
+	// if the table keeps tokens (non_replicated_deduplication_window).
+	Insert(ctx context.Context, table string, rows []byte, token string) error
 }
 
 // Worker syncs one table.
@@ -76,13 +84,15 @@ type Worker struct {
 	Consumer Consumer
 	Database Database
 	Metrics  *Metrics // optional
+	Stored   *Memory  // the rows that went in; shared by a table's workers
 
 	BatchSize   int           // most rows in one insert
 	FetchWait   time.Duration // how long to wait for a first row before looking again
 	Linger      time.Duration // after the first row, how long to gather more for the same insert
 	StaleAfter  time.Duration // a batch that took longer than this makes the waiting rows too old to trust
 	StateEvery  time.Duration // how often the consumer's state is read
-	ErrorPause  time.Duration // pause after a failed fetch or insert
+	ErrorPause  time.Duration // pause after a failed fetch
+	RetryPause  time.Duration // pause before the same batch is sent to ClickHouse again; well under the ack wait
 	SchemaReuse time.Duration // how long column types are reused
 
 	columns     map[string]string
@@ -93,17 +103,16 @@ type Worker struct {
 	stateFailed bool
 }
 
-// NewWorker returns a Worker that inserts up to 500 rows at a time, five seconds after the first
-// of them arrived, or at once when there are 500. Each insert makes ClickHouse write a piece in the
+// NewWorker returns a Worker that inserts up to 5,000 rows at a time, five seconds after the first
+// of them arrived, or at once when there are 5,000. Each insert makes ClickHouse write a piece in the
 // table and in every table prepared from it, so fewer and larger ones cost less.
 //
 // StaleAfter must stay well under the consumer's ack wait (20 seconds on AMS, 30 on SIN): a row
-// that waited in the buffer longer than the ack wait has been delivered a second time by NATS,
-// and inserting both copies would duplicate it.
+// that waited in the buffer longer than the ack wait has been delivered a second time by NATS.
 func NewWorker(logger *slog.Logger, table string, consumer Consumer, database Database) *Worker {
 	return &Worker{Logger: logger, Table: table, Consumer: consumer, Database: database,
-		BatchSize: 500, FetchWait: 5 * time.Second, Linger: 5 * time.Second, StaleAfter: 10 * time.Second,
-		StateEvery: 15 * time.Second, ErrorPause: time.Second, SchemaReuse: 10 * time.Minute}
+		Stored: NewMemory(rowsRemembered), BatchSize: 5000, FetchWait: 5 * time.Second, Linger: 5 * time.Second, StaleAfter: 10 * time.Second,
+		StateEvery: 15 * time.Second, ErrorPause: time.Second, RetryPause: 3 * time.Second, SchemaReuse: 10 * time.Minute}
 }
 
 // StreamName is the JetStream stream for a table.
@@ -212,6 +221,7 @@ func (w *Worker) RunOnce(ctx context.Context) bool {
 	}
 	// From here on a stop waits: an insert that is cut off may have gone in, and its rows would
 	// come back and be stored twice.
+	stopped := ctx.Done()
 	ctx = context.WithoutCancel(ctx)
 	columns, err := w.columnTypes(ctx)
 	if err != nil {
@@ -221,8 +231,16 @@ func (w *Worker) RunOnce(ctx context.Context) bool {
 	}
 	ok := true
 	var lines [][]byte
-	var decoded []Message
+	var decoded, repeats []Message
+	batch := map[string]bool{}
 	for _, message := range messages {
+		if id := message.ID(); id != "" {
+			if batch[id] || w.Stored.Has(id) {
+				repeats = append(repeats, message)
+				continue
+			}
+			batch[id] = true
+		}
 		line, err := Decode(message.Data(), w.Table, columns)
 		if err != nil {
 			// Left unacknowledged: it comes back, and a build that understands it can take it.
@@ -234,8 +252,14 @@ func (w *Worker) RunOnce(ctx context.Context) bool {
 		lines = append(lines, line)
 		decoded = append(decoded, message)
 	}
-	done := w.insert(ctx, lines, decoded)
+	done := w.insert(ctx, stopped, lines, decoded)
 	inserted := len(done)
+	for _, message := range repeats {
+		if w.Stored.Has(message.ID()) { // not if the first one was refused just now
+			w.ack([]Message{message})
+			w.Metrics.repeated(w.Table)
+		}
+	}
 	if inserted != len(decoded) {
 		ok = false
 	}
@@ -249,8 +273,7 @@ func (w *Worker) RunOnce(ctx context.Context) bool {
 	took := time.Since(started)
 	if took > w.StaleAfter || (inserted == 0 && len(decoded) > 0) {
 		// Rows that arrived meanwhile have been waiting too long, or will be by the time ClickHouse
-		// is back. NATS delivers them again once their ack wait is over; taking them from the
-		// buffer as well would insert them twice.
+		// is back. NATS delivers them again once their ack wait is over, so the copies here go.
 		w.Consumer.Reset()
 	}
 	w.stateMu.Lock()
@@ -264,47 +287,95 @@ func (w *Worker) RunOnce(ctx context.Context) bool {
 	return ok
 }
 
-// insert sends the rows in one statement and acknowledges them. If ClickHouse refuses the
-// statement, each row is tried on its own so that one bad row does not hold back the rest.
-// It returns the messages whose rows went in.
-func (w *Worker) insert(ctx context.Context, lines [][]byte, messages []Message) []Message {
+// insert sends the rows in one statement and acknowledges them. If ClickHouse refuses them it tries
+// each half on its own, and so on, so that one bad row does not hold back the rest. It returns the
+// messages whose rows went in.
+func (w *Worker) insert(ctx context.Context, stopped <-chan struct{}, lines [][]byte, messages []Message) []Message {
 	if len(lines) == 0 {
 		return nil
 	}
-	started := time.Now()
-	err := w.Database.Insert(ctx, w.Table, bytes.Join(lines, nil))
-	if err == nil {
-		w.Metrics.insertTook(w.Table, time.Since(started))
-		w.ack(messages)
+	err := w.send(ctx, stopped, lines, messages)
+	switch {
+	case err == nil:
+		w.stored(messages)
 		return messages
-	}
-	w.Metrics.failed(w.Table, ErrInsert)
-	var refused *chhttp.StatusError
-	if len(lines) == 1 || !errors.As(err, &refused) || refused.Code >= 500 || refused.Code == 401 || refused.Code == 403 {
-		// ClickHouse is down, overloaded or not letting us in: trying row by row would not help.
-		w.Logger.Error("Failure to write to Clickhouse", "table", w.Table, "rows", len(lines), "error", err.Error())
+	case !refused(err):
+		return nil
+	case len(lines) == 1:
+		w.Metrics.failed(w.Table, ErrRow)
+		w.Logger.Error("Failure to write a row to Clickhouse, it stays in the stream", "table", w.Table,
+			"row", strings.TrimSpace(string(lines[0])), "error", err.Error())
 		return nil
 	}
 	w.columnsRead = time.Time{} // the table may have changed: read its columns again next time
-	var inserted []Message
-	for i, line := range lines {
-		if err := w.Database.Insert(ctx, w.Table, line); err != nil {
-			w.Metrics.failed(w.Table, ErrRow)
-			w.Logger.Error("Failure to write a row to Clickhouse, it stays in the stream", "table", w.Table,
-				"row", strings.TrimSpace(string(line)), "error", err.Error())
-			continue
+	half := len(lines) / 2
+	return slices.Concat(w.insert(ctx, stopped, lines[:half], messages[:half]), w.insert(ctx, stopped, lines[half:], messages[half:]))
+}
+
+// refused reports whether ClickHouse answered that it won't take the rows. Anything else means it
+// is down, overloaded or not letting us in, and says nothing about whether the rows went in.
+func refused(err error) bool {
+	var answer *chhttp.StatusError
+	return errors.As(err, &answer) && answer.Code < 500 && answer.Code != 401 && answer.Code != 403
+}
+
+// send inserts a batch. Without a clear answer it sends the same batch again until there is one, or
+// until the service is stopped: ClickHouse knows it by its token, so it goes in once.
+func (w *Worker) send(ctx context.Context, stopped <-chan struct{}, lines [][]byte, messages []Message) error {
+	rows, token := bytes.Join(lines, nil), batchToken(messages)
+	for {
+		started := time.Now()
+		err := w.Database.Insert(ctx, w.Table, rows, token)
+		if err == nil {
+			w.Metrics.insertTook(w.Table, time.Since(started))
+			return nil
 		}
-		w.ack(messages[i : i+1])
-		inserted = append(inserted, messages[i])
+		if refused(err) {
+			if len(lines) > 1 {
+				w.Metrics.failed(w.Table, ErrInsert)
+				w.Logger.Error("Failure to write to Clickhouse", "table", w.Table, "rows", len(lines), "error", err.Error())
+			}
+			return err
+		}
+		w.Metrics.failed(w.Table, ErrInsert)
+		w.Logger.Error("Failure to write to Clickhouse, trying again", "table", w.Table, "rows", len(lines), "error", err.Error())
+		for _, message := range messages {
+			_ = message.InProgress() // if this is lost they come back, and Stored knows them by then
+		}
+		select {
+		case <-stopped:
+			return err
+		case <-time.After(w.RetryPause):
+		}
 	}
-	return inserted
+}
+
+// batchToken names a batch by the rows in it.
+func batchToken(messages []Message) string {
+	hash := sha256.New()
+	for _, message := range messages {
+		if message.ID() == "" {
+			return "" // ClickHouse then compares the rows themselves
+		}
+		hash.Write([]byte(message.ID() + "\n"))
+	}
+	return hex.EncodeToString(hash.Sum(nil))
+}
+
+// stored remembers rows that went in, and acknowledges them.
+func (w *Worker) stored(messages []Message) {
+	for _, message := range messages {
+		if id := message.ID(); id != "" {
+			w.Stored.Add(id)
+		}
+	}
+	w.ack(messages)
 }
 
 func (w *Worker) ack(messages []Message) {
 	for _, message := range messages {
 		if err := message.Ack(); err != nil {
-			// The row is in. If the ack is lost the message comes back and is inserted twice,
-			// as with the .NET service.
+			// The row is in. If the ack is lost the message comes back, and Stored knows it.
 			w.Metrics.failed(w.Table, ErrAck)
 			w.Logger.Warn("Could not acknowledge a message", "table", w.Table, "error", err.Error())
 		}

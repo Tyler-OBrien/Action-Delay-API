@@ -23,6 +23,7 @@ var errorKinds = []string{ErrState, ErrFetch, ErrColumns, ErrDecode, ErrInsert, 
 type Metrics struct {
 	rows          *prometheus.CounterVec
 	batches       *prometheus.CounterVec
+	repeats       *prometheus.CounterVec
 	errors        *prometheus.CounterVec
 	insertSeconds *prometheus.HistogramVec
 	delaySeconds  *prometheus.HistogramVec
@@ -54,6 +55,7 @@ func NewMetrics(registry prometheus.Registerer, tables []string) *Metrics {
 	m := &Metrics{
 		rows:    counter("clickhouse_sync_rows_total", "Rows inserted into ClickHouse and acknowledged.", "table"),
 		batches: counter("clickhouse_sync_batches_total", "Fetches that inserted at least one row.", "table"),
+		repeats: counter("clickhouse_sync_repeats_total", "Rows NATS delivered again although they were in ClickHouse already. They are left out.", "table"),
 		errors:  counter("clickhouse_sync_errors_total", "Failures by kind: state, fetch, columns, decode, insert, row, ack.", "table", "kind"),
 		insertSeconds: histogram("clickhouse_sync_insert_duration_seconds", "How long ClickHouse took to accept a batch.",
 			[]float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10, 30}),
@@ -68,6 +70,7 @@ func NewMetrics(registry prometheus.Registerer, tables []string) *Metrics {
 	for _, table := range tables {
 		m.rows.WithLabelValues(table)
 		m.batches.WithLabelValues(table)
+		m.repeats.WithLabelValues(table)
 		m.insertSeconds.WithLabelValues(table)
 		m.delaySeconds.WithLabelValues(table)
 		for _, kind := range errorKinds {
@@ -80,6 +83,12 @@ func NewMetrics(registry prometheus.Registerer, tables []string) *Metrics {
 func (m *Metrics) failed(table, kind string) {
 	if m != nil {
 		m.errors.WithLabelValues(table, kind).Inc()
+	}
+}
+
+func (m *Metrics) repeated(table string) {
+	if m != nil {
+		m.repeats.WithLabelValues(table).Inc()
 	}
 }
 

@@ -155,6 +155,9 @@ func (m streamMessage) Published() time.Time {
 	return metadata.Timestamp
 }
 
+// ID implements Message.
+func (m streamMessage) ID() string { return m.Headers().Get(nats.MsgIdHdr) }
+
 // StreamOnly implements Message.
 func (m streamMessage) StreamOnly() bool { return m.Headers().Get(StreamOnlyHeader) != "" }
 
@@ -225,9 +228,9 @@ func (c ClickHouse) ColumnTypes(ctx context.Context, table string) (map[string]s
 }
 
 // Insert implements Database.
-func (c ClickHouse) Insert(ctx context.Context, table string, rows []byte) error {
+func (c ClickHouse) Insert(ctx context.Context, table string, rows []byte, token string) error {
 	if !ValidTable(table) {
 		return fmt.Errorf("table name %q is not valid", table)
 	}
-	return c.Client.Insert(ctx, table, rows)
+	return c.Client.Insert(ctx, table, rows, token)
 }

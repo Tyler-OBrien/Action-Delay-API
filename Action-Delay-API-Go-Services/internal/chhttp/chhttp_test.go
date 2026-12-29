@@ -56,9 +56,10 @@ func TestQueryErrorHidesNothingSecretButTheURL(t *testing.T) {
 }
 
 func TestInsert(t *testing.T) {
-	var seen string
+	var seen, token string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		token = r.URL.Query().Get("insert_deduplication_token")
 		seen = r.URL.Query().Get("query") + "|" + r.URL.Query().Get("database") + "|" + r.URL.Query().Get("date_time_input_format") +
 			"|" + r.URL.Query().Get("input_format_skip_unknown_fields") + "|" + r.Header.Get("X-ClickHouse-User") + "|" + string(body)
 		if strings.Contains(string(body), "bad") {
@@ -72,10 +73,11 @@ func TestInsert(t *testing.T) {
 	require.NoError(t, err)
 	c := New(settings)
 
-	require.NoError(t, c.Insert(context.Background(), "job_runs", []byte("{\"job_name\":\"dns\"}\n")))
+	require.NoError(t, c.Insert(context.Background(), "job_runs", []byte("{\"job_name\":\"dns\"}\n"), "token-1"))
 	assert.Equal(t, "INSERT INTO `job_runs` FORMAT JSONEachRow|default|best_effort|0|writer|{\"job_name\":\"dns\"}\n", seen)
+	assert.Equal(t, "token-1", token)
 
-	err = c.Insert(context.Background(), "yabs_results", []byte("bad"))
+	err = c.Insert(context.Background(), "yabs_results", []byte("bad"), "")
 	var refused *StatusError
 	require.ErrorAs(t, err, &refused)
 	assert.Equal(t, 400, refused.Code)

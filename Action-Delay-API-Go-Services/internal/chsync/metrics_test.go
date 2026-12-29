@@ -99,8 +99,9 @@ func TestMetricsCountEachKindOfFailure(t *testing.T) {
 	f = newFixture("job_runs", jobRunsColumns)
 	registry := withMetrics(f)
 	f.consumer.batches = [][]Message{{f.message("1", jobRun("dns")), f.message("2", jobRun("waf"))}}
-	f.database.fail = func(string) error { return errors.New("connection refused") }
-	require.False(t, f.worker.RunOnce(context.Background()))
+	ctx, stop := context.WithCancel(context.Background())
+	f.database.fail = func(string) error { stop(); return errors.New("connection refused") }
+	require.False(t, f.worker.RunOnce(ctx))
 	assert.Equal(t, 1.0, errorCount(f, ErrInsert))
 	assert.Zero(t, errorCount(f, ErrRow))
 	assert.Zero(t, testutil.ToFloat64(f.worker.Metrics.rows.WithLabelValues("job_runs")))
@@ -121,7 +122,7 @@ func TestMetricsCountEachKindOfFailure(t *testing.T) {
 	}
 	require.False(t, f.worker.RunOnce(context.Background()))
 	assert.Equal(t, 1.0, errorCount(f, ErrDecode))
-	assert.Equal(t, 1.0, errorCount(f, ErrInsert), "the batch as a whole was refused first")
+	assert.Equal(t, 2.0, errorCount(f, ErrInsert), "the batch, then the half with the bad row")
 	assert.Equal(t, 1.0, errorCount(f, ErrRow))
 	assert.Equal(t, 2.0, testutil.ToFloat64(f.worker.Metrics.rows.WithLabelValues("job_runs")))
 

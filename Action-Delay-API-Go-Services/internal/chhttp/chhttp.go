@@ -44,13 +44,19 @@ func (e *StatusError) Error() string {
 // async_insert is off, because the rows were gathered before they came here. With it, ClickHouse
 // holds them for a moment first, and when it is stopped just then it stores them without
 // answering, so that they are sent again and stored twice.
-func (c *Client) Insert(ctx context.Context, table string, rows []byte) error {
+//
+// token names these rows: a table with non_replicated_deduplication_window ignores a second insert
+// with a token it has seen, and so do the tables its materialized views fill. It may be empty.
+func (c *Client) Insert(ctx context.Context, table string, rows []byte, token string) error {
 	parameters := url.Values{
 		"database":                         {c.Settings.Database},
 		"query":                            {"INSERT INTO `" + table + "` FORMAT JSONEachRow"},
 		"date_time_input_format":           {"best_effort"},
 		"input_format_skip_unknown_fields": {"0"},
 		"async_insert":                     {"0"},
+	}
+	if token != "" {
+		parameters.Set("insert_deduplication_token", token)
 	}
 	_, err := c.post(ctx, c.Settings.URL()+"?"+parameters.Encode(), bytes.NewReader(rows))
 	return err
