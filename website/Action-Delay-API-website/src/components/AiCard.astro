@@ -1,0 +1,56 @@
+---
+// One model on /ai: the wait in the last hour next to its usual time, its last 7 days, and how often it failed.
+import type { AiEntry } from './AiModels.astro';
+import { shareText, type AiModel } from '../lib/aiModels';
+import { formatDuration } from '../lib/duration';
+
+const { job, name, maker, href, task, figures: f } = Astro.props as AiEntry;
+
+const DOT = {
+	good: { class: 'bg-green-500', title: 'Answers as usual' },
+	slow: { class: 'bg-amber-500', title: 'Slower than usual' },
+	failing: { class: 'bg-red-500', title: 'Failing' },
+	none: { class: 'bg-gray-400', title: 'No requests in the last hour' },
+};
+const WIDTH = 240, HEIGHT = 40;
+
+/** The week from zero, with the usual time half way up unless a peak needs the room. Broken where nothing was answered, with a mark under each step that failed often. */
+function weekLine({ week, usual }: AiModel) {
+	const top = Math.max(...week.map((s) => s.median ?? 0), (usual ?? 0) * 2) || 1;
+	const x = (i: number) => ((i / Math.max(1, week.length - 1)) * WIDTH).toFixed(1), y = (ms: number) => (HEIGHT - (ms / top) * (HEIGHT - 3)).toFixed(1);
+	let line = '', area = '', from: string | null = null;
+	[...week, { median: null }].forEach((s, i) => {
+		if (s.median !== null) {
+			line += `${from === null ? 'M' : 'L'}${x(i)} ${y(s.median)}`;
+			area += `${from === null ? `M${x(i)} ${HEIGHT}` : ''}L${x(i)} ${y(s.median)}`;
+			from ??= x(i);
+		} else if (from !== null) {
+			area += `V${HEIGHT}H${from}Z`;
+			from = null;
+		}
+	});
+	return { line, area, usual: usual === null ? null : y(usual), fails: week.flatMap((s, i) => (s.failing ? [`${((i / week.length) * 100).toFixed(1)}%`] : [])) };
+}
+
+const dot = DOT[f?.now.state ?? 'none'], failed = f ? f.timeouts + f.errors : 0, line = f && weekLine(f);
+---
+
+<li class="surface surface-hover ai-card" data-search={`${job.internalJobName} ${maker} ${task.name} ${job.jobDescription}`}>
+	<h3><a href={href} title={job.jobDescription}>{name}</a><span class={`ai-dot ${dot.class}`} title={dot.title} role="img" aria-label={dot.title}></span></h3>
+	<p class="ai-maker">{maker}{!task.note && `. ${job.jobDescription}`}</p>
+	{f && line && <>
+		<p class="ai-time"><strong class={f.now.state === 'slow' ? 'value-elevated' : undefined}>{formatDuration(f.now.median)}</strong> <span>usually {formatDuration(f.usual)}</span></p>
+		<div class="ai-week" role="img" aria-label={`The last 7 days, usually ${formatDuration(f.usual)}`}>
+			<svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
+				<path class="ai-area" d={line.area} />
+				{line.usual && <path class="ai-usual" d={`M0 ${line.usual}H${WIDTH}`} />}
+				<path class="ai-line" d={line.line} />
+			</svg>
+			{line.fails.map((left) => <span style={`left:${left}`}></span>)}
+		</div>
+		<dl>
+			<div><dt>1 in 10 over</dt><dd>{formatDuration(f.p90)}</dd></div>
+			<div><dt>Failed, 24 h</dt><dd class={failed / f.requests >= 0.01 ? 'value-bad' : undefined} title={`${failed.toLocaleString('en-US')} of ${f.requests.toLocaleString('en-US')} requests`}>{shareText(failed, f.requests)}</dd></div>
+		</dl>
+	</>}
+</li>

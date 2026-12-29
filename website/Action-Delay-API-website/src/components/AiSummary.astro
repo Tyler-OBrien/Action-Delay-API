@@ -1,0 +1,77 @@
+---
+// The top of /ai: how many models answer as usual, which ones don't, and when today's trouble was.
+import type { AiEntry } from './AiModels.astro';
+import { shareText } from '../lib/aiModels';
+import { formatDuration } from '../lib/duration';
+
+interface Props { models: AiEntry[] }
+const known = Astro.props.models.flatMap((m) => (m.figures ? [{ ...m, figures: m.figures }] : []));
+type Known = typeof known[number];
+
+const RANK = { failing: 2, slow: 1, good: 0 };
+const rank = (m: Known) => RANK[m.figures.now.state ?? 'good'];
+const badHalfHours = (m: Known) => m.figures.day.filter((s) => s.state === 'failing' || s.state === 'slow').length;
+const asked = known.filter((m) => m.figures.now.state);
+const off = asked.filter((m) => rank(m) > 0);
+// Now first, then the longest trouble.
+const trouble = known.filter((m) => rank(m) > 0 || badHalfHours(m) > 0)
+	.sort((a, b) => rank(b) - rank(a) || badHalfHours(b) - badHalfHours(a) || a.name.localeCompare(b.name));
+const shown = trouble.slice(0, 10), more = trouble.length - shown.length;
+
+/** What's wrong now, if anything is. */
+function nowText({ figures: { now, usual } }: Known): string | null {
+	if (now.state === 'failing') return `Failing now: ${shareText(now.failed, now.requests)} of requests`;
+	if (now.state === 'slow') return `Slow now: ${formatDuration(now.median)}, usually ${formatDuration(usual)}`;
+	return null;
+}
+function dayText({ figures: { day, now, timeouts, errors, usual } }: Known): string {
+	const slow = day.filter((s) => s.state === 'slow').map((s) => s.median!);
+	const failures = [errors > 0 && `${errors} error${errors === 1 ? '' : 's'}`, timeouts > 0 && `${timeouts} timed out`].filter(Boolean).join(', ');
+	return [slow.length > 0 && `Up to ${formatDuration(Math.max(...slow))}${now.state === 'slow' ? '' : `, usually ${formatDuration(usual)}`}`, failures].filter(Boolean).join('. ');
+}
+const clock = (i: number) => `${new Date(Math.floor(Date.now() / 1_800_000 - 47 + i) * 1_800_000).toISOString().slice(11, 16)} UTC`;
+const cellText = (s: Known['figures']['day'][number], i: number) =>
+	`${clock(i)}: ${s.state === null ? 'no requests' : s.state === 'failing' ? `${shareText(s.failed, s.requests)} of requests failed` : s.state === 'slow' ? `slow, ${formatDuration(s.median)}` : 'as usual'}`;
+
+const requests = known.reduce((sum, m) => sum + m.figures.requests, 0);
+const failed = known.reduce((sum, m) => sum + m.figures.timeouts + m.figures.errors, 0);
+const flawless = known.filter((m) => m.figures.requests > 0 && m.figures.timeouts + m.figures.errors === 0).length;
+// In plain time, not as a ratio: 0.1 s against 0.4 s is nothing to wait for.
+const longest = known.filter((m) => m.figures.p90 !== null).sort((a, b) => b.figures.p90! - a.figures.p90!)[0];
+---
+
+<section class="surface ai-summary" aria-label="How the models are doing">
+	<h2>{off.length === 0 ? `All ${asked.length} models answer as usual right now.` : `${asked.length - off.length} of ${asked.length} models answer as usual right now.`}</h2>
+	<p class="text-gray">Each model is compared with its own usual time over the last week, not with the others.</p>
+
+	<dl class="ai-facts">
+		<div><dt>Requests answered in 24 hours</dt><dd>{failed ? `${(Math.floor((1 - failed / requests) * 1000) / 10).toFixed(1)}%` : '100%'} <small>of {requests.toLocaleString('en-US')}</small></dd></div>
+		<div><dt>Models without one failed request</dt><dd>{flawless} <small>of {known.length}</small></dd></div>
+		{longest && <div><dt>Longest waits</dt><dd>{formatDuration(longest.figures.p90)} <small>or more for 1 in 10 answers from <a href={longest.href}>{longest.name}</a></small></dd></div>}
+	</dl>
+
+	{shown.length > 0 && (
+		<div class="trouble">
+			<div class="trouble-head">
+				<h3>Trouble in the last 24 hours</h3>
+				<ul class="trouble-keys">
+					<li><span class="cell cell-slow"></span>Slower than usual</li>
+					<li><span class="cell cell-failing"></span>5% or more failed</li>
+				</ul>
+			</div>
+			<ul class="trouble-rows">
+				{shown.map((m) => (
+					<li>
+						<a href={m.href}>{m.name}</a>
+						<div class="cells" role="img" aria-label={`${badHalfHours(m)} of the last 48 half hours slow or failing`}>
+							{m.figures.day.map((s, i) => <span class={`cell cell-${s.state ?? 'none'}`} title={cellText(s, i)}></span>)}
+						</div>
+						<p>{nowText(m) && <strong class={m.figures.now.state === 'failing' ? 'value-bad' : 'value-elevated'}>{nowText(m)}</strong>}<span class="text-gray">{dayText(m)}</span></p>
+					</li>
+				))}
+			</ul>
+			<div class="trouble-axis" aria-hidden="true"><span>24 h ago</span><span>12 h ago</span><span>now</span></div>
+			<p class="text-gray trouble-rest">{more > 0 ? `${more} more had some trouble too. ` : ''}The other {known.length - trouble.length} models had none.</p>
+		</div>
+	)}
+</section>

@@ -61,7 +61,7 @@ run until one in progress passes 5 minutes (15 for Front Door, 3 for Fastly).
 - `/delay/overview` — aggregated overview SmartGraph
 - `/perf` — performance jobs grid with filter
 - `/perf/[internalJobName]` — one performance test, the same way: the map and rows by region first (`PlaceTimes.jsx`), then the same test elsewhere (`SameTest.astro`)
-- `/ai` — Workers AI models grouped by task (`AiModels.astro`, `lib/aiModels.ts`): tokens per second for text models, time for the rest, and the share of requests that failed. A model's task is read from its job description, so a new kind of test needs a line in `AI_TASKS`. Server-rendered, edge-cached 5 minutes
+- `/ai` — Workers AI models as cards grouped by task (`AiModels.astro`), with a row of featured ones (`AI_FEATURED`) and a summary on top (`AiSummary.astro`): how many answer as usual right now, and when each one had trouble in the last 24 hours. A model is only compared with its own usual time (`lib/aiModels.ts`), never ranked by speed, since better models are slower by nature. **Slow** = its typical answer takes longer than nine in ten usually do, and at least half a second longer than usual; **failing** = 5% or more of its requests. A model's task is read from its job description, so a new kind of test needs a line in `AI_TASKS`. Server-rendered, edge-cached 5 minutes. Logic checks: `pnpm test:ai`
 - `/ai/[internalJobName]` — one AI model: the time chart, last 7 days, time of day, failures and its few locations
 - `/ai/overview` — AI jobs overview SmartGraph
 - `/status` — Cloudflare status
@@ -216,7 +216,7 @@ apply to anything added here:
   models that write no text, and 1 in older rows), so it is deliberately absent from `catalog.ts`.
   Inference time is the latency column.
 - **AI error counts leave out timeouts.** `apiErrorsAi` only has requests that got an answer. For how
-  often a model fails, count `aiProbes` by `outcome` (`aiStats`).
+  often a model fails, count `aiProbes` by `outcome` (`aiModels`).
 
 **The y-axis goes logarithmic** above a 20x spread between series medians (`scale.ts`),
 because Workers delay spans 119x and SSL 176x and a linear axis renders those as one line
@@ -235,7 +235,7 @@ fleet median/p90 with a 7-day trend, highlight tiles, a time-of-day strip (fleet
 hour over 7 days, `hourOfDay` indexed by UTC hour, shifted to the viewer's zone in
 `TimeOfDay`), and a Table/Cards toggle. A per-region bar was removed: regional medians were
 within ~0.5s of each other, while hour of day swings ~60% on /delay. The table is a sortable leaderboard (median, p90, p99,
-7-day sparkline, trend, 24h errors). Its `kind="ai"` half is unused since `/ai` got its own table.
+7-day sparkline, trend, 24h errors). Its `kind="ai"` half is unused since `/ai` got its own page.
 
 - Stats come from `GET /api/overview/{delay|ai}`, which builds **fixed** specs in
   `lib/compare/overview.ts` and runs them through `validateSpec`/`runCompare`. It takes no

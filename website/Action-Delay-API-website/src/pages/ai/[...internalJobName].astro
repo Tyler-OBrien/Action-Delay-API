@@ -14,7 +14,7 @@ import PlaceTable from '../../components/displays/PlaceTable.jsx';
 import { placeTimesToday } from '../../lib/placesServer';
 import JobTimeOfDay from '../../components/insights/JobTimeOfDay.jsx';
 import StoppedNotice from '../../components/StoppedNotice.astro';
-import { aiStats } from '../../lib/aiModels';
+import { tokensPerSecond } from '../../lib/aiModels';
 import { isStopped } from '../../lib/stopped';
 
 interface Props {
@@ -37,7 +37,7 @@ async function successOf(name: string): Promise<number | null> {
 const data = early(internalJobName ?? '', (name) => Promise.all([
 	typicalTimes('ai'),
 	dailyHistory(name, 'ai'),
-	aiStats(),
+	tokensPerSecond(name),
 	placeTimesToday('ai', name),
 	successOf(name),
 ]));
@@ -48,7 +48,7 @@ if (jobResp.status === 404) return Astro.rewrite("/404");
 const job: Job = (await jobResp.json()).data;
 
 const stopped = isStopped(job);
-const [typical, history, stats, places, successRate] = await data(job.internalJobName);
+const [typical, history, tokens, places, successRate] = await data(job.internalJobName);
 const medians = typical.filter((row) => row.job_name.toLowerCase() === job.internalJobName.toLowerCase());
 ---
 
@@ -61,7 +61,7 @@ const medians = typical.filter((row) => row.job_name.toLowerCase() === job.inter
 			</Hero>
 			{stopped
 				? <StoppedNotice job={job} noun="model's test" />
-				: <JobDetailHeader job={job} stats={medians} type="ai" successRate={successRate} tokensPerSecond={stats[job.internalJobName.toLowerCase()]?.tokensPerSecond} showRangeSelector />}
+				: <JobDetailHeader job={job} stats={medians} type="ai" successRate={successRate} tokensPerSecond={tokens} showRangeSelector />}
 		</header>
 
 		{!stopped && <div class="wrapper stack gap-6">

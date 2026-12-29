@@ -1,0 +1,66 @@
+/* /ai: the summary at the top and the model cards. */
+:root { --slow-fill: #d97706; --quiet-fill: color-mix(in srgb, var(--gray-500) 30%, transparent); }
+.ai-summary { padding: 1.25rem; }
+.ai-summary h2 { font-size: 1.375rem; line-height: 1.25; text-wrap: balance; }
+.ai-summary > p { margin-top: 0.35rem; font-size: var(--fs-sm); }
+
+.trouble { margin-top: 1.25rem; }
+.trouble-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1.5rem; margin-bottom: 0.4rem; }
+.trouble-head h3 { font-size: 1rem; }
+.trouble-keys { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; color: var(--gray-300); }
+.trouble-keys li { display: flex; align-items: flex-end; gap: 0.4rem; }
+.trouble-keys .cell { width: 0.4rem; margin-bottom: 0.2rem; }
+.trouble-keys .cell-failing { height: 0.9rem; } .trouble-keys .cell-slow { height: 0.5rem; }
+.trouble-rows { margin: 0; padding: 0; list-style: none; }
+.trouble-rows li, .trouble-axis { display: grid; grid-template-columns: 16rem minmax(12rem, 1fr) 20rem; column-gap: 1.25rem; }
+.trouble-rows li { align-items: center; padding: 0.3rem 0; border-top: 1px solid var(--surface-border); font-size: 0.9375rem; }
+.trouble-rows a { color: var(--gray-100); font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
+.trouble-rows a:hover { text-decoration: underline; }
+.trouble-rows p { display: flex; flex-direction: column; font-size: 0.8125rem; line-height: 1.4; }
+.trouble-rows strong { font-weight: 600; font-size: 0.875rem; }
+/* Height as well as colour tells slow from failing. */
+.cells { display: grid; grid-template-columns: repeat(48, 1fr); align-items: end; gap: 2px; height: 1.4rem; }
+.cell { height: 0.2rem; border-radius: 1px; background: var(--quiet-fill); }
+.cell-slow { height: 60%; background: var(--slow-fill); }
+.cell-failing { height: 100%; background: var(--status-bad); }
+.cell-none { background: transparent; }
+.trouble-axis { font-size: 0.75rem; color: var(--gray-300); }
+.trouble-axis span { grid-area: 1 / 2; }
+.trouble-axis span:nth-child(2) { justify-self: center; } .trouble-axis span:nth-child(3) { justify-self: end; }
+.trouble-rest { margin-top: 0.4rem; font-size: 0.8125rem; }
+@media (max-width: 60em) {
+	.trouble-rows li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.1rem 1rem; padding: 0.6rem 0; }
+	.trouble-rows .cells { order: 1; width: 100%; }
+	.trouble-axis { grid-template-columns: 0 1fr; column-gap: 0; }
+}
+
+.ai-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 0.75rem 2rem; margin: 1rem 0 0; }
+.ai-facts dt { font-size: 0.8125rem; color: var(--gray-300); }
+.ai-facts dd { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.3; color: var(--gray-0); font-variant-numeric: tabular-nums; }
+.ai-facts small { font-size: 0.875rem; font-weight: 400; color: var(--gray-300); }
+.ai-facts a { color: var(--link-color); }
+
+.ai-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.ai-card { position: relative; display: flex; flex-direction: column; padding: 0.9rem 1rem; }
+.ai-card h3 { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; font-size: 1rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.ai-card h3 a { color: var(--gray-0); text-decoration: none; }
+/* The whole card opens the model. */
+.ai-card h3 a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.ai-card h3 a:hover { text-decoration: underline; }
+.ai-dot { flex: none; width: 0.625rem; height: 0.625rem; margin-top: 0.35rem; border-radius: 50%; }
+.ai-maker { font-size: 0.8125rem; line-height: 1.4; color: var(--gray-300); }
+.ai-time { margin-top: auto; padding-top: 0.6rem; font-size: 0.8125rem; color: var(--gray-300); font-variant-numeric: tabular-nums; }
+.ai-time strong { margin-right: 0.35rem; font-size: 1.75rem; font-weight: 600; line-height: 1.1; color: var(--gray-0); }
+.ai-time strong.value-elevated { color: var(--status-elevated); }
+.ai-week { position: relative; height: 3rem; margin: 0.4rem 0 0.6rem; }
+.ai-week svg { display: block; width: 100%; height: 2.5rem; overflow: visible; }
+.ai-week path { fill: none; stroke: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.ai-week .ai-line { stroke: var(--accent-regular); stroke-width: 1.75; }
+:root.theme-dark .ai-week .ai-line { stroke: var(--accent-dark); }
+.ai-week .ai-area { fill: color-mix(in srgb, var(--mark, var(--accent-regular)) 9%, transparent); }
+.ai-week .ai-usual { stroke: var(--gray-500); stroke-width: 1; stroke-dasharray: 3 3; }
+.ai-week span { position: absolute; bottom: 0; width: 3px; height: 0.35rem; border-radius: 1px; background: var(--status-bad); }
+.ai-card dl { display: flex; justify-content: space-between; gap: 1rem; margin: 0; font-size: 0.8125rem; }
+.ai-card dl div { display: flex; gap: 0.35rem; }
+.ai-card dt { color: var(--gray-300); }
+.ai-card dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }

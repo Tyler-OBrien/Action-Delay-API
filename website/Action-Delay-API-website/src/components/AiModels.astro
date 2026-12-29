@@ -1,51 +1,49 @@
 ---
-// Every measured model, grouped by what it's asked to do, so a chat reply isn't ranked against an embedding.
+// Every measured model as a card, grouped by what it's asked to do.
 import type { Job } from '../../models/cloudflare/job';
+import AiCard from './AiCard.astro';
+import AiSummary from './AiSummary.astro';
 import { aiAuthor } from '../data/jobCategories';
-import { dotClass, jobHealth } from '../data/jobHealth';
-import { AI_TASK_ORDER, aiTask, failedShare, failureLevel, type AiStats } from '../lib/aiModels';
-import { formatDuration } from '../lib/duration';
-import './displays/bars.css';
+import { AI_FEATURED, AI_TASK_ORDER, aiTask, type AiModel, type AiTask } from '../lib/aiModels';
+import './displays/ai.css';
 
-interface Props { jobs: Job[]; stats: Record<string, AiStats> }
-const { jobs, stats } = Astro.props;
+export interface AiEntry { job: Job; name: string; maker: string; href: string; task: AiTask; figures: AiModel | null }
+interface Props { jobs: Job[]; figures: Record<string, AiModel> }
 
-const NO_STATS: AiStats = { median: null, p90: null, tokensPerSecond: null, requests: 0, failed: 0 };
-const WORST = { good: 0, elevated: 1, bad: 2 };
-const FAILED_CLASS = { good: 'text-gray', elevated: 'value-elevated font-semibold', bad: 'value-bad font-semibold' };
-
-const models = jobs.map((job) => {
-	const s = stats[job.internalJobName.toLowerCase()] ?? NO_STATS;
-	const failing = failureLevel(s), now = jobHealth(job);
-	return {
-		job, s, failing,
-		health: WORST[failing] > WORST[now] ? failing : now,
-		name: job.internalJobName.split('/').pop()!,
-		maker: aiAuthor(job).name,
-		task: aiTask(job.jobDescription),
-	};
-});
-const failingOften = models.filter((m) => m.health === 'bad').sort((a, b) => b.s.failed - a.s.failed);
+const loaded = Object.keys(Astro.props.figures).length > 0;
+const models: AiEntry[] = Astro.props.jobs.map((job) => ({
+	job,
+	name: job.internalJobName.split('/').pop()!,
+	maker: aiAuthor(job).name,
+	href: `/ai/${job.internalJobName}/`,
+	task: aiTask(job.jobDescription),
+	figures: Astro.props.figures[job.internalJobName.toLowerCase()] ?? null,
+	// One that wasn't asked all day has been taken off the list.
+})).filter((m) => !loaded || m.figures?.requests).sort((a, b) => a.maker.localeCompare(b.maker) || a.name.localeCompare(b.name));
 
 const groups = AI_TASK_ORDER.flatMap((name) => {
 	const list = models.filter((m) => m.task.name === name);
-	if (!list.length) return [];
-	const text = name === 'Text';
-	// Fastest first, whichever way it's measured. A model without a speed goes after those with one.
-	const bar = (m: typeof list[number]) => (text ? m.s.tokensPerSecond : m.s.median) ?? 0;
-	list.sort((a, b) => (text ? bar(b) - bar(a) : 0) || (a.s.median ?? Infinity) - (b.s.median ?? Infinity));
-	return [{ name, note: list[0].task.note, text, bar, longest: Math.max(...list.map(bar)) || 1, list }];
+	return list.length ? [{ name, note: list[0].task.note, list }] : [];
 });
+
+const featured = AI_FEATURED.flatMap((start) => models.filter((m) => m.name.startsWith(start)));
 ---
 
-{Object.keys(stats).length === 0
-	? <p role="status">The last 24 hours' figures couldn't be loaded. Each model's page still has its charts.</p>
-	: <p>
-		{failingOften.length === 0
-			? `All ${models.length} models are answering normally.`
-			: <><strong>{failingOften.length} of {models.length} models {failingOften.length === 1 ? 'is' : 'are'} failing often:</strong> {failingOften.map((m, i) => <>{i > 0 && ', '}<a href={`/ai/${m.job.internalJobName}/`}>{m.name}</a> ({failedShare(m.s)} of requests)</>)}.</>}
-		{' '}<span class="text-gray">All figures cover the last 24 hours.</span>
-	</p>}
+{featured.length > 0 && (
+	<section class="stack gap-3" aria-label="Featured">
+		<div>
+			<h2 class="font-semibold text-lg">Featured</h2>
+			{loaded && <p class="text-gray text-sm">The large figure is the typical wait in the last hour. The line is the last 7 days, the dashes the usual time, and a red mark a time when 5% or more failed.</p>}
+		</div>
+		<ul class="ai-cards">
+			{featured.map((model) => <AiCard {...model} />)}
+		</ul>
+	</section>
+)}
+
+{loaded
+	? <AiSummary models={models} />
+	: <p role="status">The latest figures couldn't be loaded. Each model's page still has its charts.</p>}
 
 <div class="max-w-sm">
 	<input
@@ -55,38 +53,14 @@ const groups = AI_TASK_ORDER.flatMap((name) => {
 </div>
 
 {groups.map((group) => (
-	<section class="surface p-4" data-category aria-label={group.name}>
-		<h2 class="font-semibold text-lg">{group.name} <span class="text-gray text-sm font-normal">({group.list.length})</span></h2>
-		{group.note && <p class="text-gray text-sm">{group.note}</p>}
-		<table class="bar-table mt-3">
-			<thead>
-				<tr>
-					<th scope="col">Model</th>
-					<th scope="col" class="bar-cell">{group.text ? 'Tokens per second' : 'Typical time'}</th>
-					{group.text && <th scope="col" class="wide-only">Typical reply</th>}
-					<th scope="col" class="wide-only">1 in 10 slower than</th>
-					<th scope="col">Failed</th>
-				</tr>
-			</thead>
-			<tbody>
-				{group.list.map((m) => (
-					<tr data-search={`${m.job.internalJobName} ${m.maker} ${group.name} ${m.job.jobDescription}`}>
-						<td><div class="bar-name">
-							<span class={`w-2.5 h-2.5 rounded-full ${dotClass(m.health)}`} title={{ good: 'Answering normally', elevated: 'Failing now and then', bad: 'Failing often' }[m.health]}></span>
-							<a href={`/ai/${m.job.internalJobName}/`} title={m.job.jobDescription}>{m.name}</a>
-							<small>{m.maker}{!group.note && ` · ${m.job.jobDescription}`}</small>
-						</div></td>
-						<td class="bar-cell"><div>
-							<span class="bar">{group.bar(m) > 0 && <span style={`width:${(group.bar(m) / group.longest) * 100}%`}></span>}</span>
-							<strong>{group.text ? (m.s.tokensPerSecond ? Math.round(m.s.tokensPerSecond) : '—') : formatDuration(m.s.median)}</strong>
-						</div></td>
-						{group.text && <td class="wide-only">{formatDuration(m.s.median)}</td>}
-						<td class="wide-only">{formatDuration(m.s.p90)}</td>
-						<td class={FAILED_CLASS[m.failing]} title={m.s.requests ? `${m.s.failed.toLocaleString('en-US')} of ${m.s.requests.toLocaleString('en-US')} requests` : undefined}>{m.s.requests ? failedShare(m.s) : '—'}</td>
-					</tr>
-				))}
-			</tbody>
-		</table>
+	<section class="stack gap-3" data-category aria-label={group.name}>
+		<div>
+			<h2 class="font-semibold text-lg">{group.name} <span class="text-gray text-sm font-normal">({group.list.length})</span></h2>
+			{group.note && <p class="text-gray text-sm">{group.note}</p>}
+		</div>
+		<ul class="ai-cards">
+			{group.list.map((model) => <AiCard {...model} />)}
+		</ul>
 	</section>
 ))}
 <p id="job-filter-empty" role="status" hidden>Nothing matches.</p>

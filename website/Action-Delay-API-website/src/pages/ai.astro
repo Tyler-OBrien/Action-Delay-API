@@ -4,27 +4,27 @@ import Hero from '../components/Hero.astro';
 import AiModels from '../components/AiModels.astro';
 import { isStopped } from '../lib/stopped';
 import type { Job } from '../../models/cloudflare/job';
-import { aiStats } from '../lib/aiModels';
+import { aiModels } from '../lib/aiModels';
 
-const [jobs, stats] = await Promise.all([
+const [jobs, figures] = await Promise.all([
 	fetch('https://delay.cloudflare.chaika.me/v2/jobs/type/ai').then(async (r) => (await r.json()).data as Job[]),
-	aiStats(),
+	aiModels(),
 ]);
 const active = jobs.filter((job) => !isStopped(job));
 ---
 
 <BaseLayout
 	title="Cloudflare AI Monitoring"
-	description="How fast Cloudflare Workers AI models answer and how often they fail, measured continuously from probe locations worldwide."
+	description="Which Cloudflare Workers AI models answer as usual right now, which are slow or failing, and how long each one takes. Measured continuously from three continents."
 >
 	<main id="main-content" tabindex="-1" class="wrapper stack gap-6">
 		<Hero
 			title="AI Models"
-			tagline="How fast Workers AI models answer and how often they fail, measured around the clock from probe locations worldwide. Inputs are randomised, so answers aren't cached."
+			tagline="Whether Workers AI models answer, and how long that takes, asked every minute from London, Portland and Sydney. Inputs are randomised, so answers aren't cached."
 			align="start"
 		>
 			<a href="/ai/overview/">Charts across all models</a>
 		</Hero>
-		<AiModels jobs={active} stats={stats} />
+		<AiModels jobs={active} figures={figures} />
 	</main>
 </BaseLayout>
