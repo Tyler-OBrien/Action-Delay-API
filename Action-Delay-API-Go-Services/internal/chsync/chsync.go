@@ -85,15 +85,16 @@ type Worker struct {
 	stateFailed bool
 }
 
-// NewWorker returns a Worker that inserts up to 500 rows at a time, a quarter of a second after
-// the first of them arrived.
+// NewWorker returns a Worker that inserts up to 500 rows at a time, five seconds after the first
+// of them arrived, or at once when there are 500. Each insert makes ClickHouse write a piece in the
+// table and in every table prepared from it, so fewer and larger ones cost less.
 //
 // StaleAfter must stay well under the consumer's ack wait (20 seconds on AMS, 30 on SIN): a row
 // that waited in the buffer longer than the ack wait has been delivered a second time by NATS,
 // and inserting both copies would duplicate it.
 func NewWorker(logger *slog.Logger, table string, consumer Consumer, database Database) *Worker {
 	return &Worker{Logger: logger, Table: table, Consumer: consumer, Database: database,
-		BatchSize: 500, FetchWait: 5 * time.Second, Linger: 250 * time.Millisecond, StaleAfter: 5 * time.Second,
+		BatchSize: 500, FetchWait: 5 * time.Second, Linger: 5 * time.Second, StaleAfter: 10 * time.Second,
 		StateEvery: 15 * time.Second, ErrorPause: time.Second, SchemaReuse: 10 * time.Minute}
 }
 

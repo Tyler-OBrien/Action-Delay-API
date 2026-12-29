@@ -318,7 +318,7 @@ NATS subject `clickhouse.<table>`, compressed with zstd, as
 `{"TableName": "job_runs", "Data": {"job_name": "dns", "run_time": "2026-12-12T01:41:05.89Z", …}}`.
 For each table in `TablesToSync` this service keeps a pull open on the durable consumer
 `clickhouse-<table>-<RunnerName>` on stream `clickhouse_<table>`. When a row arrives it gathers
-the rows that follow within a quarter of a second (up to 500), inserts them into the local table
+the rows that follow within five seconds, or until there are 500, inserts them into the local table
 in one statement, and only then acknowledges them.
 
 It reads `/opt/action-delay-api-clickhouse-sync/appsettings.json`: `Base.RunnerName`,
@@ -347,13 +347,13 @@ for the same time windows.
   - A number with a fraction going into an integer column is rounded here, halves to the even
     number, as .NET did (`yabs_results.freq` arrives as `2549.998` and is stored as `2550`).
     ClickHouse on its own refuses such a row.
-- **Rows are not held back to fill a batch** (since 0.8.0). The .NET service, and this one up to
-  0.7.0, asked NATS for 500 rows and waited up to 5 seconds for them, so a lone row sat for
-  5 seconds and every batch cost a round trip to NATS before it. Now a pull stays open, rows
-  arrive as Core publishes them, and an insert goes out 250 ms after its first row. Inserts are
-  therefore smaller and more frequent when traffic is light, and there are more log lines.
+- **A pull stays open** (since 0.8.0). The .NET service, and this one up to 0.7.0, asked NATS for
+  500 rows each time, so every batch cost a round trip before it. Now rows arrive as Core publishes
+  them, and an insert goes out five seconds after its first row, or at once with 500 rows. From
+  0.8.0 to 0.9.0 that was 250 ms, which made twice as many inserts, and each one makes ClickHouse
+  write a piece in the table and in every table prepared from it.
 - **Rows that waited too long are not inserted from the buffer.** Up to 500 rows can be waiting
-  here while a batch is inserted. If a batch fails, or takes more than 5 seconds, the waiting
+  here while a batch is inserted. If a batch fails, or takes more than 10 seconds, the waiting
   rows are dropped unacknowledged and NATS delivers them again after the consumer's ack wait
   (20 or 30 seconds). Otherwise a row could wait past its ack wait, be delivered a second time,
   and be inserted twice.
@@ -400,8 +400,7 @@ If the port cannot be used the service logs that and syncs without metrics.
 | `clickhouse_sync_build_info{version,goversion}` | what is running |
 
 Every series also has `runner` (`AMS`, `SIN`). Go's and the process's own metrics (memory, CPU,
-goroutines) are included. A row normally waits a quarter of a second plus the trip from NATS;
-up to 0.7.0 it was up to 5 seconds.
+goroutines) are included. The oldest row of a batch normally waits five seconds plus the trip from NATS.
 
 On the main host:
 
