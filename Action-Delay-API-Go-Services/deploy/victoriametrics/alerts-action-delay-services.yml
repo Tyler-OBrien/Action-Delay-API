@@ -68,10 +68,11 @@ groups:
         summary: "ClickHouse sync has stopped for {{ $labels.table }} on {{ $labels.runner }}"
         description: "The worker for {{ $labels.table }} on {{ $labels.runner }} ({{ $labels.instance }}) has had no answer from NATS on {{ $labels.nats }} for {{ $value | humanizeDuration }}. Its rows are waiting in the stream; nothing is lost. Check the service's journal and its NATS connection."
 
-    # These units restart themselves, so this means a crash loop, or a unit that was stopped by
-    # hand (after rolling one back to its old .NET unit, take its name out of this rule).
+    # These units restart themselves, so this means a crash loop, or a unit that was stopped by hand. Every program has two
+    # names while it moves into a container, such as action-delay-api-clickhouse-sync-go and adp-clickhouse-sync. It counts as
+    # down when neither runs.
     - alert: ActionDelayServiceDown
-      expr: 'node_systemd_unit_state{state="active", name=~"http-request-every-second-go.service|pages-banned-domain-go.service|action-delay-api-incident-monitoring-v2-go.service|action-delay-api-internal-monitoring-go.service|action-delay-api-clickhouse-sync-go.service|action-delay-api-go.service|action-delay-api-v2.service|action-delay-healthchecks.service|action-delay-api.service|action-delay-api-core.service|action-delay-api-perf.service|action-delay-api-ai.service|adp-proxy.service|nats.service"} == 0'
+      expr: 'max by (instance, name) (label_map(label_replace(node_systemd_unit_state{state="active", name=~"(http-request-every-second-go|pages-banned-domain-go|action-delay-api-incident-monitoring-v2-go|action-delay-api-internal-monitoring-go|action-delay-api-clickhouse-sync-go|action-delay-healthchecks|action-delay-api|action-delay-api-perf|action-delay-api-ai|adp-proxy|action-delay-api-core|action-delay-api-go|action-delay-api-v2|nats|adp-(worker|core-delay|core-bunny|http-request-every-second|pages-banned-domain|incident-monitoring|internal-monitoring|clickhouse-sync|healthchecks|api|core-perf|core-ai|adp-proxy))\\.service"}, "name", "action-delay-api-core.service", "name", "adp-core-(delay|bunny)\\.service"), "name", "http-request-every-second-go.service", "adp-http-request-every-second.service", "pages-banned-domain-go.service", "adp-pages-banned-domain.service", "action-delay-api-incident-monitoring-v2-go.service", "adp-incident-monitoring.service", "action-delay-api-internal-monitoring-go.service", "adp-internal-monitoring.service", "action-delay-api-clickhouse-sync-go.service", "adp-clickhouse-sync.service", "action-delay-healthchecks.service", "adp-healthchecks.service", "action-delay-api.service", "adp-api.service", "action-delay-api-perf.service", "adp-core-perf.service", "action-delay-api-ai.service", "adp-core-ai.service", "adp-proxy.service", "adp-adp-proxy.service")) == 0'
       for: 5m
       labels:
         severity: critical
