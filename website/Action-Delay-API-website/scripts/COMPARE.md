@@ -32,13 +32,15 @@ The second featured card now opens on the R2 Cache API/direct-read pair and swit
 
 Logic and DOM tests cover cache-pair ranking, cross-topic selection, missing-source fallback, and the KV/D1/R2 grouping regressions. The live probe now confirms that the deployed lifetime summary/daily API is available as well. The authenticated build is still blocked by the sandbox's inspector-listener restriction; desktop/mobile visual verification remains pending.
 
-## Lifetime duration thresholds
+## Lifetimes
 
-The primary lifetime view uses raw report counts for inclusive ≥1 h, ≥6 h and ≥24 h thresholds. Window p10/p90 use ClickHouse quantileExact, alongside the existing medianExact. These describe ended connections reported in the selected window, excluding ongoing connections. No daily-median weighting or reliability ranking is used.
+The table shows drops per connection per day, then the median, p90 and longest lifetime of the connections that ended, and how many did. The longest shows a provider's own limit (24 h at Bunny and Google, 2 h at Azure). It comes from `websocketMonitoring(maxPoints: 1)`, because `websocketMonitoringSummary` has no maximum; that field can split the window in two, so don't take a p99 from it.
 
-The website retries the legacy summary query if the additive query fails. Until the new proxy is deployed, medians/counts remain available and threshold cells show dashes with one availability message. Deploy the proxy before the website to enable percentages and the range view immediately. Run `REQUIRE_LIFETIME_THRESHOLDS=1 pnpm probe:compare` after rollout to check quantile order and monotonic threshold counts against live data.
+No standard deviation: lifetimes pile up at the limits and have a very long tail, so it would describe a few extreme connections. The Spread column draws the 10th percentile, median, p90 and longest on a log scale instead.
 
-Validation for this change: logic and DOM interaction harnesses, 38 website regression mutations, five temporary Go threshold/quantile mutations, targeted Go packages, Go build and focused compare TypeScript check passed. The live probe passed all 37 presets (43 metric views), with the deployed proxy exercising the legacy fallback. New raw aggregate results still need the strict post-deployment probe. Full Astro build and Go proxy HTTP tests are blocked by sandbox listener permissions (EPERM); DOM checks do not substitute for desktop/mobile/dark-mode visual review.
+**Drops each day** (`DropDays.jsx`) is the drops-per-day figure for every UTC day, from the same per-minute query. It needs whole days (`intervalMinutes` 1440), which every range in the menu gives; a zoomed or custom range leaves it out.
+
+Direct (no CDN) has a handful of endings a month, so its lifetimes say nothing. `runLifetime` always asks for it too and returns its number of drops as `directDrops`, which the page puts in the text above the table. A comparison that names Direct itself gets it as a row.
 
 ## Source-grounded experiment comparisons (September 5, 2026)
 

@@ -20,3 +20,35 @@
   .performance-explorer :is(button,select) { min-height: 40px; }
   .performance-explorer summary { min-height: 40px; padding-block: .55rem; }
 }
+/* Drops each day: one hue, more is stronger. Both sets passed the ordinal check against their surface. */
+.drop-days, .drop-days-key { --step-0: #edeff4; --step-1: #c79be0; --step-2: #a259cb; --step-3: #7611a6; --step-4: #3f0766; }
+.theme-dark :is(.drop-days, .drop-days-key) { --step-0: #2a2a31; --step-1: #6b3191; --step-2: #9345bd; --step-3: #c07ae8; --step-4: #e6c6fb; }
+:is(.drop-days, .drop-days-key) [data-step="0"] { background: var(--step-0); }
+:is(.drop-days, .drop-days-key) [data-step="1"] { background: var(--step-1); }
+:is(.drop-days, .drop-days-key) [data-step="2"] { background: var(--step-2); }
+:is(.drop-days, .drop-days-key) [data-step="3"] { background: var(--step-3); }
+:is(.drop-days, .drop-days-key) [data-step="4"] { background: var(--step-4); }
+.drop-days-key { display: flex; flex-wrap: wrap; gap: .25rem .9rem; margin-block: .6rem; }
+.drop-days-key i { display: inline-block; width: .75rem; height: .75rem; margin-right: .35rem; border-radius: 2px; vertical-align: -1px; }
+.drop-days-row { display: grid; grid-template-columns: 16rem minmax(0, 1fr); align-items: center; column-gap: 1rem; }
+.drop-days-row + .drop-days-row { margin-top: 2px; }
+.drop-days-cells { display: grid; }
+.drop-days-cells > i { height: 1.5rem; border-radius: 2px; }
+.drop-days-axis b { grid-row: 1; height: 2px; margin-top: 3px; }
+.drop-days-axis b[data-weekend] { background: var(--gray-400); }
+.drop-days-axis span { grid-row: 2; width: 0; white-space: nowrap; margin-top: 2px; }
+/* The middle 80% of lifetimes, their median, and a line to the longest. */
+.lifetime-spread { display: block; position: relative; width: 14rem; height: 1.25rem; }
+.compare-tooltip-trigger:has(> .lifetime-spread) { vertical-align: middle; }
+.lifetime-spread > * { position: absolute; }
+.lifetime-spread .tick { top: 0; bottom: 0; width: 1px; background: var(--surface-border); }
+.lifetime-spread .reach { top: calc(50% - 1px); height: 2px; }
+.lifetime-spread .middle { top: calc(50% - 5px); height: 10px; border-radius: 3px; opacity: .45; }
+.lifetime-spread .median { top: 1px; bottom: 1px; width: 4px; margin-left: -2px; border-radius: 2px; box-shadow: 0 0 0 1.5px var(--surface-bg); }
+.lifetime-spread .label { transform: translateX(-50%); font-size: .75rem; font-weight: 400; color: var(--gray-300); white-space: nowrap; }
+@media (max-width: 767px) {
+  .drop-days-row { grid-template-columns: minmax(0, 1fr); row-gap: .2rem; }
+  .drop-days-row + .drop-days-row { margin-top: .5rem; }
+  .drop-days-row.drop-days-axis { margin-top: 0; }
+  .drop-days-cells > i { height: 1.1rem; }
+}

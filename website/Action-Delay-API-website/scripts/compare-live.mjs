@@ -28,15 +28,9 @@ for (const preset of cases) {
     assert(buildQuery(preset.spec).aliases.length <= 10);
     const result = isLifetime(preset.spec) ? await runLifetime(preset.spec, endpoint) : await runCompare(preset.spec, endpoint);
     if (isLifetime(preset.spec)) {
-      if (process.env.REQUIRE_LIFETIME_THRESHOLDS === '1') {
-        assert(!result.lifetimeThresholdsUnavailable && result.lifetimeSummary, 'Extended lifetime API must be deployed');
-        for (const row of result.lifetimeSummary.filter(r => r.count > 0)) {
-          assert(row.p10Duration <= row.medianDuration && row.medianDuration <= row.p90Duration);
-          assert(row.count >= row.atLeast1HourCount && row.atLeast1HourCount >= row.atLeast6HoursCount && row.atLeast6HoursCount >= row.atLeast24HoursCount && row.atLeast24HoursCount >= 0);
-        }
-      }
+      for (const row of (result.lifetimeSummary ?? []).filter(r => r.count > 0)) assert(row.p10Duration <= row.medianDuration && row.medianDuration <= row.p90Duration && row.p90Duration <= row.maxDuration);
       if (process.env.REQUIRE_LIFETIME_SUMMARY === '1') assert(result.lifetimeSummary !== null, 'Lifetime summary API must be deployed');
-      console.log(JSON.stringify({ lifetimeSummary: result.lifetimeSummary, summaryUnavailable: result.lifetimeSummaryUnavailable, warnings: result.warnings }));
+      console.log(JSON.stringify({ lifetimeSummary: result.lifetimeSummary, directDrops: result.directDrops, summaryUnavailable: result.lifetimeSummaryUnavailable, warnings: result.warnings }));
     }
     const facts = computeFacts(result.series, preset.spec.from, preset.spec.to);
     const populated = facts.series.filter(s => s.buckets > 0);

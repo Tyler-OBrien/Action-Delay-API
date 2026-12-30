@@ -132,20 +132,12 @@ for (const p of axisPresets.filter(p=>p.breakdown==='Regions')) {
 assert.equal(axisPresets.filter(p=>p.breakdown==='Regions').length,2);
 console.log('Caching and single-axis comparison checks passed.');
 
-const { lifetimePercentage, formatLifetimeDuration } = await import('../src/lib/compare/lifetime.ts');
-for (const [ms, expected] of [[null,'—'],[NaN,'—'],[Infinity,'—'],[0,'0 s'],[999,'999 ms'],[1000,'1 s'],[60000,'1 min'],[3600000,'1 h'],[12420000,'3 h 27 min'],[3599999,'1 h']]) assert.equal(formatLifetimeDuration(ms),expected);
-assert.equal(lifetimePercentage(1,2),50);
-assert.equal(lifetimePercentage(0,2),0);
-for (const pair of [[0,0],[null,2],[3,2],[-1,2],[NaN,2],[1,Infinity]]) assert.equal(lifetimePercentage(...pair),null);
-const legacy = await runLifetime(lifetimeSpec,'mock',async(url,init)=>JSON.parse(init.body).query.includes('LifetimeSummaryExtended') ? new Response(JSON.stringify({errors:[{message:'unknown field'}]})) : fakeLifetime(url,init));
-assert.equal(legacy.lifetimeThresholdsUnavailable,true);
-assert.equal(legacy.lifetimeSummaryUnavailable,false);
-assert.equal(legacy.lifetimeSummary[0].medianDuration,100);
-assert.equal(legacy.lifetimeSummary[0].atLeast1HourCount,null);
-const extended = await runLifetime(lifetimeSpec,'mock',async(url,init)=>JSON.parse(init.body).query.includes('LifetimeSummary') ? new Response(JSON.stringify({data:{summary:[{source:'A',medianDuration:3600000,p10Duration:0,p90Duration:86400000,count:7,atLeast1HourCount:5,atLeast6HoursCount:3,atLeast24HoursCount:1}]}})) : fakeLifetime(url,init));
-assert.equal(extended.lifetimeThresholdsUnavailable,false);
-assert.deepEqual(['p10Duration','p90Duration','atLeast1HourCount','atLeast6HoursCount','atLeast24HoursCount'].map(k=>extended.lifetimeSummary[0][k]),[0,86400000,5,3,1]);
-assert.equal(lifetimePercentage(extended.lifetimeSummary[0].atLeast1HourCount,7),5/7*100);
+const { formatLifetimeDuration } = await import('../src/lib/compare/lifetime.ts');
+for (const [ms, expected] of [[null,'—'],[NaN,'—'],[Infinity,'—'],[0,'0 s'],[999,'999 ms'],[1000,'1 s'],[60000,'1 min'],[3600000,'1 h'],[12420000,'3 h 27 min'],[3599999,'1 h'],[86400001,'24 h'],[172800000,'2 d'],[241500000,'2 d 19 h'],[945525348,'10 d 23 h']]) assert.equal(formatLifetimeDuration(ms),expected);
+// The longest lifetime can come back in two parts of the window.
+const extended = await runLifetime(lifetimeSpec,'mock',async(url,init)=>JSON.parse(init.body).query.includes('LifetimeSummary') ? new Response(JSON.stringify({data:{summary:[{source:'A',medianDuration:3600000,p10Duration:0,p90Duration:86400000,count:7}],longest:{points:[{source:'A',maxDuration:90000000},{source:'B',maxDuration:5},{source:'A',maxDuration:80000000}]}}})) : fakeLifetime(url,init));
+assert.deepEqual(['p10Duration','p90Duration','maxDuration'].map(k=>extended.lifetimeSummary[0][k]),[0,86400000,90000000]);
+assert.equal(extended.lifetimeSummary[2].maxDuration,null);
 // Drops per connection per day come from the minute table, weighted by how many minutes each point sums up.
 const { dropsPerDay } = await import('../src/lib/compare/lifetime.ts');
 assert.equal(dropsPerDay([{count:14400,avgSessionsended:1/1440,avgConnections:1},{count:43200,avgSessionsended:3/1440,avgConnections:1}]),2.5);
@@ -154,7 +146,28 @@ assert.equal(dropsPerDay([{count:1440,avgSessionsended:0,avgConnections:3}]),nul
 assert.equal(dropsPerDay([]),null);
 const dropsMock = async(url,init)=>{const q=JSON.parse(init.body).query;return q.includes('query Drops')?new Response(JSON.stringify({data:{minutes:{points:[{source:'A',count:14400,avgSessionsended:3/1440,avgConnections:3}]}}})):fakeLifetime(url,init);};
 assert.deepEqual((await runLifetime(lifetimeSpec,'mock',dropsMock)).lifetimeSummary.map(r=>r.dropsPerDay),[1,null,null]);
-console.log('Lifetime threshold, duration and legacy fallback checks passed.');
+// Each day on its own, without a day that was hardly watched, and only when the points are whole days.
+const { dropsEachDay } = await import('../src/lib/compare/lifetime.ts');
+const dayPoint=(time,count,ended)=>({source:'A',time,count,avgSessionsended:ended/1440,avgConnections:1});
+assert.deepEqual(dropsEachDay([dayPoint('2026-08-02T00:00:00Z',1440,4),dayPoint('2026-08-01T00:00:00Z',1440,0),dayPoint('2026-08-03T00:00:00Z',100,14)]).map(d=>[new Date(d.x).getUTCDate(),+d.drops.toFixed(6)]),[[1,0],[2,4]]);
+for(const [intervalMinutes,expected] of [[1440,1],[1362,0]]) {
+ const mock=async(url,init)=>{const q=JSON.parse(init.body).query;if(!q.includes('query Drops'))return fakeLifetime(url,init);assert(q.includes('maxPoints: 4'));
+  return new Response(JSON.stringify({data:{minutes:{intervalMinutes,points:[dayPoint('2026-08-01T00:00:00Z',1440,4)]}}}));};
+ assert.equal((await runLifetime(lifetimeSpec,'mock',mock)).lifetimeSummary[0].days.length,expected);
+}
+// Direct is reported next to the sources, never as one of them, unless the comparison names it.
+const directMock = watched => async(url,init)=>{const {query:q,variables}=JSON.parse(init.body);
+ if(q.includes('query Drops')) return new Response(JSON.stringify({data:{minutes:{points:watched&&variables.source.includes('Direct')?[{source:'Direct',count:14400,avgSessionsended:0,avgConnections:3}]:[]}}}));
+ if(q.includes('LifetimeSummary')) return new Response(JSON.stringify({data:{summary:[{source:'A',medianDuration:100,count:11},...(variables.source.includes('Direct')?[{source:'Direct',medianDuration:9,count:4}]:[])]}}));
+ assert.equal(variables.source.includes('Direct'),lifetimeSpec.series[0].filters.source.includes('Direct')||variables.source.length===2);return fakeLifetime(url,init);};
+const besideDirect = await runLifetime(lifetimeSpec,'mock',directMock(true));
+assert.equal(besideDirect.directDrops,4);
+assert.deepEqual(besideDirect.lifetimeSummary.map(r=>r.sourceId),['A','B','missing']);
+assert.equal((await runLifetime(lifetimeSpec,'mock',directMock(false))).directDrops,null); // not watched, so no drops says nothing
+const namesDirect = await runLifetime({...lifetimeSpec,series:[{...lifetimeSpec.series[0],filters:{source:['A','Direct']}}]},'mock',directMock(true));
+assert.equal(namesDirect.directDrops,null);
+assert(namesDirect.lifetimeSummary.some(r=>r.sourceId==='Direct'&&r.count===4));
+console.log('Lifetime quantile, longest, duration and Direct checks passed.');
 
 // Experiment registry and explicit comparisons: configuration is not name parsing.
 const { EXPERIMENTS, experiment, experimentLabel, sharedProbes, PROBES } = await import('../src/lib/compare/experiments.ts');

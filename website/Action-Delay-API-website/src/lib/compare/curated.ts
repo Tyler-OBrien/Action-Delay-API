@@ -120,12 +120,14 @@ export const CURATED: CuratedSet[] = [
     group: "WebSocket",
     label: "Connection drops and lifetime",
     description:
-      "How often a connection drops, and how long the ones that ended had lasted, across providers and plans.",
+      "How often a connection drops, and how long the ones that ended had lasted, across providers and plans. " +
+      "Bunny and Google end every connection after 24 hours, Azure after 2.",
     family: "websocketMonitoring",
     dimension: "source",
-    // Direct has no ended connections to be found by, and that is the point of showing it.
+    // A path whose connections never ended isn't found by discovery, and that would be the best result.
     literalValues: true,
-    values: WS_PATHS,
+    // runLifetime reports Direct next to these.
+    values: WS_PATHS.filter((p) => p !== "Direct"),
     metrics: [{ metric: "duration", op: "median", label: "Connection duration" }],
     days: 30,
   },

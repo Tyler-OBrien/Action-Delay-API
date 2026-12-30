@@ -334,7 +334,7 @@ const CompareExplorer = (props) => {
       {!isLoading && result && (lifetime ? <LifetimeResults result={result} /> : <Results result={result} display={display} />)}
       {lifetime && spec && <ConnectionEndings key={JSON.stringify(spec)} spec={spec} chartSeries={result?.series ?? []} />}
       {spec && (lifetime ? <details open={historyOpen} className="mt-5 border-t border-gray-200 dark:border-gray-700 pt-4" onToggle={e => setHistoryOpen(e.currentTarget.open)}>
-        <summary className="cursor-pointer text-sm font-medium">Changes over time</summary>
+        <summary className="cursor-pointer text-sm font-medium">Lifetimes over time</summary>
         <h3 className="text-sm font-medium mt-4">{result?.intervalMinutes === 1440 ? 'Daily median reported lifetime' : 'Median lifetime by reporting period'}</h3>
         <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">Reports arrive when connections end. Gaps mean no reports; a quiet period alone does not indicate failure.</p>
         {historyOpen && <CompareGraph series={result?.series ?? []} lifetime isLoading={isLoading} onZoom={onZoom} />}

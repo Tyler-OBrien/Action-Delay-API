@@ -49,7 +49,7 @@ export const POST: APIRoute = async ({ request }) => {
     }
 
     return json({
-      ...(lifetime ? { lifetimeThresholdsUnavailable: lifetime.lifetimeThresholdsUnavailable, lifetimeSummary: lifetime.lifetimeSummary, lifetimeSummaryUnavailable: lifetime.lifetimeSummaryUnavailable } : {}),
+      ...(lifetime ? { lifetimeSummary: lifetime.lifetimeSummary, directDrops: lifetime.directDrops, lifetimeSummaryUnavailable: lifetime.lifetimeSummaryUnavailable } : {}),
       spec,
       series: compare.series,
       facts: computeFacts(compare.series, spec.from, spec.to),
