@@ -38,7 +38,18 @@ type GraphQL struct {
 	// PassthroughRowLimit: that one is documented as safe to disable with 0 for
 	// fully transparent proxying, which would leave this public endpoint with no
 	// row bound at all.
-	MaxRows        int            `yaml:"maxRows"`
+	MaxRows int `yaml:"maxRows"`
+	// MaxRequestRows caps the rows of all questions in one request together.
+	// Without it maxRootFields multiplies MaxRows, and every row is held in memory
+	// until the answer is written.
+	MaxRequestRows int `yaml:"maxRequestRows"`
+	// MaxHeldBytes caps what ClickHouse answered to all requests that are running
+	// now. Decoded, an answer takes about 14 times its size in memory. A number of
+	// requests wouldn't do: visitors come in bursts of many small ones.
+	MaxHeldBytes int64 `yaml:"maxHeldBytes"`
+	// MaxAnswerBytes caps ClickHouse's answer to one question.
+	MaxAnswerBytes int64          `yaml:"maxAnswerBytes"`
+	MaxFields      int            `yaml:"maxFields"` // in one document, with fragments filled in
 	MaxRootFields  int            `yaml:"maxRootFields"`
 	MaxDepth       int            `yaml:"maxDepth"`
 	MaxBodyBytes   int64          `yaml:"maxBodyBytes"`
@@ -231,6 +242,18 @@ func (c *Config) applyDefaults() {
 	}
 	if g.MaxRows <= 0 {
 		g.MaxRows = 50000
+	}
+	if g.MaxRequestRows <= 0 {
+		g.MaxRequestRows = g.MaxRows
+	}
+	if g.MaxHeldBytes <= 0 {
+		g.MaxHeldBytes = 20_000_000
+	}
+	if g.MaxAnswerBytes <= 0 {
+		g.MaxAnswerBytes = 8_000_000
+	}
+	if g.MaxFields <= 0 {
+		g.MaxFields = 500
 	}
 	if g.MaxRootFields <= 0 {
 		g.MaxRootFields = 10

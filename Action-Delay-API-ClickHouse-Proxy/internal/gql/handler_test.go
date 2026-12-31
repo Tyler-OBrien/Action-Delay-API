@@ -161,7 +161,7 @@ func TestHandlerBadInputShapes(t *testing.T) {
 }
 
 func TestCheckDocumentDepth(t *testing.T) {
-	cfg := &config.GraphQL{MaxRootFields: 10, MaxDepth: 3}
+	cfg := &config.GraphQL{MaxRootFields: 10, MaxDepth: 3, MaxFields: 500}
 	if _, err := checkDocument(`{ a { b { c { d { e } } } } }`, cfg); err == nil {
 		t.Error("expected a depth error")
 	}
@@ -173,7 +173,7 @@ func TestCheckDocumentDepth(t *testing.T) {
 // A fragment that spreads itself is invalid GraphQL, but it reaches the depth
 // walk before validation would reject it — so the walk must terminate.
 func TestCheckDocumentSurvivesRecursiveFragment(t *testing.T) {
-	cfg := &config.GraphQL{MaxRootFields: 10, MaxDepth: 5}
+	cfg := &config.GraphQL{MaxRootFields: 10, MaxDepth: 5, MaxFields: 500}
 	const q = `{ a { ...F } } fragment F on T { b { ...F } }`
 	done := make(chan struct{})
 	go func() { _, _ = checkDocument(q, cfg); close(done) }()

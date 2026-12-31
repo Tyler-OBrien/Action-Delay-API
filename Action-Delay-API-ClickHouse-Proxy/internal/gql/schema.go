@@ -398,6 +398,7 @@ func defaultMaxPoints(cfg *config.Config) int {
 // to exactly what the caller asked for.
 func requestedFields(p graphql.ResolveParams, under string) []string {
 	seen := map[string]bool{}
+	outer, inner := map[string]bool{}, map[string]bool{}
 	var out []string
 	// graphql-go merges selections that resolve to the same response key into
 	// several FieldASTs, so reading only the first would silently drop the
@@ -406,11 +407,11 @@ func requestedFields(p graphql.ResolveParams, under string) []string {
 		if fa == nil {
 			continue
 		}
-		eachField(fa.SelectionSet, p.Info.Fragments, map[string]bool{}, func(f *ast.Field) {
+		eachField(fa.SelectionSet, p.Info.Fragments, outer, func(f *ast.Field) {
 			if f.Name == nil || f.Name.Value != under {
 				return
 			}
-			eachField(f.SelectionSet, p.Info.Fragments, map[string]bool{}, func(g *ast.Field) {
+			eachField(f.SelectionSet, p.Info.Fragments, inner, func(g *ast.Field) {
 				if g.Name == nil || seen[g.Name.Value] {
 					return
 				}
@@ -423,17 +424,16 @@ func requestedFields(p graphql.ResolveParams, under string) []string {
 }
 
 // eachField calls fn for every concrete field in a selection set, resolving
-// fragment spreads and inline fragments along the way.
-//
-// It carries no node budget of its own, unlike the walker in limits.go, because
-// it only ever runs after checkDocument has bounded the document's depth — which
-// caps fragment expansion at 2^maxDepth.
+// fragment spreads and inline fragments along the way. It visits a fragment only
+// the first time: a second visit would find the same names, and visiting it for
+// every use can take very long. That also ends the cycle of a fragment that uses
+// itself.
 //
 // Looking through fragments is not optional: Relay always emits them and Apollo
 // emits them for any reused shape, so a walk that only recognises literal fields
 // would generate SQL missing the columns those clients asked for — and, because
 // graphql-go still resolves the fields, return them as null with no error.
-func eachField(set *ast.SelectionSet, frags map[string]ast.Definition, active map[string]bool, fn func(*ast.Field)) {
+func eachField(set *ast.SelectionSet, frags map[string]ast.Definition, visited map[string]bool, fn func(*ast.Field)) {
 	if set == nil {
 		return
 	}
@@ -442,21 +442,17 @@ func eachField(set *ast.SelectionSet, frags map[string]ast.Definition, active ma
 		case *ast.Field:
 			fn(s)
 		case *ast.InlineFragment:
-			eachField(s.SelectionSet, frags, active, fn)
+			eachField(s.SelectionSet, frags, visited, fn)
 		case *ast.FragmentSpread:
-			if s.Name == nil || active[s.Name.Value] {
+			if s.Name == nil || visited[s.Name.Value] {
 				continue
 			}
 			def, ok := frags[s.Name.Value].(*ast.FragmentDefinition)
 			if !ok {
 				continue
 			}
-			// `active` breaks the cycle a self-referential fragment would
-			// create; such a document is invalid GraphQL but reaches here
-			// before validation rejects it.
-			active[s.Name.Value] = true
-			eachField(def.SelectionSet, frags, active, fn)
-			delete(active, s.Name.Value)
+			visited[s.Name.Value] = true
+			eachField(def.SelectionSet, frags, visited, fn)
 		}
 	}
 }

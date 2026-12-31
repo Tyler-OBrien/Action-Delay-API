@@ -18,7 +18,7 @@ import (
 )
 
 func TestDoSBypassAttempts(t *testing.T) {
-	cfg := &config.GraphQL{MaxRootFields: 10, MaxDepth: 12}
+	cfg := &config.GraphQL{MaxRootFields: 10, MaxDepth: 12, MaxFields: 500}
 
 	// A: 600 aliased roots hidden inside an inline fragment.
 	var sb strings.Builder

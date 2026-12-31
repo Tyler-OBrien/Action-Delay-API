@@ -26,6 +26,11 @@ const maxWalkNodes = 100_000
 // so a document with a hundred aliased roots is a hundred scans. maxRootFields
 // is the limit that matters; maxDepth catches pathological nesting cheaply.
 //
+// maxFields bounds what graphql-go does with the document. It compares all fields
+// with each other when it validates, and builds an entry per field and row when it
+// answers. The size of ClickHouse's answer says nothing about the second part when
+// one column can be asked for under many names, so only root fields may be renamed.
+//
 // Both walks must resolve fragments. A limit that only counts what it can see
 // syntactically is not a limit: wrapping the payload in `... on Query { … }`
 // would otherwise pass with a root count of zero.
@@ -78,6 +83,27 @@ func checkDocument(query string, cfg *config.GraphQL) (roots []string, err error
 			return nil, fmt.Errorf("query is too large to analyze")
 		}
 	}
+	// Validation also visits operations and fragments that aren't used, so every
+	// definition counts.
+	w := &walker{fragments: fragments, budget: maxWalkNodes, memo: map[string]int{}}
+	fields := 0
+	for _, def := range doc.Definitions {
+		switch d := def.(type) {
+		case *ast.OperationDefinition:
+			fields = addSat(fields, w.countFields(d.SelectionSet, map[string]bool{}, true))
+		case *ast.FragmentDefinition:
+			fields = addSat(fields, w.countFields(d.SelectionSet, map[string]bool{}, isQueryType(d.TypeCondition)))
+		}
+	}
+	switch {
+	case w.renamed != "":
+		return nil, fmt.Errorf("only top-level fields can have another name, but %q has one", w.renamed)
+	case fields > cfg.MaxFields:
+		return nil, fmt.Errorf("query selects %d fields, the maximum is %d", fields, cfg.MaxFields)
+	case w.exhausted:
+		return nil, fmt.Errorf("query is too large to analyze")
+	}
+
 	slices.Sort(roots)
 	return slices.Compact(roots), nil
 }
@@ -90,6 +116,7 @@ type walker struct {
 	exhausted bool
 	memo      map[string]int // fragment name -> relative depth
 	roots     []string       // names of the root fields countRoots found
+	renamed   string         // a field below the root with another name, if countFields found one
 }
 
 // spend draws one node from the budget, reporting whether the walk may continue.
@@ -160,6 +187,51 @@ func (w *walker) countRoots(set *ast.SelectionSet, active map[string]bool) int {
 	}
 	return n
 }
+
+// countFields counts every field below a selection set, once for each time that a
+// fragment with it is used. root says whether the set holds root fields.
+func (w *walker) countFields(set *ast.SelectionSet, active map[string]bool, root bool) int {
+	if set == nil {
+		return 0
+	}
+	n := 0
+	for _, sel := range set.Selections {
+		if !w.spend() {
+			return n
+		}
+		switch s := sel.(type) {
+		case *ast.Field:
+			if !root && s.Alias != nil && s.Name != nil && s.Alias.Value != s.Name.Value {
+				w.renamed = s.Name.Value
+			}
+			n = addSat(n, addSat(1, w.countFields(s.SelectionSet, active, false)))
+		case *ast.InlineFragment:
+			n = addSat(n, w.countFields(s.SelectionSet, active, root))
+		case *ast.FragmentSpread:
+			if s.Name == nil || active[s.Name.Value] {
+				continue
+			}
+			name := s.Name.Value
+			f, ok := w.fragments[name]
+			if !ok {
+				continue
+			}
+			c, done := w.memo[name]
+			if !done {
+				active[name] = true
+				c = w.countFields(f.SelectionSet, active, isQueryType(f.TypeCondition))
+				delete(active, name)
+				w.memo[name] = c
+			}
+			n = addSat(n, c)
+		}
+	}
+	return n
+}
+
+// isQueryType says whether a fragment is for root fields. One for another type can't
+// be used there, validation sees to that.
+func isQueryType(t *ast.Named) bool { return t != nil && t.Name != nil && t.Name.Value == "Query" }
 
 func addSat(a, b int) int {
 	if a+b >= countSaturation || a+b < a {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"adp-proxy/internal/config"
@@ -28,9 +29,9 @@ func (f *fakeExec) Query(_ context.Context, q Question) ([]byte, error) {
 		return nil, f.err
 	}
 	if f.body == "" {
-		return []byte(`{"data":[]}`), nil
+		return q.Read(strings.NewReader(`{"data":[]}`))
 	}
-	return []byte(f.body), nil
+	return q.Read(strings.NewReader(f.body))
 }
 
 func (f *fakeExec) last() string {
@@ -62,7 +63,8 @@ func newSchema(t *testing.T) (*Schema, *fakeExec) {
 
 func run(t *testing.T, s *Schema, q string) *graphql.Result {
 	t.Helper()
-	return graphql.Do(graphql.Params{Schema: s.Schema, RequestString: q, Context: context.Background()})
+	use := &usage{visitor: t.Context(), rowsLeft: 1 << 30, held: new(atomic.Int64), maxHeld: 1 << 40}
+	return graphql.Do(graphql.Params{Schema: s.Schema, RequestString: q, Context: context.WithValue(t.Context(), usageKey{}, use)})
 }
 
 // mustRun fails on any GraphQL error, for cases that should resolve cleanly.

@@ -38,7 +38,7 @@ func TestForwardedSQLNeverGetsTheProxysLogin(t *testing.T) {
 		t.Errorf("the sender's login arrived as %q", user)
 	}
 
-	if _, err := newTestExecutor(t, up.URL).Query(context.Background(), gql.Question{SQL: "SELECT 1", MaxRows: 10}); err != nil {
+	if _, err := newTestExecutor(t, up.URL).Query(context.Background(), gql.Question{SQL: "SELECT 1", MaxRows: 10, Read: io.ReadAll}); err != nil {
 		t.Fatal(err)
 	}
 	if user != "adp_proxy" || key != "secret" {

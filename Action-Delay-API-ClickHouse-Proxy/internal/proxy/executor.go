@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -66,8 +65,9 @@ func (p *Proxy) Query(ctx context.Context, asked gql.Question) (_ []byte, err er
 		q.Set("result_overflow_mode", "throw")
 	}
 	// The handler's context deadline aborts our side of the request, but
-	// ClickHouse keeps executing unless told otherwise — so a caller who
-	// disconnects can still leave work running.
+	// ClickHouse keeps executing unless told otherwise. The first setting ends the
+	// work of a caller who disconnects; it needs a read-only user, which ours is.
+	q.Set("cancel_http_readonly_queries_on_client_close", "1")
 	if deadline, ok := ctx.Deadline(); ok {
 		if secs := int(time.Until(deadline).Seconds()); secs > 0 {
 			q.Set("max_execution_time", strconv.Itoa(secs))
@@ -97,7 +97,13 @@ func (p *Proxy) Query(ctx context.Context, asked gql.Question) (_ []byte, err er
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := asked.Read(resp.Body)
+	if errors.Is(err, gql.ErrBusy) || errors.Is(err, gql.ErrTooLarge) {
+		p.o.CountQuery(ctx, "graphql_refused")
+		p.o.Logger.LogAttrs(ctx, slog.LevelWarn, "graphql answer refused",
+			append(what, slog.Any("err", err), slog.Float64("total_ms", msSince(start)))...)
+		return nil, err
+	}
 	if err != nil {
 		p.o.CountQuery(ctx, "graphql_error")
 		p.o.Logger.LogAttrs(ctx, slog.LevelError, "graphql upstream read failed",

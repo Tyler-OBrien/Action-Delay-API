@@ -3,9 +3,12 @@ package gql
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"adp-proxy/internal/config"
@@ -18,15 +21,17 @@ import (
 // response body. It is an interface so this package can be tested without a
 // server, and so the proxy keeps a single place that talks upstream.
 type Executor interface {
-	// Query runs q.SQL and returns ClickHouse's JSON-format response body.
+	// Query runs q.SQL and returns ClickHouse's JSON-format response body, which it
+	// reads with q.Read. An error of q.Read goes to the caller as it is.
 	Query(ctx context.Context, q Question) ([]byte, error)
 }
 
-// Question is one generated statement. Only SQL and MaxRows change the answer, the
-// rest is for the log and the traces.
+// Question is one generated statement. SQL, MaxRows and Read change the
+// answer, the rest is for the log and the traces.
 type Question struct {
 	SQL     string
 	MaxRows int // enforced by ClickHouse, which errors rather than truncating
+	Read    func(io.Reader) ([]byte, error)
 
 	Field       string // the GraphQL field, such as perfLocations
 	Table       string
@@ -179,7 +184,16 @@ func (r *Resolver) resolveGeneric(p graphql.ResolveParams, tables map[string]*ge
 
 func (r *Resolver) run(ctx context.Context, q Question) ([]map[string]any, error) {
 	q.MaxRows = r.cfg.GraphQL.MaxRows
-	body, err := r.exec.Query(ctx, q)
+	use, _ := ctx.Value(usageKey{}).(*usage)
+	if use == nil {
+		return nil, errors.New("a question outside of a request")
+	}
+	if use.rowsLeft <= 0 {
+		return nil, fmt.Errorf("one request can return %d rows in total; ask for fewer points or send several requests", r.cfg.GraphQL.MaxRequestRows)
+	}
+	q.MaxRows = min(q.MaxRows, use.rowsLeft)
+	q.Read = func(body io.Reader) ([]byte, error) { return use.read(body, r.cfg.GraphQL.MaxAnswerBytes) }
+	body, err := r.exec.Query(use.visitor, q)
 	if err != nil {
 		return nil, err
 	}
@@ -187,8 +201,63 @@ func (r *Resolver) run(ctx context.Context, q Question) ([]map[string]any, error
 	if err := json.Unmarshal(body, &resp); err != nil {
 		return nil, fmt.Errorf("decode clickhouse response: %w", err)
 	}
+	use.rowsLeft -= len(resp.Data)
 	return resp.Data, nil
 }
+
+// What a caller is told when an answer goes over a limit while it is read.
+var (
+	ErrBusy     = errors.New("too many large requests at the moment; try again in a few seconds")
+	ErrTooLarge = errors.New("the answer is too large; ask for fewer points or fields, or a shorter time")
+)
+
+type usageKey struct{}
+
+// usage is what one request has taken so far. graphql-go resolves root fields one
+// after another, so only held, which all requests share, has to be atomic.
+type usage struct {
+	visitor  context.Context // ends when the visitor leaves or the time is over
+	rowsLeft int
+	mine     int64
+	held     *atomic.Int64
+	maxHeld  int64
+}
+
+// read reads an answer and counts it while it arrives, so that many at once can't
+// fill the memory before they are counted. It doesn't wait for room: two requests
+// that each hold a part could wait for each other.
+func (u *usage) read(body io.Reader, most int64) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(counted{body, u}, most+1))
+	if err == nil && int64(len(raw)) > most {
+		return nil, ErrTooLarge
+	}
+	return raw, err
+}
+
+type counted struct {
+	io.Reader
+	use *usage
+}
+
+func (c counted) Read(p []byte) (int, error) {
+	n, err := c.Reader.Read(p)
+	if !c.use.hold(n) {
+		return 0, ErrBusy
+	}
+	return n, err
+}
+
+// hold counts bytes, and says whether there was room for them.
+func (u *usage) hold(bytes int) bool {
+	if u.held.Add(int64(bytes)) > u.maxHeld {
+		u.held.Add(-int64(bytes))
+		return false
+	}
+	u.mine += int64(bytes)
+	return true
+}
+
+func (u *usage) release() { u.held.Add(-u.mine) }
 
 // ---- argument handling ----
 

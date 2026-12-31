@@ -4,6 +4,7 @@ package proxy
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -40,7 +41,7 @@ func TestE2EUserChangesNothing(t *testing.T) {
 	createUser(t, client, base)
 	p := newTestExecutor(t, base)
 
-	if _, err := p.Query(context.Background(), gql.Question{SQL: "SELECT count() FROM job_runs", MaxRows: 10}); err != nil {
+	if _, err := p.Query(context.Background(), gql.Question{SQL: "SELECT count() FROM job_runs", MaxRows: 10, Read: io.ReadAll}); err != nil {
 		t.Fatalf("can't read: %v", err)
 	}
 	before := chQuery(t, client, base, "SELECT count() FROM job_runs")
@@ -56,7 +57,7 @@ func TestE2EUserChangesNothing(t *testing.T) {
 		"SELECT * FROM file('/etc/passwd', 'LineAsString')",
 		"SELECT name FROM system.users",
 	} {
-		if out, err := p.Query(context.Background(), gql.Question{SQL: sql, MaxRows: 10}); err == nil {
+		if out, err := p.Query(context.Background(), gql.Question{SQL: sql, MaxRows: 10, Read: io.ReadAll}); err == nil {
 			t.Errorf("%s: allowed, answered %.100s", sql, out)
 		}
 	}

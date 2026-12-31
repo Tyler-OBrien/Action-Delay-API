@@ -50,7 +50,11 @@ graphql:
   # that one may be set to 0 for transparent proxying, which must not silently
   # unbound this public endpoint.
   maxRows: 50000
+  maxRequestRows: 50000 # all root fields of one request together; the website's largest has 18,500
+  maxHeldBytes: 20000000 # answers of all running requests, about 280 MB once decoded; then "try again"
+  maxAnswerBytes: 8000000 # one question; the website's largest was 2.7 MB
   maxRootFields: 10 # each root field is one ClickHouse query
+  maxFields: 500 # in the whole document, with fragments filled in
   maxDepth: 12
   maxBodyBytes: 65536
   timeoutSeconds: 30

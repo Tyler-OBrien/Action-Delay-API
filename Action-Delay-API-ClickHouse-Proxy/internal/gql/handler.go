@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"adp-proxy/internal/config"
@@ -27,6 +28,7 @@ type request struct {
 type Handler struct {
 	schema *Schema
 	cfg    *config.GraphQL
+	held   atomic.Int64 // bytes of ClickHouse's answers to the requests that are running
 }
 
 func NewHandler(schema *Schema, cfg *config.GraphQL) *Handler {
@@ -85,13 +87,17 @@ func (h *Handler) serve(c echo.Context) error {
 
 	ctx, cancel := context.WithTimeout(req.Context(), time.Duration(h.cfg.TimeoutSeconds)*time.Second)
 	defer cancel()
+	use := &usage{visitor: ctx, rowsLeft: h.cfg.MaxRequestRows, held: &h.held, maxHeld: h.cfg.MaxHeldBytes}
+	defer use.release()
 
 	result := graphql.Do(graphql.Params{
 		Schema:         h.schema.Schema,
 		RequestString:  r.Query,
 		VariableValues: r.Variables,
 		OperationName:  r.OperationName,
-		Context:        ctx,
+		// When its context ends, Do returns while its goroutine works on. This one doesn't
+		// end, so the memory is free again when release says so. The questions end in time.
+		Context: context.WithValue(context.WithoutCancel(ctx), usageKey{}, use),
 	})
 
 	// GraphQL reports field-level failures inside the body with a 200; only

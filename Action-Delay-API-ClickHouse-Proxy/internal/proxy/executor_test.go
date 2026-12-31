@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -39,7 +40,7 @@ func TestExecutorQueryParams(t *testing.T) {
 	p := newTestExecutor(t, up.URL)
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	if _, err := p.Query(ctx, gql.Question{SQL: "SELECT 1", MaxRows: 4242}); err != nil {
+	if _, err := p.Query(ctx, gql.Question{SQL: "SELECT 1", MaxRows: 4242, Read: io.ReadAll}); err != nil {
 		t.Fatalf("query: %v", err)
 	}
 
@@ -74,7 +75,7 @@ func TestExecutorDetectsMidStreamException(t *testing.T) {
 	defer up.Close()
 
 	p := newTestExecutor(t, up.URL)
-	_, err := p.Query(context.Background(), gql.Question{SQL: "SELECT 1", MaxRows: 10})
+	_, err := p.Query(context.Background(), gql.Question{SQL: "SELECT 1", MaxRows: 10, Read: io.ReadAll})
 	if err == nil {
 		t.Fatal("expected an error for a mid-stream exception")
 	}
@@ -96,7 +97,7 @@ func TestExecutorErrorsDoNotLeakUpstream(t *testing.T) {
 	defer up.Close()
 
 	p := newTestExecutor(t, up.URL)
-	_, err := p.Query(context.Background(), gql.Question{SQL: "SELECT 1", MaxRows: 10})
+	_, err := p.Query(context.Background(), gql.Question{SQL: "SELECT 1", MaxRows: 10, Read: io.ReadAll})
 	if err == nil {
 		t.Fatal("expected an error")
 	}
@@ -109,7 +110,7 @@ func TestExecutorErrorsDoNotLeakUpstream(t *testing.T) {
 
 	// Unreachable upstream must be equally quiet.
 	up.Close()
-	_, err = p.Query(context.Background(), gql.Question{SQL: "SELECT 1", MaxRows: 10})
+	_, err = p.Query(context.Background(), gql.Question{SQL: "SELECT 1", MaxRows: 10, Read: io.ReadAll})
 	if err == nil {
 		t.Fatal("expected an error for an unreachable upstream")
 	}
