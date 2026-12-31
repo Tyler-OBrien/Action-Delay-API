@@ -9,7 +9,7 @@ import { comparisonPresentation, limitedBenchmarkHistory } from '../../lib/compa
 import { isLifetime } from '../../lib/compare/lifetime';
 import { LIFETIME_CONTEXT } from '../../lib/compare/measurement';
 import { PROPAGATION_JOBS } from '../../lib/compare/propagation';
-import { resolveStories, resolveTopics, storyIsActive } from '../../lib/compare/stories';
+import { menuParts, resolveStories, resolveTopics, storyIsActive } from '../../lib/compare/stories';
 import { sourceLabel } from '../../lib/compare/labels';
 import { highlights } from '../../lib/compare/facts';
 import { formatValue, rawValue } from '../../lib/compare/scale';
@@ -295,7 +295,10 @@ const CompareExplorer = (props) => {
               onChange={(e) => applyPreset(story.options.find((p) => p.id === e.target.value))}
               className={SELECT_CLASS}
             >
-              {story.options.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+              {menuParts(story.options).map(({ label, options }) => {
+                const choices = options.map((p) => <option key={p.id} value={p.id}>{p.label}</option>);
+                return label ? <optgroup key={label} label={label}>{choices}</optgroup> : choices;
+              })}
             </select>
           )}
           <select

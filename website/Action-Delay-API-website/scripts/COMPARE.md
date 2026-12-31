@@ -364,8 +364,9 @@ at `adp-proxy/dist/adp-proxy-linux-amd64`; deploy the updated `config.yaml` with
 
 ## Cards, p90, axes and the list (December 30, 2026)
 
-- **Six cards** (`STORIES`): cached files, hosted applications, object storage, databases, WebSocket drops, CI runners. A card with more than
-  one comparison gets a menu next to the time range. The first card's comparison, `perf-static-cdns`, is the default view and has no `view` in its address.
+- **Six cards** (`STORIES`): cached files, hosted applications, object storage, databases and KV, WebSocket drops, CI runners. A card's menu, next to the time range,
+  has every ready-made comparison of its `topics` (since December 31, 2026), `presets` first, in two parts: between providers and within one provider. So a new comparison
+  is in a menu by itself, and `test:compare` fails if a test we run is in no comparison. Only the Fastly KV write is left out on purpose. The first card's comparison, `perf-static-cdns`, is the default view and has no `view` in its address.
 - **p90** (`p90.ts`) comes from a second query for the same comparison with `maxPoints: 8`, about one point a day over a week, and shows the
   middle one. The chart's own points can't give it: each is already a median, and for a test that runs every half hour a point is one run.
   Asking for one point for the whole range doesn't work either, because the proxy can split it in two. If the query fails, the column stays away.
@@ -377,7 +378,8 @@ at `adp-proxy/dist/adp-proxy-linux-amd64`; deploy the updated `config.yaml` with
   value was 0.00 for everyone. `gql.ts` asks for at most one point a day and shows the average minute times 1,440, so a day at one location.
   A range under three days has no complete day in it and keeps short points. Failed connections have no menu entry: nearly always 0.
 - **Changed measurements**: `changeNote` (`experiments.ts`) puts a line above the chart, and on the test's own page, while the range reaches back before the change.
-  Bunny Database is the first: until 31 December 2026 its warm-up only reached the script, not the database.
+  Bunny Database is the first: until 31 December 2026, 03:05 UTC, its warm-up only reached the script, not the database.
 - **Every database · US East** and **Writing 10 kB on Cloudflare** are `descriptive`: same locations, but different queries or products, so no ranking.
-- **Tigris** has no fixed place, so each of its comparisons names the one or two locations where it and the other buckets are both measured.
+- **Tigris**: its first bucket has no fixed place, so each comparison with it names the one or two locations where it and the other buckets are both measured.
+  The one in US East (since December 31, 2026) stays in Ashburn and is measured like the others there.
 - Detailed statistics no longer has the change from the first to the last point: two single points say nothing about a trend.

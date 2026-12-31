@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { formatValue, rawValue } from '../src/lib/compare/scale.ts';
 import { computeFacts, highlights, quantile } from '../src/lib/compare/facts.ts';
 import { FAMILIES } from '../src/lib/compare/catalog.ts';
-import { STORIES, initialPreset, resolveStories } from '../src/lib/compare/stories.ts';
+import { STORIES, TOPICS, initialPreset, menuParts, resolveStories, storyIsActive } from '../src/lib/compare/stories.ts';
 import { runCompare, buildQuery } from '../src/lib/compare/gql.ts';
 import { sourceLabel } from '../src/lib/compare/labels.ts';
 import { CURATED, curatedSpec } from '../src/lib/compare/curated.ts';
@@ -36,7 +36,7 @@ const presets = STORIES.flatMap(s=>s.presets.map(id=>({id,spec:{},label:id})));
 assert.equal(initialPreset(presets).id,STORIES[0].presets[0]);
 assert.equal(resolveStories(presets).length,6);
 assert.equal(initialPreset([]),null);
-assert.equal(initialPreset(presets.slice(1)).id,STORIES[1].presets[0]);
+assert.equal(initialPreset(presets.filter(p=>!STORIES[0].presets.includes(p.id))).id,STORIES[1].presets[0]);
 assert.equal(initialPreset([{id:'fallback'}]).id,'fallback');
 const spec = { from:'2026-01-01T00:00:00Z', to:'2026-01-01T01:00:00Z', series:[{family:'perf',metric:'averageResponseLatency',op:'median',groupBy:'jobName',filters:{jobName:['fastly-compute-uncached-10kb','missing']}}] };
 const result = await runCompare(spec,'mock',async()=>new Response(JSON.stringify({data:{s0:{tier:'raw',intervalMinutes:1,points:[{time:'2026-01-01T00:05:00Z',jobName:'fastly-compute-uncached-10kb',medianAverageResponseLatency:1610}]}}})));
@@ -120,7 +120,6 @@ assert.equal(highlights(facts(series('a',[100,100,100,100,100]),series('b',[101,
 
 const { CACHE_COMPARISONS, cachingComparison } = await import('../src/lib/compare/caching.ts');
 const { buildCuratedPresets } = await import('../src/lib/compare/presets.ts');
-const { storyIsActive } = await import('../src/lib/compare/stories.ts');
 const cacheSources = CACHE_COMPARISONS.flatMap(c => c.sources.map(s => s.id));
 const cachePresets = buildCuratedPresets(new Map([['perf',new Set(cacheSources)]]));
 assert(cachePresets.some(p=>p.id==='cache-r2'));
@@ -233,10 +232,8 @@ assert.deepEqual(sharedProbes(['aws-storage-enam-upload-10kb','xenyth-os-iad-upl
 assert.deepEqual(sharedProbes(['aws-storage-enam-upload-10kb','backblaze-b2-wnam-upload-10kb']),[]);
 assert.deepEqual(sharedProbes(['unknown']),[]);
 for(const op of ['download','upload']) {
- const ashburn=experimentSpec(EXPERIMENT_COMPARISONS.find(c=>c.id===`perf-object-storage-${op}-iad-10kb`),null).series[0].filters;
- assert.deepEqual(ashburn.locationName,['IAD']);assert(ashburn.jobName.includes(`fly-tigris-${op}-10kb`));
  const east=experimentSpec(EXPERIMENT_COMPARISONS.find(c=>c.id===`perf-variant-object-storage-${op}-enam-10kb`),null).series[0].filters;
- assert.equal(east.locationName.length,6,'Tigris does not narrow US East to one location');
+ assert.equal(east.locationName.length,6,'Every storage in US East is measured from the same six locations');assert(east.jobName.includes(`fly-tigris-enam-${op}-10kb`) && !east.jobName.includes(`fly-tigris-${op}-10kb`));
 }
 assert.equal(sharedProbes(['cloudflare-worker-uncached-10kb','fastly-compute-uncached-10kb']),null);
 const allPresets = buildPresets({delayJobs:[],perfJobs:[...EXPERIMENTS.keys(),'new-worker-uncached-10kb'].map(internalJobName=>({internalJobName,jobName:internalJobName})),aiJobs:[],locationsByRegion:new Map()});
@@ -346,12 +343,25 @@ const featuredDelivery=allPresets.find(p=>p.id==='featured-static-delivery');
 const featuredApps=allPresets.find(p=>p.id==='featured-hosted-applications');
 assert.equal(initialPreset(allPresets).id,'perf-static-cdns');
 assert(STORIES.filter(s=>['delivery','applications','storage','databases'].includes(s.id)).every(s=>s.presets.every(id=>allPresets.some(p=>p.id===id))),'Every choice of a card exists');
+// Nothing gets lost: a test we run is in a comparison, and a comparison is in the menu of one card.
+assert.deepEqual([...EXPERIMENTS.keys()].filter(id=>!EXPERIMENT_COMPARISONS.some(c=>c.sources.includes(id))),['fastly-kv-upload-10kb'],'Only the Fastly KV write is left out: it answers as fast as a response without storage');
+const everyPreset=[...allPresets,...buildCuratedPresets(new Map())],cards=resolveStories(everyPreset);
+for(const p of everyPreset) assert.equal(cards.filter(c=>c.options.some(o=>o.id===p.id)).length,1,`${p.id} is in one card's menu`);
+for(const c of cards){assert.equal(new Set(c.options.map(o=>o.id)).size,c.options.length);assert.equal(c.options[0].id,c.presets[0]);assert(c.options.every(o=>storyIsActive(c,o)));
+ assert.deepEqual(menuParts(c.options).flatMap(g=>g.options.map(o=>o.id)).sort(),c.options.map(o=>o.id).sort(),'The parts of a menu have every choice');}
+assert(STORIES.flatMap(s=>s.topics).every(t=>TOPICS.some(x=>x.id===t)));
+const appsMenu=menuParts(cards.find(c=>c.id==='applications').options);
+assert.deepEqual(appsMenu.map(g=>g.label),['Between providers','Within one provider']);
+assert(appsMenu[0].options.some(o=>o.id==='perf-us-applications') && appsMenu[1].options.some(o=>o.id==='perf-lambda-languages'));
+assert.equal(menuParts(cards.find(c=>c.id==='websockets').options)[0].label,'');
+assert.deepEqual(['neon-functions-uncached-hello-world','aws-lambda-uncached-hello-world-go','fastly-compute-uncached-10kb','bunny-scripts-uncached-10kb'].filter(id=>!featuredApps.spec.series[0].filters.jobName.includes(id)),[]);
+assert.equal(featuredApps.spec.series[0].filters.locationName.length,9);
 assert.equal(featuredDelivery.spec.series[0].filters.jobName.length,8);
 assert(featuredDelivery.spec.series[0].filters.jobName.includes('cloudflare-r2-uncached-10kb'));
 assert(featuredDelivery.spec.series[0].filters.jobName.includes('cloudflare-kv-cached-10kb'));
 assert(!featuredDelivery.spec.series[0].filters.jobName.includes('cloudflare-workerassets-binding-uncached-10kb'));
 assert(!featuredDelivery.spec.series[0].filters.jobName.includes('cloudflare-r2-cached-10kb'));
-assert.equal(featuredApps.spec.series[0].filters.jobName.length,7);
+assert.equal(featuredApps.spec.series[0].filters.jobName.length,12);
 assert.deepEqual(featuredApps.spec.series[0].filters.locationName,PROBES.apps.map(p=>p.toUpperCase()));
 for(const p of [featuredDelivery,featuredApps]) {
  const fs=computeFacts(p.spec.series[0].filters.jobName.map(id=>line(id,p.spec.series[0].filters.locationName)),p.spec.from,p.spec.to);
@@ -423,7 +433,7 @@ assert.equal(yabs.dimensions.find(d=>d.id==='colo').label,'Ingestion location');
 assert(benchmarkMetricNote('startdelay').includes('commit subject'));
 assert(benchmarkMetricNote('startdelay').includes('Nonzero aggregates'));
 const {changeNote,BUNNY_DB_WARM_FROM}=await import('../src/lib/compare/experiments.ts');
-assert(changeNote(['cloudflare-d1-enam-worker','bunny-database-enam-script'],BUNNY_DB_WARM_FROM-1).includes('include connecting to the database'));
+assert(changeNote(['cloudflare-d1-enam-worker','bunny-database-enam-script'],BUNNY_DB_WARM_FROM-1).includes('31 December 2026, 03:05 UTC'));assert.equal(new Date(BUNNY_DB_WARM_FROM).toISOString(),'2026-12-31T03:05:00.000Z','The text and the time agree');
 assert.equal(changeNote(['bunny-database-enam-script'],BUNNY_DB_WARM_FROM),'','Nothing to explain once the chart starts after the change');
 assert.equal(changeNote(['cloudflare-d1-enam-worker'],0),'');
 const {buildQueueNote}=await import('../src/lib/compare/benchmarks.ts');
