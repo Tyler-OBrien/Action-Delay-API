@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -24,6 +25,7 @@ import (
 	"action-delay-api/internal/live"
 	"action-delay-api/internal/names"
 	"action-delay-api/internal/roster"
+	"action-delay-api/internal/signalr"
 )
 
 // newTestServer has names and a ClickHouse that gives one answer, but no Postgres.
@@ -40,7 +42,7 @@ func newTestServer(t *testing.T, answer string) *echo.Echo {
 		{InternalJobName: "@cf/meta/llama-3.1", JobName: "Llama", JobType: "AI"},
 	}, []db.LocationNamesRow{{LocationName: "AMS", FriendlyRegionName: "EU"}})
 	metrics := prometheus.NewRegistry()
-	server := &Server{Names: cache, Roster: roster.New(nil), Hub: live.NewHub(cache, metrics), APIKey: "right", ArrivalsKey: "arrivals",
+	server := &Server{Names: cache, Roster: roster.New(nil), Hub: live.NewHub(cache, live.NewPlaces(), metrics), OldHub: signalr.NewHub(cache, live.NewPlaces(), metrics), APIKey: "right", ArrivalsKey: "arrivals",
 		ClickHouse: clickhouse.New(connstr.ClickHouse{Host: address.Hostname(), Port: port, Database: "default"})}
 	return server.Handler(metrics)
 }
@@ -93,6 +95,9 @@ func TestAnswers(t *testing.T) {
 		{"/v2/jobs/nope", 404, `{"error":{"code":404,"message":"Could not find job","type":"job_not_found"}}`},
 		{"/v2/jobs/type/nope", 200, `{"data":[]}`},
 		{"/v2/jobs/worker/locations/XXX", 404, `"location_not_found"`},
+		{"/v2/live?job=nope", 404, `"job_not_found"`},
+		{"/v2/live?type=nope", 404, `"type_not_found"`},
+		{"/v2/live", 404, `"type_not_found"`},
 		{"/v2/locations/XXX", 404, `"location_not_found"`},
 		{"/v1/quick/QuickAnalytics/nope", 404, `"job_not_found"`},
 		{"/v1/purge-text/queue", 404, `"job_not_found"`}, // not a purge: its row holds something else
@@ -180,7 +185,7 @@ func TestDocumentation(t *testing.T) {
 	}
 	e := newTestServer(t, "")
 	for _, route := range e.Router().Routes() {
-		hidden := route.Path == liveRoute || route.Method != http.MethodGet || strings.HasPrefix(route.Path, "/v1/") || strings.HasPrefix(route.Path, "/.well-known/") || strings.HasPrefix(route.Path, "/swagger")
+		hidden := route.Path == oldLiveRoute || route.Method != http.MethodGet || strings.HasPrefix(route.Path, "/v1/") || strings.HasPrefix(route.Path, "/.well-known/") || strings.HasPrefix(route.Path, "/swagger")
 		if !hidden {
 			served[shape(route.Path)] = true
 		}
@@ -263,10 +268,31 @@ func TestRemember(t *testing.T) {
 	})
 }
 
+// The live updates pass through the same layers as every other answer, which must not hold them back.
+func TestLiveUpdates(t *testing.T) {
+	cache := names.Fixed([]db.JobNamesRow{{InternalJobName: "worker", JobName: "Worker Script Delay Job", JobType: "CloudflareDelay"}}, nil)
+	s := &Server{Names: cache, Roster: roster.New(nil), Hub: live.NewHub(cache, live.NewPlaces(), prometheus.NewRegistry()), OldHub: signalr.NewHub(cache, live.NewPlaces(), prometheus.NewRegistry())}
+	server := httptest.NewServer(s.Handler(prometheus.NewRegistry()))
+	t.Cleanup(server.Close)
+	for question, topic := range map[string]string{"job=WORKER": live.JobTopic("worker"), "type=cloudflaredelay": live.TypeTopic("CloudflareDelay")} {
+		response, err := http.Get(server.URL + "/v2/live?" + question)
+		require.NoError(t, err)
+		t.Cleanup(func() { response.Body.Close() })
+		assert.Equal(t, "text/event-stream", response.Header.Get("Content-Type"))
+		s.Hub.Publish(topic, "job", "hello")
+		const want = "retry: 5000\n\nevent: job\ndata: \"hello\"\n\n"
+		got := make([]byte, len(want))
+		_, err = io.ReadFull(response.Body, got)
+		require.NoError(t, err)
+		assert.Equal(t, want, string(got))
+	}
+	s.Hub.Close()
+}
+
 // A visitor who leaves before the answer is not a failed answer.
 func TestVisitorLeft(t *testing.T) {
 	metrics := prometheus.NewRegistry()
-	s := &Server{Names: names.Fixed(nil, nil), Roster: roster.New(nil), Hub: live.NewHub(names.Fixed(nil, nil), prometheus.NewRegistry())}
+	s := &Server{Names: names.Fixed(nil, nil), Roster: roster.New(nil), Hub: live.NewHub(names.Fixed(nil, nil), live.NewPlaces(), prometheus.NewRegistry()), OldHub: signalr.NewHub(names.Fixed(nil, nil), live.NewPlaces(), prometheus.NewRegistry())}
 	e := s.Handler(metrics)
 	e.GET("/slow", func(c *echo.Context) error { return fmt.Errorf("query: %w", c.Request().Context().Err()) })
 	ctx, leave := context.WithCancel(context.Background())
@@ -280,7 +306,7 @@ func TestVisitorLeft(t *testing.T) {
 // A visitor can send any word as method, and each label value stays in memory.
 func TestMadeUpMethods(t *testing.T) {
 	metrics := prometheus.NewRegistry()
-	s := &Server{Names: names.Fixed(nil, nil), Roster: roster.New(nil), Hub: live.NewHub(names.Fixed(nil, nil), prometheus.NewRegistry())}
+	s := &Server{Names: names.Fixed(nil, nil), Roster: roster.New(nil), Hub: live.NewHub(names.Fixed(nil, nil), live.NewPlaces(), prometheus.NewRegistry()), OldHub: signalr.NewHub(names.Fixed(nil, nil), live.NewPlaces(), prometheus.NewRegistry())}
 	e := s.Handler(metrics)
 	for _, method := range []string{"FOO", "BAR", "BAZ"} {
 		e.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(method, "/v2/jobs", nil))

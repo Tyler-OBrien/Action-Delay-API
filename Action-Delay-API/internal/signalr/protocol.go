@@ -1,4 +1,4 @@
-package live
+package signalr
 
 import (
 	"bytes"
@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/vmihailenco/msgpack/v5"
 	"github.com/vmihailenco/msgpack/v5/msgpcode"
@@ -260,22 +259,4 @@ func handshake(frame []byte) (protocol, error) {
 	default:
 		return nil, fmt.Errorf("The protocol '%s' is not supported.", request.Protocol)
 	}
-}
-
-// JobUpdate is the state of a job's current run. In JSON its fields start with a small letter, in
-// MessagePack with a capital, as .NET wrote them.
-type JobUpdate struct {
-	JobName   string     `json:"jobName"`
-	Status    *string    `json:"status"`
-	RunLength *uint64    `json:"runLength"`
-	RunTime   *time.Time `json:"runTime"`
-}
-
-// LocationUpdate is the state of a job's current run at one location.
-type LocationUpdate struct {
-	JobName      string     `json:"jobName"`
-	LocationName string     `json:"locationName"`
-	Status       *string    `json:"status"`
-	RunLength    *uint64    `json:"runLength"`
-	RunTime      *time.Time `json:"runTime"`
 }

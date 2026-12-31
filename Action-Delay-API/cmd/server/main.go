@@ -34,6 +34,7 @@ import (
 	"action-delay-api/internal/names"
 	"action-delay-api/internal/ready"
 	"action-delay-api/internal/roster"
+	"action-delay-api/internal/signalr"
 	"action-delay-api/internal/state"
 	"action-delay-api/internal/telemetry"
 )
@@ -93,7 +94,8 @@ func run(ctx context.Context, path, address, metricsAddress string) error {
 	version := prometheus.NewGauge(prometheus.GaugeOpts{Name: "adp_api_build_info", Help: "The running version.", ConstLabels: prometheus.Labels{"version": telemetry.Version}})
 	version.Set(1)
 	metrics.MustRegister(version)
-	hub := live.NewHub(known, metrics)
+	places := live.NewPlaces()
+	hub, oldHub := live.NewHub(known, places, metrics), signalr.NewHub(known, places, metrics)
 	health := roster.New(settings.Base.LocationRosterURLs)
 
 	metrics.MustRegister(state.Collector{DB: queries, Health: health})
@@ -109,7 +111,7 @@ func run(ctx context.Context, path, address, metricsAddress string) error {
 	if err != nil {
 		return err
 	}
-	server := &api.Server{DB: queries, ClickHouse: ch, Names: known, Roster: health, Hub: hub, Writer: writer, APIKey: settings.Base.ExternalJobAPIKey, ArrivalsKey: settings.Base.ArrivalsAPIKey}
+	server := &api.Server{DB: queries, ClickHouse: ch, Names: known, Roster: health, Hub: hub, OldHub: oldHub, Writer: writer, APIKey: settings.Base.ExternalJobAPIKey, ArrivalsKey: settings.Base.ArrivalsAPIKey}
 
 	metricsPage := http.NewServeMux()
 	metricsPage.Handle("GET /metrics", promhttp.HandlerFor(metrics, promhttp.HandlerOpts{}))
@@ -117,8 +119,8 @@ func run(ctx context.Context, path, address, metricsAddress string) error {
 	group, ctx := errgroup.WithContext(ctx)
 	group.Go(func() error { known.Run(ctx); return nil })
 	group.Go(func() error { health.Run(ctx); return nil })
-	group.Go(func() error { return hub.Feed(ctx, settings.Base.NATSConnectionURLsForEvents) })
-	group.Go(func() error { <-ctx.Done(); hub.Close(); return nil })
+	group.Go(func() error { return hub.Feed(ctx, settings.Base.NATSConnectionURLsForEvents, oldHub) })
+	group.Go(func() error { <-ctx.Done(); hub.Close(); oldHub.Close(); return nil })
 	group.Go(func() error { return serve(ctx, address, server.Handler(metrics)) })
 	group.Go(func() error { return serve(ctx, metricsAddress, metricsPage) })
 	group.Go(func() error { tellReady(ctx, address); return nil })

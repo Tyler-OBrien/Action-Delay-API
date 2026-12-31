@@ -21,6 +21,7 @@ import (
 	"action-delay-api/internal/live"
 	"action-delay-api/internal/names"
 	"action-delay-api/internal/roster"
+	"action-delay-api/internal/signalr"
 )
 
 // Server answers the requests.
@@ -30,6 +31,7 @@ type Server struct {
 	Names      *names.Cache
 	Roster     *roster.Roster
 	Hub        *live.Hub
+	OldHub     *signalr.Hub
 	Writer     *ingest.Writer
 	APIKey     string // for the addresses that write
 
@@ -87,8 +89,10 @@ func (s *Server) Handler(metrics prometheus.Registerer) *echo.Echo {
 	e.GET("/v2/jobs/:job/locations/region/:region/analytics", s.regionAnalytics)
 	e.GET("/v2/jobs/:job/locations/region/:region/requestRoutingRegionAnalytics", s.answerRegions)
 
-	e.GET(liveRoute, echo.WrapHandler(http.HandlerFunc(s.Hub.Connect)))
-	e.POST(liveRoute+"/negotiate", echo.WrapHandler(http.HandlerFunc(s.Hub.Negotiate)))
+	e.GET(liveRoute, s.liveUpdates)
+	// For pages from before the change to server-sent events.
+	e.GET(oldLiveRoute, echo.WrapHandler(http.HandlerFunc(s.OldHub.Connect)))
+	e.POST(oldLiveRoute+"/negotiate", echo.WrapHandler(http.HandlerFunc(s.OldHub.Negotiate)))
 
 	// Addresses of the first version, which are not in the documentation.
 	e.GET("/v1/compat/CompatibleWorkerScriptDeploymentAnalytics", s.workerRuns)
@@ -124,8 +128,9 @@ func (s *Server) Handler(metrics prometheus.Registerer) *echo.Echo {
 }
 
 const (
-	liveRoute = "/v2/jobs/signalr"
-	jsonType  = "application/json; charset=utf-8"
+	liveRoute    = "/v2/live"
+	oldLiveRoute = "/v2/jobs/signalr"
+	jsonType     = "application/json; charset=utf-8"
 )
 
 // send answers with JSON.
@@ -170,6 +175,7 @@ var (
 	errJob         = newError(http.StatusNotFound, "job_not_found", "Could not find job")
 	errLocation    = newError(http.StatusNotFound, "location_not_found", "Could not find location")
 	errJobLocation = newError(http.StatusNotFound, "job_location_not_found", "Could not find location job data")
+	errType        = newError(http.StatusNotFound, "type_not_found", "Could not find type, ask for a ?type= or a ?job=")
 	errBusy        = newError(http.StatusServiceUnavailable, "busy", "Too many requests at once, try again in a moment")
 	errInternal    = newError(http.StatusInternalServerError, "internal_error", "Internal Server Error")
 )

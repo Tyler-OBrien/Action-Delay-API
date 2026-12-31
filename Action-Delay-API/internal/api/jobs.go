@@ -8,6 +8,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"action-delay-api/internal/db"
+	"action-delay-api/internal/live"
 )
 
 // job is the state of a job. The predicted fields are the run that says most about the delay
@@ -97,6 +98,29 @@ func (s *Server) findJob(c *echo.Context, name string) (db.Job, error) {
 		return db.Job{}, errJob
 	}
 	return row, err
+}
+
+// liveUpdates sends the updates of one job or one type of job until the visitor leaves.
+func (s *Server) liveUpdates(c *echo.Context) error {
+	var topic string
+	if name := c.QueryParam("job"); name != "" {
+		known, ok := s.Names.Job(name)
+		if !ok {
+			return errJob
+		}
+		topic = live.JobTopic(known.Name)
+	} else {
+		jobType, ok := s.Names.Type(c.QueryParam("type"))
+		if !ok {
+			return errType
+		}
+		topic = live.TypeTopic(jobType)
+	}
+	if !s.Hub.Serve(c.Response(), c.Request(), topic) {
+		c.Response().Header().Set("Retry-After", "60")
+		return errBusy
+	}
+	return nil
 }
 
 func (s *Server) job(c *echo.Context) error {

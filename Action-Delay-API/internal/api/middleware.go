@@ -45,7 +45,7 @@ func (s *Server) observe(next echo.HandlerFunc) echo.HandlerFunc {
 			// The website reads these. X-Location-Header is added by the web server in front.
 			header.Set("Access-Control-Expose-Headers", "X-Location-Header, X-ResponseTime-Ms, X-Action-Delay-API-Version")
 		})
-		if route == liveRoute || isHealthCheck(c) { // open for hours, and asked for all the time
+		if route == liveRoute || route == oldLiveRoute || isHealthCheck(c) { // open for hours, and asked for all the time
 			if err := safely(c, next); err != nil {
 				fail(c, err)
 			}

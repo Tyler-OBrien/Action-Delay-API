@@ -6438,6 +6438,51 @@
         }
       }
     },
+    "/v2/live": {
+      "get": {
+        "tags": [
+          "Job"
+        ],
+        "summary": "Live updates while a run is going on, as server-sent events. Give either job or type.",
+        "parameters": [
+          {
+            "name": "job",
+            "in": "query",
+            "description": "One job, with its locations, for example worker",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "All jobs of one type, for example CloudflareDelay",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An answer that never ends. A \"job\" event is the state of a run, a \"location\" event its state at one location (only with job)",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "event: job\ndata: {\"jobName\":\"worker\",\"status\":\"Deployed\",\"runLength\":812,\"runTime\":\"2026-12-31T10:00:00Z\"}\n\nevent: location\ndata: {\"jobName\":\"worker\",\"locationName\":\"AMS\",\"status\":\"Deployed\",\"runLength\":640,\"runTime\":\"2026-12-31T10:00:00Z\"}\n\n"
+              }
+            }
+          },
+          "404": {
+            "description": "No such job or type"
+          },
+          "503": {
+            "description": "Too many visitors at once, try again in a minute"
+          }
+        }
+      }
+    },
     "/v2/locations": {
       "get": {
         "tags": [

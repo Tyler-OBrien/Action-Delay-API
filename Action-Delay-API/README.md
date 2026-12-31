@@ -22,9 +22,11 @@ sqlc generate    # after a change in sql/
 - `internal/db`: written by sqlc from `sql/`. Core owns the tables (its EF Core migrations), so a
   change there also goes into `sql/schema.sql`.
 - `internal/clickhouse`: the queries for the charts, and inserts.
-- `internal/live`: live updates. Core publishes them on NATS, and this passes them on to the
-  website's SignalR library. It implements only the part of SignalR that the library uses.
-  A visitor who reads too slowly is disconnected, so they can't fill the memory.
+- `internal/live`: live updates at `/v2/live?type=CloudflareDelay` or `?job=worker`, as server-sent
+  events. Core publishes them on NATS, and this passes them on. A visitor sends nothing but the
+  request, and one who reads too slowly is disconnected, so they can't fill the memory.
+- `internal/signalr`: the old way to get them, for pages from before 2.7.0. It can go when
+  `adp_api_signalr_visitors` stays at 0.
 - `internal/ingest`: results from other programs. Rows go to the local ClickHouse and then to NATS,
   from where the other servers copy them.
 - `internal/names`: the known jobs and locations, read again every 30 seconds.
