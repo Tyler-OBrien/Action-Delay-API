@@ -3,14 +3,14 @@ module action-delay-api-worker
 go 1.27.5
 
 require (
-	github.com/andybalholm/brotli v1.2.7
-	github.com/klauspost/compress v1.20.3
-	github.com/miekg/dns v1.1.73
-	github.com/nats-io/nats.go v1.55.0
+	github.com/andybalholm/brotli v1.3.0
+	github.com/klauspost/compress v1.21.0
+	github.com/miekg/dns v1.1.74
+	github.com/nats-io/nats.go v1.56.0
 	github.com/prometheus/client_golang v1.25.0
-	github.com/quic-go/quic-go v0.64.1
-	golang.org/x/net v0.64.0
-	software.sslmate.com/src/go-pkcs12 v0.7.4
+	github.com/quic-go/quic-go v0.67.0
+	golang.org/x/net v0.65.0
+	software.sslmate.com/src/go-pkcs12 v0.8.0
 )
 
 require (
@@ -23,8 +23,8 @@ require (
 	github.com/prometheus/common v0.72.0 // indirect
 	github.com/prometheus/procfs v0.22.0 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
-	golang.org/x/crypto v0.60.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )

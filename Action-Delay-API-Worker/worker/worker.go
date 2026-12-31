@@ -39,6 +39,15 @@ var (
 // carry a Base64Body, and NATS caps a message at 1 MB by default, so 16 MB leaves ample room.
 const natsMaxDecodedSize = 16 << 20
 
+// Build is the image's version, set when the image is built.
+var Build = "dev"
+
+// connectionName is what NATS lists for this worker. The rollout service on PDX reads it to see
+// which version each location runs, so it always has these three parts.
+func connectionName(location string) string {
+	return "adp-worker " + strings.ReplaceAll(location, " ", "-") + " " + Build
+}
+
 // redactURL drops any credentials (user:password or a token) from a NATS URL before it is
 // logged, used as a metrics label or served on /health.
 func redactURL(raw string) string {
@@ -217,6 +226,7 @@ func (w *Worker) runNATSConnection(ctx context.Context, natsURL string) {
 		opts := []nats.Option{
 			nats.ClosedHandler(func(_ *nats.Conn) { connClosed() }),
 			nats.SetCustomDialer(&natsDialer{Dialer: net.Dialer{Timeout: nats.DefaultTimeout}}),
+			nats.Name(connectionName(w.cfg.Location)),
 			nats.MaxReconnects(-1),
 			nats.ReconnectWait(nats.DefaultReconnectWait),
 			nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
