@@ -82,10 +82,10 @@ func TestInterval(t *testing.T) {
 		{ago(100*time.Minute, 100), 1, ""},
 		{ago(101*time.Minute, 100), 2, ""},
 		{ago(24*time.Hour, 100), 15, ""},
-		{ago(24*time.Hour, 10), 240, "_mv_30_mins"},
-		{ago(30*24*time.Hour, 100), 720, "_mv_30_mins"},
-		{ago(90*24*time.Hour, 100), day, "_mv_12_hours"},
-		{ago(20*365*24*time.Hour, 10), 30 * day, "_mv_12_hours"},
+		{ago(24*time.Hour, 10), 240, halfHour},
+		{ago(30*24*time.Hour, 100), 720, halfHour},
+		{ago(90*24*time.Hour, 100), day, halfDay},
+		{ago(20*365*24*time.Hour, 10), 30 * day, halfDay},
 	} {
 		assert.Equal(t, interval{test.minutes, test.view}, test.r.interval(), test.r)
 	}
@@ -112,12 +112,12 @@ func TestAnalytics(t *testing.T) {
 	_, _, err = f.Analytics(t.Context(), "perf", []string{"x"}, []string{"AMS"}, metrics, ago(24*time.Hour, 10))
 	require.NoError(t, err)
 	assert.Equal(t, "SELECT toUInt64(round(avgMerge(avg_response_latency))) AS avgEdgeResponseLatency,"+
-		" toStartOfInterval(average_time, INTERVAL 240 MINUTE) AS timePeriod FROM job_runs_locations_perf_mv_30_mins"+
+		" toStartOfInterval(average_time, INTERVAL 240 MINUTE) AS timePeriod FROM job_runs_locations_perf_30m"+
 		" WHERE average_time >= {start:DateTime} AND average_time < {end:DateTime}"+
 		" AND job_name IN {jobs:Array(String)} AND location_name IN {locations:Array(String)} GROUP BY timePeriod ORDER BY timePeriod", f.sql)
 
 	// The large tables with a row per location are read from the view as soon as it can answer.
-	for minutes, table := range map[int]string{15: "job_runs_locations ", 45: "job_runs_locations ", 60: "job_runs_locations_mv_30_mins "} {
+	for minutes, table := range map[int]string{15: "job_runs_locations ", 45: "job_runs_locations ", 60: "job_runs_locations_30m "} {
 		_, width, err := f.Analytics(t.Context(), "CloudflareDelay", []string{"worker"}, []string{"AMS"}, metrics, ago(time.Duration(minutes)*100*time.Minute, 100))
 		require.NoError(t, err)
 		assert.Equal(t, minutes, width)

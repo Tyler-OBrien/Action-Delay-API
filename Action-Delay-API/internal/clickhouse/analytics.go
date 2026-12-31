@@ -36,20 +36,30 @@ func familyOf(jobType string) family {
 	}
 }
 
-// interval is a width a point can have. The wider ones are read from views that ClickHouse keeps
+// interval is a width a point can have. The wider ones are read from tables that ClickHouse keeps
 // per half hour and per half day, named after the table of single runs.
 type interval struct {
 	minutes int
 	view    string
 }
 
+const (
+	halfHour = "_30m"
+	halfDay  = "_12h"
+)
+
+// medianOf reads the median out of such a table, which keeps three levels of each number at once.
+func medianOf(column string) string {
+	return "quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_" + column + ")[1]"
+}
+
 const day = 24 * 60
 
 var intervals = []interval{
 	{1, ""}, {2, ""}, {5, ""}, {10, ""}, {15, ""}, {30, ""}, {45, ""}, {60, ""}, {120, ""},
-	{4 * 60, "_mv_30_mins"}, {6 * 60, "_mv_30_mins"}, {12 * 60, "_mv_30_mins"},
-	{day, "_mv_12_hours"}, {3 * day, "_mv_12_hours"}, {7 * day, "_mv_12_hours"}, {14 * day, "_mv_12_hours"},
-	{21 * day, "_mv_12_hours"}, {28 * day, "_mv_12_hours"}, {30 * day, "_mv_12_hours"},
+	{4 * 60, halfHour}, {6 * 60, halfHour}, {12 * 60, halfHour},
+	{day, halfDay}, {3 * day, halfDay}, {7 * day, halfDay}, {14 * day, halfDay},
+	{21 * day, halfDay}, {28 * day, halfDay}, {30 * day, halfDay},
 }
 
 // Range is the time a question covers, and the most points the answer may have.
@@ -72,7 +82,7 @@ func (r Range) interval() interval {
 // with a row per location are so large that it is several times faster; the small ones are not.
 func (i interval) halfHours() interval {
 	if i.view == "" && i.minutes%30 == 0 {
-		i.view = "_mv_30_mins"
+		i.view = halfHour
 	}
 	return i
 }
@@ -139,11 +149,10 @@ func (c *Client) Analytics(ctx context.Context, jobType string, jobs, locations 
 		}
 		value := metric.Stat + "(" + column + ")"
 		if width.view != "" {
-			kept := metric.Stat
-			if kept == "median" {
-				kept = "quan"
+			value = metric.Stat + "Merge(" + metric.Stat + "_" + column + ")"
+			if metric.Stat == "median" {
+				value = medianOf(column)
 			}
-			value = metric.Stat + "Merge(" + kept + "_" + column + ")"
 		}
 		columns = append(columns, "toUInt64(round("+value+")) AS "+metric.Stat+name)
 	}
@@ -235,6 +244,7 @@ func (c *Client) AnswerRegions(ctx context.Context, job string, locations []stri
 		table, count := "job_runs_locations_perf", "count()"
 		if width.view != "" {
 			table, count = "job_runs_locations_perf_regions", "countMerge(event_count)"
+			width.view = map[string]string{halfHour: "_mv_30_mins", halfDay: "_mv_12_hours"}[width.view]
 		}
 		from := strings.Replace(width.from(table), " WHERE ", " INNER JOIN colo_data_from_pg AS colo ON location_id = toString(colo.ColoId) WHERE ", 1)
 		return query[RegionPoint](ctx, c, "answer regions", "SELECT colo.FriendlyRegionName AS region, "+count+" AS eventCount, "+from+
@@ -316,11 +326,11 @@ func (c *Client) Quick(ctx context.Context, jobType string, jobs []string) ([]Qu
 		column = runs.latency
 	}
 	median := func(period, view, days string) string {
-		return "SELECT job_name, '" + period + "' AS period, medianMerge(quan_" + column + ") AS median_run_length FROM job_runs" + runs.suffix + view +
+		return "SELECT job_name, '" + period + "' AS period, " + medianOf(column) + " AS median_run_length FROM job_runs" + runs.suffix + view +
 			" WHERE job_name IN {jobs:Array(String)} AND average_time > now() - INTERVAL " + days + " DAY GROUP BY job_name UNION ALL "
 	}
 	rows, err := query[Quick](ctx, c, "quick analytics",
-		median(quickPeriods[0], "_mv_30_mins", "1")+median(quickPeriods[1], "_mv_12_hours", "30")+median(quickPeriods[2], "_mv_12_hours", "90")+
+		median(quickPeriods[0], halfHour, "1")+median(quickPeriods[1], halfDay, "30")+median(quickPeriods[2], halfDay, "90")+
 			"SELECT * FROM (SELECT job_name, formatDateTime(run_time, '%F %T'), toFloat64("+column+") FROM job_runs"+runs.suffix+
 			" WHERE job_name IN {jobs:Array(String)} AND run_status = {succeeded:String} AND run_time > now() - INTERVAL 1 DAY"+
 			" ORDER BY "+column+" DESC, run_time DESC LIMIT 1 BY job_name)",
