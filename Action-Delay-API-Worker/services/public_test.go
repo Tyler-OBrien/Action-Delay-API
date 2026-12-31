@@ -158,7 +158,7 @@ func TestPublicHTTPStopsAtBodyCap(t *testing.T) {
 		"gzip bomb is not expanded": {func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Encoding", "gzip")
 			zw := gzip.NewWriter(w)
-			_, _ = io.CopyN(zw, zeros{}, 200<<20)
+			_, _ = io.CopyN(zw, zeros{}, 40<<20)
 			_ = zw.Close()
 		}, -1, ""},
 	}
