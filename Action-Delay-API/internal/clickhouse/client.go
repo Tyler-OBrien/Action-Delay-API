@@ -29,7 +29,13 @@ const (
 
 	// nginx waits this many seconds for an answer. Without it ClickHouse would work on for nobody.
 	maxQuerySeconds = "20"
+
+	maxQueries = 16 // at once, for all visitors
+	queryWait  = 5 * time.Second
 )
+
+// ErrBusy is the answer when too many visitors ask at once.
+var ErrBusy = errors.New("too many questions to ClickHouse at once")
 
 var tracer = otel.Tracer("action-delay-api/clickhouse")
 
@@ -37,25 +43,42 @@ var tracer = otel.Tracer("action-delay-api/clickhouse")
 type Client struct {
 	settings connstr.ClickHouse
 	http     *http.Client
+	places   chan struct{} // one for each question that is running
 }
 
 // New returns a Client. It doesn't connect.
 func New(settings connstr.ClickHouse) *Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxIdleConnsPerHost = 16
-	return &Client{settings: settings, http: &http.Client{Transport: transport, Timeout: timeout}}
+	return &Client{settings: settings, http: &http.Client{Transport: transport, Timeout: timeout}, places: make(chan struct{}, maxQueries)}
 }
 
 // params are the values of a query's {name:Type} placeholders.
 type params map[string]any
 
-// query runs a SELECT and decodes each row into a T by its json tags. The result is never nil, so
-// that no rows become "[]" in an answer.
+// query is read for what visitors ask: only maxQueries of those run at once.
 func query[T any](ctx context.Context, c *Client, name, sql string, values params) ([]T, error) {
+	select {
+	case c.places <- struct{}{}:
+		defer func() { <-c.places }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(queryWait):
+		return nil, fmt.Errorf("%s: %w", name, ErrBusy)
+	}
+	return read[T](ctx, c, name, sql, values)
+}
+
+// read runs a SELECT and decodes each row into a T by its json tags. The result is never nil, so
+// that no rows become "[]" in an answer.
+func read[T any](ctx context.Context, c *Client, name, sql string, values params) ([]T, error) {
 	arguments := url.Values{
 		"default_format":          {"JSONEachRow"},
 		"date_time_output_format": {"iso"}, // 2026-12-26T22:15:00Z, which time.Time reads
 		"max_execution_time":      {maxQuerySeconds},
+		// Stop when the visitor leaves. ClickHouse only does that for questions that can't write.
+		"cancel_http_readonly_queries_on_client_close": {"1"},
+		"readonly": {"2"},
 	}
 	for key, value := range values {
 		arguments.Set("param_"+key, literal(value))
@@ -93,7 +116,7 @@ func (c *Client) Insert(ctx context.Context, table string, rows [][]byte) error 
 
 // ColumnTypes returns the types of a table's columns. It is empty for a table that doesn't exist.
 func (c *Client) ColumnTypes(ctx context.Context, table string) (map[string]string, error) {
-	rows, err := query[struct{ Name, Type string }](ctx, c, "columns",
+	rows, err := read[struct{ Name, Type string }](ctx, c, "columns",
 		"SELECT name, type FROM system.columns WHERE database = currentDatabase() AND table = {table:String}", params{"table": table})
 	if err != nil {
 		return nil, err
