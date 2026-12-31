@@ -16,9 +16,9 @@ const HTML = `<!DOCTYPE html>
               max-height: 100vh !important;
             }
         </style>
-        <script src="https://cdn.jsdelivr.net/npm/chart.js@^3"></script>
-        <script src="https://cdn.jsdelivr.net/npm/luxon@^2"></script>
-        <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-luxon@^1"></script>    
+        <script src="/vendor/chart-3.9.1.min.js"></script>
+        <script src="/vendor/luxon-2.5.2.min.js"></script>
+        <script src="/vendor/chartjs-adapter-luxon-1.3.1.min.js"></script>    
         <script src="index.js"></script>
     </head>
     <body>
