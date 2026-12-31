@@ -111,13 +111,16 @@ intervalLadder:
   - { minutes: 43200, tier: h12 }
 
 # Families map a raw table + its MV tiers + metric/column equivalences.
+# quantileFunction is the kind of percentiles the prepared tables hold. The error
+# tables are small and still hold the default, quantiles.
 # The tables are defined in Action-Delay-API-Core/Models/Database/Clickhouse/.
 families:
   - name: workersDelay
     raw: { table: job_runs, timeCol: run_time, deployedFilter: Deployed }
+    quantileFunction: quantilesBFloat16
     tiers:
-      m30: { table: job_runs_mv_30_mins, timeCol: average_time, granularityMin: 30 }
-      h12: { table: job_runs_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+      m30: { table: job_runs_30m, timeCol: average_time, granularityMin: 30 }
+      h12: { table: job_runs_12h, timeCol: average_time, granularityMin: 720 }
     metrics:
       run_length:
         raw: run_length
@@ -135,9 +138,10 @@ families:
 
   - name: workersDelayLocations
     raw: { table: job_runs_locations, timeCol: run_time, deployedFilter: Deployed }
+    quantileFunction: quantilesBFloat16
     tiers:
-      m30: { table: job_runs_locations_mv_30_mins, timeCol: average_time, granularityMin: 30 }
-      h12: { table: job_runs_locations_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+      m30: { table: job_runs_locations_30m, timeCol: average_time, granularityMin: 30 }
+      h12: { table: job_runs_locations_12h, timeCol: average_time, granularityMin: 720 }
     metrics:
       run_length:
         raw: run_length
@@ -155,9 +159,10 @@ families:
 
   - name: ai
     raw: { table: job_runs_ai, timeCol: run_time, deployedFilter: Success }
+    quantileFunction: quantilesBFloat16
     tiers:
-      m30: { table: job_runs_ai_mv_30_mins, timeCol: average_time, granularityMin: 30 }
-      h12: { table: job_runs_ai_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+      m30: { table: job_runs_ai_30m, timeCol: average_time, granularityMin: 30 }
+      h12: { table: job_runs_ai_12h, timeCol: average_time, granularityMin: 720 }
     metrics:
       run_length:
         raw: run_length
@@ -175,9 +180,10 @@ families:
 
   - name: aiLocations
     raw: { table: job_runs_locations_ai, timeCol: run_time, deployedFilter: Success }
+    quantileFunction: quantilesBFloat16
     tiers:
-      m30: { table: job_runs_locations_ai_mv_30_mins, timeCol: average_time, granularityMin: 30 }
-      h12: { table: job_runs_locations_ai_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+      m30: { table: job_runs_locations_ai_30m, timeCol: average_time, granularityMin: 30 }
+      h12: { table: job_runs_locations_ai_12h, timeCol: average_time, granularityMin: 720 }
     metrics:
       run_length:
         raw: run_length
@@ -195,9 +201,10 @@ families:
 
   - name: perf
     raw: { table: job_runs_perf, timeCol: run_time, deployedFilter: Success }
+    quantileFunction: quantilesBFloat16
     tiers:
-      m30: { table: job_runs_perf_mv_30_mins, timeCol: average_time, granularityMin: 30 }
-      h12: { table: job_runs_perf_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+      m30: { table: job_runs_perf_30m, timeCol: average_time, granularityMin: 30 }
+      h12: { table: job_runs_perf_12h, timeCol: average_time, granularityMin: 720 }
     metrics:
       average_response_latency:
         raw: average_response_latency
@@ -209,9 +216,10 @@ families:
 
   - name: perfLocations
     raw: { table: job_runs_locations_perf, timeCol: run_time, deployedFilter: Success }
+    quantileFunction: quantilesBFloat16
     tiers:
-      m30: { table: job_runs_locations_perf_mv_30_mins, timeCol: average_time, granularityMin: 30 }
-      h12: { table: job_runs_locations_perf_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+      m30: { table: job_runs_locations_perf_30m, timeCol: average_time, granularityMin: 30 }
+      h12: { table: job_runs_locations_perf_12h, timeCol: average_time, granularityMin: 720 }
     metrics:
       response_latency:
         raw: response_latency

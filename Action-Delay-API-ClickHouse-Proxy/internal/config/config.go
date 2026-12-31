@@ -137,6 +137,10 @@ type Family struct {
 	// at exactly these levels, so they belong beside the column names rather
 	// than hardcoded in two renderers.
 	QuantileLevels []float64 `yaml:"quantileLevels"`
+	// QuantileFunction is the kind of quantile states the rollups hold: quantiles
+	// (the default) or quantilesBFloat16, which is smaller and more exact over
+	// long times. One can't be read as the other.
+	QuantileFunction string `yaml:"quantileFunction"`
 	// RawOnlyDimensions names dimensions the MV tiers cannot answer correctly,
 	// because the rollup groups by them but leaves them out of its sorting key —
 	// AggregatingMergeTree then collapses distinct values into one row. Querying
@@ -149,6 +153,9 @@ type Family struct {
 	// rollups never stored) without changing how that table's queries rewrite.
 	GraphQLOnly bool `yaml:"graphqlOnly"`
 }
+
+// QuantileMerge is the function that reads the family's quantile states.
+func (f *Family) QuantileMerge() string { return f.QuantileFunction + "Merge" }
 
 // MedianIndex is the 1-based position of the 0.5 level within QuantileLevels,
 // which is the subscript that reads a p50 out of a quantilesMerge result.
@@ -276,6 +283,9 @@ func (c *Config) applyDefaults() {
 		if len(c.Families[i].QuantileLevels) == 0 {
 			c.Families[i].QuantileLevels = []float64{0.5, 0.9, 0.99}
 		}
+		if c.Families[i].QuantileFunction == "" {
+			c.Families[i].QuantileFunction = "quantiles"
+		}
 	}
 }
 
@@ -322,6 +332,9 @@ func (c *Config) validate() error {
 		// 0.5; without it there is nothing to index to.
 		if f.MedianIndex() < 0 {
 			return fmt.Errorf("family %q: quantileLevels %v must include 0.5", f.Name, f.QuantileLevels)
+		}
+		if f.QuantileFunction != "quantiles" && f.QuantileFunction != "quantilesBFloat16" {
+			return fmt.Errorf("family %q: quantileFunction %q is neither quantiles nor quantilesBFloat16", f.Name, f.QuantileFunction)
 		}
 		for _, d := range f.RawOnlyDimensions {
 			if !slices.Contains(f.Dimensions, d) {

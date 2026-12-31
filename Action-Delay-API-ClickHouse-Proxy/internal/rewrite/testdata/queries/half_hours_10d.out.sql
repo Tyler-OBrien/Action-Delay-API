@@ -1,1 +1,1 @@
-SELECT job_name, toStartOfInterval(average_time, INTERVAL 30 MINUTE) AS t, avgMerge(avg_run_length) AS a, maxMerge(max_run_length) AS mx FROM job_runs_mv_30_mins WHERE average_time >= toDateTime(1758240000) AND average_time <= toDateTime(1759104000) GROUP BY job_name, t ORDER BY t
+SELECT job_name, toStartOfInterval(average_time, INTERVAL 30 MINUTE) AS t, avgMerge(avg_run_length) AS a, maxMerge(max_run_length) AS mx FROM job_runs_30m WHERE average_time >= toDateTime(1758240000) AND average_time <= toDateTime(1759104000) GROUP BY job_name, t ORDER BY t

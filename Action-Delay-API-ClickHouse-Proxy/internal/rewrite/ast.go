@@ -15,59 +15,52 @@ import (
 
 func ident(name string) *parser.Ident { return &parser.Ident{Name: name, QuoteType: parser.Unquoted} }
 
-// newQuantileMerge builds `quantilesMerge(<levels>)(col)[n]` — the p50 of a
-// quantiles state.
-//
-// The obvious `medianMerge(col)` is wrong here. These MV columns hold
-// quantilesState(...) states (see the CREATE MATERIALIZED VIEW statements in
-// Action-Delay-API-Core/Models/Database/Clickhouse/data.txt), while medianMerge
-// is an alias for quantileMerge and expects an AggregateFunction(quantile, …)
-// state — a different type. The merge levels must match the ones the view was
-// built with, so they come from the family's QuantileLevels, and the result is
-// an Array(Float64) indexed to whichever position holds 0.5.
-func newQuantileMerge(fam *config.Family, col string) parser.Expr {
-	// A parametric aggregate: the levels go in Params.Items and the column in
-	// Params.ColumnArgList, which is how this parser models `f(a)(b)`.
-	levels := make([]parser.Expr, 0, len(fam.QuantileLevels))
-	for _, l := range QuantileLevelStrings(fam) {
-		levels = append(levels, &parser.NumberLiteral{Literal: l, Base: 10})
+// newQuantileMerge builds `quantilesMerge(<levels>)(col)[n]`, which reads one
+// level out of a quantiles state, or `quantilesBFloat16Merge` for a family whose
+// rollups hold that kind. The two states aren't interchangeable, and the levels
+// have to be the ones the rollup was built with, so both come from the family.
+// The result is an Array(Float64), indexed to the position of the level.
+func newQuantileMerge(fam *config.Family, col string, level float64) parser.Expr {
+	// ObjectParams with an ArrayParamList is the `[…]` subscript.
+	return &parser.ObjectParams{
+		Object: parametricAgg(fam.QuantileMerge(), QuantileLevelStrings(fam), col),
+		Params: &parser.ArrayParamList{Items: &parser.ColumnExprList{Items: []parser.Expr{numLit(fam.QuantileIndex(level))}}},
 	}
-	fn := &parser.FunctionExpr{
-		Name: ident("quantilesMerge"),
+}
+
+// parametricAgg builds `name(params)(col)`: this parser keeps the parameters in
+// Params.Items and the column in Params.ColumnArgList.
+func parametricAgg(name string, params []string, col string) *parser.FunctionExpr {
+	items := make([]parser.Expr, 0, len(params))
+	for _, p := range params {
+		items = append(items, &parser.NumberLiteral{Literal: p, Base: 10})
+	}
+	return &parser.FunctionExpr{
+		Name: ident(name),
 		Params: &parser.ParamExprList{
-			Items:         &parser.ColumnExprList{Items: levels},
+			Items:         &parser.ColumnExprList{Items: items},
 			ColumnArgList: &parser.ColumnArgList{Items: []parser.Expr{ident(col)}},
 		},
 	}
-	// ObjectParams with an ArrayParamList is the `[…]` subscript.
-	return &parser.ObjectParams{
-		Object: fn,
-		Params: &parser.ArrayParamList{Items: &parser.ColumnExprList{Items: []parser.Expr{numLit(fam.MedianIndex())}}},
-	}
 }
+
+func levelString(level float64) string { return strconv.FormatFloat(level, 'g', -1, 64) }
 
 // QuantileLevelStrings renders a family's quantile levels the way ClickHouse
 // prints them, so the AST and the GraphQL SQL builder agree byte for byte.
 func QuantileLevelStrings(fam *config.Family) []string {
 	out := make([]string, 0, len(fam.QuantileLevels))
 	for _, l := range fam.QuantileLevels {
-		out = append(out, strconv.FormatFloat(l, 'g', -1, 64))
+		out = append(out, levelString(l))
 	}
 	return out
 }
 
-// QuantileMergeSQL renders the expression that reads a p50 out of a
-// quantilesState column. The levels must match the ones the MV was built with,
-// which is why they come from config rather than being written out here.
-func QuantileMergeSQL(fam *config.Family, col string) string {
-	return QuantileLevelMergeSQL(fam, col, 0.5)
-}
-
-// QuantileLevelMergeSQL is QuantileMergeSQL for any level the state was built
-// with; callers must check fam.QuantileIndex(level) first.
-func QuantileLevelMergeSQL(fam *config.Family, col string, level float64) string {
-	return fmt.Sprintf("quantilesMerge(%s)(%s)[%d]",
-		strings.Join(QuantileLevelStrings(fam), ", "), col, fam.QuantileIndex(level))
+// QuantileMergeSQL renders the expression that reads one level out of a rollup's
+// quantile column; callers must check fam.QuantileIndex(level) first.
+func QuantileMergeSQL(fam *config.Family, col string, level float64) string {
+	return fmt.Sprintf("%s(%s)(%s)[%d]",
+		fam.QuantileMerge(), strings.Join(QuantileLevelStrings(fam), ", "), col, fam.QuantileIndex(level))
 }
 
 func newAgg(name string, argCols ...string) *parser.FunctionExpr {
@@ -365,33 +358,49 @@ var rawAggFuncs = map[string]bool{
 }
 var mergeAggFuncs = map[string]string{
 	"avgmerge": "avg", "minmerge": "min", "maxmerge": "max",
-	"medianmerge": "median", "quantilesmerge": "median", "countmerge": "count",
+	"medianmerge": "median", "countmerge": "count",
 }
 
 // classifyAgg maps a projected function to a logical (metric, op) pair, in either
-// raw or merge form.
-func classifyAgg(fn *parser.FunctionExpr, idx *familyIndex) (aggTerm, bool) {
+// raw or merge form. index is the array subscript behind it, 0 for none.
+func classifyAgg(fn *parser.FunctionExpr, index int, fam *config.Family, idx *familyIndex) (aggTerm, bool) {
 	name := strings.ToLower(fn.Name.Name)
 	cols := paramIdentNames(fn)
 
 	if rawAggFuncs[name] {
 		if name == "count" {
 			if idx.countMetric != "" {
-				return aggTerm{idx.countMetric, "count"}, true
+				return aggTerm{metric: idx.countMetric, op: "count"}, true
 			}
 			if idx.rawOnly {
 				// Raw-only family: bare count() is left verbatim (no MV state
 				// column to merge), it just needs to classify as eligible.
-				return aggTerm{"", "count"}, true
+				return aggTerm{op: "count"}, true
 			}
 			return aggTerm{}, false
 		}
 		if len(cols) == 1 {
 			if metric, ok := idx.rawColMetric[cols[0]]; ok {
-				return aggTerm{metric, name}, true
+				return aggTerm{metric: metric, op: name}, true
 			}
 		}
 		return aggTerm{}, false
+	}
+	if name == "quantilesmerge" || name == "quantilesbfloat16merge" {
+		// The subscript says which level is meant. Without one the panel wants the
+		// whole array, which no other table gives in the same form.
+		levels := quantileLevels(fn)
+		if index < 1 || index > len(levels) || fam.QuantileIndex(levels[index-1]) < 1 || len(cols) != 1 {
+			return aggTerm{}, false
+		}
+		t, ok := idx.aggColInfo[cols[0]]
+		if !ok || t.op != "median" {
+			return aggTerm{}, false
+		}
+		if level := levels[index-1]; level != 0.5 {
+			return aggTerm{metric: t.metric, op: "quantile", level: level}, true
+		}
+		return t, true
 	}
 	if op, ok := mergeAggFuncs[name]; ok {
 		if op == "count" {
@@ -404,7 +413,7 @@ func classifyAgg(fn *parser.FunctionExpr, idx *familyIndex) (aggTerm, bool) {
 		}
 		if len(cols) >= 1 {
 			if t, ok := idx.aggColInfo[cols[len(cols)-1]]; ok {
-				return aggTerm{t.metric, op}, true
+				return aggTerm{metric: t.metric, op: op}, true
 			}
 		}
 	}
@@ -425,7 +434,9 @@ func renderAgg(t aggTerm, fam *config.Family, agg bool) parser.Expr {
 		case "max":
 			return newAgg("maxMerge", m.Max)
 		case "median":
-			return newQuantileMerge(fam, m.Quantile)
+			return newQuantileMerge(fam, m.Quantile, 0.5)
+		case "quantile":
+			return newQuantileMerge(fam, m.Quantile, t.level)
 		}
 	}
 	switch t.op {
@@ -439,6 +450,8 @@ func renderAgg(t aggTerm, fam *config.Family, agg bool) parser.Expr {
 		return newAgg("max", m.Raw)
 	case "median":
 		return newAgg("median", m.Raw)
+	case "quantile":
+		return parametricAgg("quantile", []string{levelString(t.level)}, m.Raw)
 	}
 	return newAgg("count")
 }
@@ -472,27 +485,57 @@ func paramItems(fn *parser.FunctionExpr) []parser.Expr {
 	return fn.Params.Items.Items
 }
 
-// paramIdentNames returns the names of all column identifiers appearing anywhere
-// in a function's argument groups (covers both ()() arg-group forms).
 // aggFuncOf reaches the aggregate call inside a projected expression, looking
-// through an array subscript.
+// through an array subscript, which it returns as index (0 for none, -1 for one
+// that isn't a plain number).
 //
 // This matters because the rewriter emits `quantilesMerge(…)(col)[1]` for a
 // median on a rollup, and that parses as an ObjectParams wrapping the call —
 // so without this the rewriter cannot recognize its own output, and a panel
 // hand-written in that form would never be re-tiered.
-func aggFuncOf(e parser.Expr) (*parser.FunctionExpr, bool) {
+func aggFuncOf(e parser.Expr) (fn *parser.FunctionExpr, index int, ok bool) {
 	switch v := unwrap(e).(type) {
 	case *parser.FunctionExpr:
-		return v, true
+		return v, 0, true
 	case *parser.ObjectParams:
 		if fn, ok := unwrap(v.Object).(*parser.FunctionExpr); ok {
-			return fn, true
+			return fn, subscript(v.Params), true
 		}
 	}
-	return nil, false
+	return nil, 0, false
 }
 
+func subscript(list *parser.ArrayParamList) int {
+	if list == nil || list.Items == nil || len(list.Items.Items) != 1 {
+		return -1
+	}
+	if n, ok := unwrap(list.Items.Items[0]).(*parser.NumberLiteral); ok {
+		if i, err := strconv.Atoi(n.Literal); err == nil {
+			return i
+		}
+	}
+	return -1
+}
+
+// quantileLevels are the numbers in the first brackets of `quantilesMerge(…)(col)`.
+func quantileLevels(fn *parser.FunctionExpr) []float64 {
+	var levels []float64
+	for _, item := range paramItems(fn) {
+		n, ok := unwrap(item).(*parser.NumberLiteral)
+		if !ok {
+			return nil
+		}
+		level, err := strconv.ParseFloat(n.Literal, 64)
+		if err != nil {
+			return nil
+		}
+		levels = append(levels, level)
+	}
+	return levels
+}
+
+// paramIdentNames returns the names of all column identifiers appearing anywhere
+// in a function's argument groups (covers both ()() arg-group forms).
 func paramIdentNames(fn *parser.FunctionExpr) []string {
 	var names []string
 	if fn.Params != nil {

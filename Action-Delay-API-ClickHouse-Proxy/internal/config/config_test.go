@@ -37,3 +37,17 @@ func TestListensOnThisServerOnly(t *testing.T) {
 		t.Fatalf("listens on %q", c.Listen)
 	}
 }
+
+// The value ends up in every question about the prepared tables.
+func TestQuantileFunctionIsOneOfTwo(t *testing.T) {
+	for value, good := range map[string]bool{"quantilesBFloat16": true, "quantiles": true, "quantilesTDigest": false, "x)--": false} {
+		c, err := Load("../../config.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Families[0].QuantileFunction = value
+		if err := c.validate(); (err == nil) != good {
+			t.Errorf("%q: %v", value, err)
+		}
+	}
+}

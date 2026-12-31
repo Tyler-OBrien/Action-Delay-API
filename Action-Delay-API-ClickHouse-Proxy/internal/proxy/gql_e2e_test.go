@@ -145,14 +145,13 @@ func TestE2EGraphQL(t *testing.T) {
 		if got.Tier == "raw" {
 			t.Fatalf("expected a rollup tier for a 90-day range, got %q", got.Tier)
 		}
-		if !strings.Contains(got.Table, "_mv_") {
-			t.Errorf("table: got %q, expected a materialized view", got.Table)
+		if got.Table != "job_runs_30m" {
+			t.Errorf("table: got %q, want the prepared one per half hour", got.Table)
 		}
 		if len(got.Points) == 0 {
 			t.Fatal("no points returned")
 		}
-		// medianRunLength exercises quantilesMerge against a quantilesState
-		// column — the combinator that replaced medianMerge.
+		// The percentiles only work if the function fits the kind of states in the table.
 		for field, want := range map[string]float64{
 			"avgRunLength": 100, "minRunLength": 100, "maxRunLength": 100, "medianRunLength": 100,
 			"p90RunLength": 100, "p99RunLength": 100,

@@ -34,9 +34,9 @@ func TestTraces(t *testing.T) {
 		answer     int
 		want       want
 	}{
-		"graphql":                 {"/api/internal/graphql", fields, 200, want{"/api/internal/graphql", "perf", "graphql perf", "m30", "job_runs_perf_mv_30_mins", false}},
-		"graphql, ClickHouse 500": {"/api/internal/graphql", fields, 500, want{"/api/internal/graphql", "perf", "graphql perf", "m30", "job_runs_perf_mv_30_mins", true}},
-		"sql":                     {"/", series, 200, want{"/", "job_runs", "sql job_runs", "m30", "job_runs_mv_30_mins", false}},
+		"graphql":                 {"/api/internal/graphql", fields, 200, want{"/api/internal/graphql", "perf", "graphql perf", "m30", "job_runs_perf_30m", false}},
+		"graphql, ClickHouse 500": {"/api/internal/graphql", fields, 500, want{"/api/internal/graphql", "perf", "graphql perf", "m30", "job_runs_perf_30m", true}},
+		"sql":                     {"/", series, 200, want{"/", "job_runs", "sql job_runs", "m30", "job_runs_30m", false}},
 		"sql, other statement":    {"/", "CREATE USER x IDENTIFIED BY 'secret'", 200, want{"/", "other", "sql other", "", "", false}},
 	} {
 		t.Run(name, func(t *testing.T) {

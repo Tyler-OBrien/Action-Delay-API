@@ -161,7 +161,7 @@ func TestE2E(t *testing.T) {
 			t.Log("query_log empty (logs may be disabled/delayed); skipping table-read assertion")
 			return
 		}
-		if !strings.Contains(tables, "job_runs_mv_30_mins") {
+		if !strings.Contains(tables, "job_runs_30m") {
 			t.Errorf("expected MV table read, query_log tables = %q", tables)
 		}
 	})
@@ -170,8 +170,8 @@ func TestE2E(t *testing.T) {
 func setupSchema(t *testing.T, client *http.Client, base string) {
 	t.Helper()
 	drops := []string{
-		"DROP TABLE IF EXISTS job_runs_mv_30_mins",
-		"DROP TABLE IF EXISTS job_runs_mv_12_hours",
+		"DROP TABLE IF EXISTS job_runs_30m",
+		"DROP TABLE IF EXISTS job_runs_12h",
 		"DROP TABLE IF EXISTS api_errors_mv_30_mins",
 		"DROP TABLE IF EXISTS api_errors_mv_12_hours",
 		"DROP TABLE IF EXISTS job_runs",

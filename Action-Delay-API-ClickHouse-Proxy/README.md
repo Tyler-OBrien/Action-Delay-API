@@ -74,9 +74,10 @@ Secrets are environment variables, see [`deploy/adp-proxy.env.example`](deploy/a
 ```yaml
 - name: perf                       # the GraphQL field
   raw: { table: job_runs_perf, timeCol: run_time, deployedFilter: Success }
+  quantileFunction: quantilesBFloat16   # what the prepared tables' percentiles were made with, without it quantiles
   tiers:                           # leave out if there are no prepared tables
-    m30: { table: job_runs_perf_mv_30_mins, timeCol: average_time, granularityMin: 30 }
-    h12: { table: job_runs_perf_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+    m30: { table: job_runs_perf_30m, timeCol: average_time, granularityMin: 30 }
+    h12: { table: job_runs_perf_12h, timeCol: average_time, granularityMin: 720 }
   metrics:
     average_response_latency:
       raw: average_response_latency

@@ -80,16 +80,16 @@ func TestResolveTierClampsToGranularity(t *testing.T) {
 	fam := &config.Family{
 		Raw: config.Raw{Table: "job_runs", TimeCol: "run_time"},
 		Tiers: map[string]config.Tier{
-			"m30": {Table: "job_runs_mv_30_mins", TimeCol: "average_time", GranularityMin: 30},
-			"h12": {Table: "job_runs_mv_12_hours", TimeCol: "average_time", GranularityMin: 720},
+			"m30": {Table: "job_runs_30m", TimeCol: "average_time", GranularityMin: 30},
+			"h12": {Table: "job_runs_12h", TimeCol: "average_time", GranularityMin: 720},
 		},
 	}
 
 	// A 12h tier can never produce buckets finer than 720m even if the ladder
 	// rung asks for less.
 	tbl, col, ivl := ResolveTier(fam, TierChoice{TierID: "h12", IntervalMin: 60})
-	if tbl != "job_runs_mv_12_hours" || col != "average_time" || ivl != 720 {
-		t.Fatalf("h12 clamp: got table=%s col=%s ivl=%d, want job_runs_mv_12_hours/average_time/720", tbl, col, ivl)
+	if tbl != "job_runs_12h" || col != "average_time" || ivl != 720 {
+		t.Fatalf("h12 clamp: got table=%s col=%s ivl=%d, want job_runs_12h/average_time/720", tbl, col, ivl)
 	}
 
 	// raw is 1-minute native granularity; an interval >= 1 passes through.

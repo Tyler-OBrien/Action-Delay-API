@@ -60,7 +60,8 @@ type familyIndex struct {
 
 type aggTerm struct {
 	metric string
-	op     string // avg|min|max|median|count
+	op     string  // avg|min|max|median|quantile|count
+	level  float64 // which quantile, for op quantile
 }
 
 // New builds a Rewriter and its indexes from validated config.
@@ -95,19 +96,19 @@ func New(cfg *config.Config) *Rewriter {
 				idx.rawColMetric[m.Raw] = name
 			}
 			if m.Min != "" {
-				idx.aggColInfo[m.Min] = aggTerm{name, "min"}
+				idx.aggColInfo[m.Min] = aggTerm{metric: name, op: "min"}
 			}
 			if m.Max != "" {
-				idx.aggColInfo[m.Max] = aggTerm{name, "max"}
+				idx.aggColInfo[m.Max] = aggTerm{metric: name, op: "max"}
 			}
 			if m.Avg != "" {
-				idx.aggColInfo[m.Avg] = aggTerm{name, "avg"}
+				idx.aggColInfo[m.Avg] = aggTerm{metric: name, op: "avg"}
 			}
 			if m.Quantile != "" {
-				idx.aggColInfo[m.Quantile] = aggTerm{name, "median"}
+				idx.aggColInfo[m.Quantile] = aggTerm{metric: name, op: "median"}
 			}
 			if m.Count != "" {
-				idx.aggColInfo[m.Count] = aggTerm{name, "count"}
+				idx.aggColInfo[m.Count] = aggTerm{metric: name, op: "count"}
 				idx.countMetric = name
 			}
 		}
@@ -420,8 +421,8 @@ func (r *Rewriter) transform(sq *parser.SelectQuery, maxPoints int, forceTier st
 			}
 			continue
 		}
-		if fn, isFn := aggFuncOf(item.Expr); isFn {
-			if term, ok := classifyAgg(fn, idx); ok {
+		if fn, index, isFn := aggFuncOf(item.Expr); isFn {
+			if term, ok := classifyAgg(fn, index, fam, idx); ok {
 				aggs = append(aggs, aggItem{item, term})
 				continue
 			}

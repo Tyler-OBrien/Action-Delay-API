@@ -118,11 +118,8 @@ func buildFamilySQL(
 
 // aggExpr renders one aggregate in either raw or merge form.
 //
-// The median case is deliberately not medianMerge: these MV columns hold
-// quantilesState(0.5, 0.9, 0.99) states, and medianMerge expects an
-// AggregateFunction(quantile, …) state, so it is a type error against this
-// schema. quantilesMerge with the matching levels, indexed to the first, is the
-// form that actually reads a p50 out of them.
+// The median isn't a plain medianMerge: the rollups hold several levels at once,
+// in the kind of state the family names, see rewrite.QuantileMergeSQL.
 func aggExpr(fam *config.Family, ref aggRef, agg bool) (string, error) {
 	m, ok := fam.Metrics[ref.metric]
 	if !ok {
@@ -150,9 +147,9 @@ func aggExpr(fam *config.Family, ref aggRef, agg bool) (string, error) {
 	case "count":
 		return fmt.Sprintf("countMerge(%s)", m.Count), nil
 	case "median":
-		return rewrite.QuantileMergeSQL(fam, m.Quantile), nil
+		return rewrite.QuantileMergeSQL(fam, m.Quantile, 0.5), nil
 	case "p90", "p99":
-		return rewrite.QuantileLevelMergeSQL(fam, m.Quantile, tailLevels[ref.op]), nil
+		return rewrite.QuantileMergeSQL(fam, m.Quantile, tailLevels[ref.op]), nil
 	}
 	return "", fmt.Errorf("unknown aggregate %q", ref.op)
 }

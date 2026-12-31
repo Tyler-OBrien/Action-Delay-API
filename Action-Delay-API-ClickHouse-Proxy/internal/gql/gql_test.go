@@ -166,9 +166,9 @@ func TestGeneratedSQL(t *testing.T) {
 			query:    `{ workersDelay(from:"2025-04-01T00:00:00Z", to:"2025-06-30T00:00:00Z") { tier points { time avgRunLength medianRunLength } } }`,
 			wantTier: "m30",
 			want: []string{
-				"FROM `job_runs_mv_30_mins`",
+				"FROM `job_runs_30m`",
 				"avgMerge(avg_run_length)",
-				"quantilesMerge(0.5, 0.9, 0.99)(quan_run_length)[1]",
+				"quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[1]",
 				"average_time >=",
 			},
 			absent: []string{"run_status"},
@@ -188,8 +188,8 @@ func TestGeneratedSQL(t *testing.T) {
 			query:    `{ workersDelay(from:"2025-04-01T00:00:00Z", to:"2025-06-30T00:00:00Z") { tier points { time p90RunLength p99RunLength } } }`,
 			wantTier: "m30",
 			want: []string{
-				"quantilesMerge(0.5, 0.9, 0.99)(quan_run_length)[2] AS `p90RunLength`",
-				"quantilesMerge(0.5, 0.9, 0.99)(quan_run_length)[3] AS `p99RunLength`",
+				"quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[2] AS `p90RunLength`",
+				"quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[3] AS `p99RunLength`",
 			},
 		},
 		{

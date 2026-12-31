@@ -93,8 +93,8 @@ func TestProxyRewritesLongRange(t *testing.T) {
 	// The p50 of a quantilesState column reads via quantilesMerge at the state's
 	// own levels, indexed to the first — not medianMerge, which expects a
 	// different state type. See newQuantileMerge in internal/rewrite/ast.go.
-	if !strings.Contains(gotBody, "job_runs_mv_30_mins") ||
-		!strings.Contains(gotBody, "quantilesMerge(0.5, 0.9, 0.99)(quan_run_length)[1]") {
+	if !strings.Contains(gotBody, "job_runs_30m") ||
+		!strings.Contains(gotBody, "quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[1]") {
 		t.Errorf("upstream did not receive rewritten SQL, got: %s", gotBody)
 	}
 	if strings.Contains(gotBody, "run_status") {

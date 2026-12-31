@@ -91,7 +91,7 @@ func TestRewriterClassifiesItsOwnMedianOutput(t *testing.T) {
 	wide := r.Rewrite(`SELECT job_name, toStartOfInterval(run_time, INTERVAL 1 MINUTE) AS t, median(run_length) AS m ` +
 		`FROM job_runs WHERE run_time >= toDateTime(1743465600) AND run_time <= toDateTime(1751241600) ` +
 		`AND run_status = 'Deployed' GROUP BY job_name, t`)
-	if !wide.Changed || !strings.Contains(wide.SQL, "quantilesMerge") {
+	if !wide.Changed || !strings.Contains(wide.SQL, "quantilesBFloat16Merge(0.5, 0.9, 0.99)") {
 		t.Fatalf("expected a merge form on the rollup, got: %s", wide.SQL)
 	}
 
@@ -135,20 +135,60 @@ func TestPanicRecoveryKeepsGuard(t *testing.T) {
 func TestQuantileLevelsComeFromConfig(t *testing.T) {
 	cfg := testCfg(t)
 	fam := &cfg.Families[0]
-	if got := QuantileMergeSQL(fam, "quan_run_length"); got != "quantilesMerge(0.5, 0.9, 0.99)(quan_run_length)[1]" {
+	if got := QuantileMergeSQL(fam, "quan_run_length", 0.5); got != "quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[1]" {
 		t.Errorf("default levels: got %s", got)
 	}
 
 	// A view built with 0.5 in a different position must be indexed there.
 	fam.QuantileLevels = []float64{0.9, 0.5, 0.99}
-	if got := QuantileMergeSQL(fam, "q"); got != "quantilesMerge(0.9, 0.5, 0.99)(q)[2]" {
+	if got := QuantileMergeSQL(fam, "q", 0.5); got != "quantilesBFloat16Merge(0.9, 0.5, 0.99)(q)[2]" {
 		t.Errorf("reordered levels: got %s", got)
 	}
 
 	// And the AST path must agree with the string path byte for byte, or the
 	// rewriter and the GraphQL builder would disagree about the same column.
 	fam.QuantileLevels = []float64{0.5, 0.95}
-	if got := parser.Format(newQuantileMerge(fam, "q")); got != QuantileMergeSQL(fam, "q") {
-		t.Errorf("AST and SQL renderers disagree:\n ast: %s\n sql: %s", got, QuantileMergeSQL(fam, "q"))
+	if got, want := parser.Format(newQuantileMerge(fam, "q", 0.95)), QuantileMergeSQL(fam, "q", 0.95); got != want {
+		t.Errorf("AST and SQL renderers disagree:\n ast: %s\n sql: %s", got, want)
+	}
+
+	// The two kinds of states can't be read as each other. The error tables still hold the old one.
+	for i := range cfg.Families {
+		if cfg.Families[i].Name == "apiErrors" {
+			if got := QuantileMergeSQL(&cfg.Families[i], "q", 0.99); got != "quantilesMerge(0.5, 0.9, 0.99)(q)[3]" {
+				t.Errorf("error tables: got %s", got)
+			}
+		}
+	}
+}
+
+// "99 of 100" was taken for a median: on a short range the panel then showed the
+// median under the other's name.
+func TestRewriterKeepsTheLevelOfAQuantile(t *testing.T) {
+	r := New(testCfg(t))
+	ask := func(expr, table, from string) Result {
+		return r.Rewrite("SELECT job_name, toStartOfInterval(average_time, INTERVAL 1 HOUR) AS t, " + expr + " AS slow FROM " + table +
+			" WHERE average_time >= toDateTime(" + from + ") AND average_time <= toDateTime(1751338800) GROUP BY job_name, t")
+	}
+	const short, long = "1751328000", "1743465600"
+	for _, c := range []struct{ expr, table, from, want string }{
+		{"quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[3]", "job_runs_30m", short, "quantile(0.99)(run_length) AS slow FROM job_runs WHERE"},
+		{"quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[2]", "job_runs_12h", short, "quantile(0.9)(run_length) AS slow FROM job_runs WHERE"},
+		{"quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[1]", "job_runs_30m", short, "median(run_length) AS slow FROM job_runs WHERE"},
+		{"quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[3]", "api_errors_mv_30_mins", short, "quantile(0.99)(response_latency) AS slow FROM api_errors WHERE"},
+		{"quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[3]", "job_runs_12h", long, "quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[3] AS slow FROM job_runs_30m WHERE"},
+	} {
+		if got := ask(c.expr, c.table, c.from); !strings.Contains(got.SQL, c.want) {
+			t.Errorf("%s from %s:\n got  %s (%s)\n want %s", c.expr, c.table, got.SQL, got.Reason, c.want)
+		}
+	}
+	// The whole list of levels, a position that isn't there, and a level the states don't have stay as they are.
+	for _, expr := range []string{
+		"quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)", "quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[4]",
+		"quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[-1]", "quantilesBFloat16Merge(0.5, 0.95)(quan_run_length)[2]",
+	} {
+		if got := ask(expr, "job_runs_30m", short); got.Changed {
+			t.Errorf("%s was changed to %s", expr, got.SQL)
+		}
 	}
 }

@@ -25,9 +25,9 @@ var adpQueries = map[string]struct {
 		table:  "job_runs",
 	},
 	"normal_job_analytics_agg": {
-		sql:    `SELECT avgMerge(avg_run_length) as avg_run_length, toStartOfInterval(average_time, INTERVAL 720 MINUTES) as time_period FROM "default"."job_runs_mv_12_hours" WHERE average_time > {startDateTime:DateTime} and  average_time < {endDateTime:DateTime} and job_name in {jobs:Array(String)} Group by time_period ORDER BY time_period`,
+		sql:    `SELECT avgMerge(avg_run_length) as avg_run_length, toStartOfInterval(average_time, INTERVAL 720 MINUTES) as time_period FROM "default"."job_runs_12h" WHERE average_time > {startDateTime:DateTime} and  average_time < {endDateTime:DateTime} and job_name in {jobs:Array(String)} Group by time_period ORDER BY time_period`,
 		family: "workersDelay",
-		table:  "job_runs_mv_12_hours",
+		table:  "job_runs_12h",
 	},
 	"job_error_analytics": {
 		sql:    `SELECT job_name, error_hash, toStartOfInterval(run_time, INTERVAL 5 MINUTES) as time_period, count() AS "failures" FROM "default"."job_runs" WHERE run_time > {startDateTime:DateTime} and  run_time < {endDateTime:DateTime} and job_name in {jobs:Array(String)} Group by time_period, job_name, error_hash ORDER BY time_period`,
