@@ -25,7 +25,7 @@ go test ./config/...
 
 The worker has two independent runtime modes that can run simultaneously:
 
-- **NATS worker** — subscribes to `HTTP-{location}`, `DNS-{location}`, `PING-{location}` subjects and processes requests from the message bus
+- **NATS worker** — subscribes to `HTTP-{location}`, `DNS-{location}`, `PING-{location}` subjects and processes requests from the message bus. Publishes `started` and, on `SIGUSR1`, `leaving` on `WORKER.{location}` for the health checks
 - **HTTP server** — exposes `POST /http`, `POST /DNS`, `POST /ICMP`, `GET /health` REST endpoints
 
 Both modes call the same service layer (`services/http.go`, `services/dns.go`, `services/ping.go`). The entry point in `main.go` starts whichever modes are configured.

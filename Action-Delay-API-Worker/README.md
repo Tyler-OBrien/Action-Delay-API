@@ -88,6 +88,13 @@ The worker subscribes to:
 - `DNS-{location}`: DNS requests
 - `PING-{location}`: Ping requests
 
+It tells the health checks about itself on `WORKER.{location}`: `started` when it starts, and `leaving` when it gets the signal `SIGUSR1`.
+Send that about a minute and a half before a planned restart of the machine, so that the location is off the roster by then:
+
+```bash
+podman kill --signal USR1 adp-worker
+```
+
 ## Ready
 
 Once it's connected to NATS, the worker tells systemd or Podman that it's ready (`Type=notify`, `Notify=true`).

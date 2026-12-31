@@ -96,6 +96,15 @@ func main() {
 	// Create worker
 	w := worker.NewWithDict(cfg, logger, embeddedZstdDict)
 
+	// SIGUSR1 announces a planned restart of the machine: podman kill --signal USR1 adp-worker
+	leaving := make(chan os.Signal, 1)
+	signal.Notify(leaving, syscall.SIGUSR1)
+	go func() {
+		for range leaving {
+			w.Leaving()
+		}
+	}()
+
 	var wg sync.WaitGroup
 
 	// Start NATS worker in background

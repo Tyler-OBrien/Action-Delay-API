@@ -210,8 +210,38 @@ func (w *Worker) Run(ctx context.Context) error {
 	return nil
 }
 
+// What the worker tells the health checks about itself, on WORKER.<location>.
+const (
+	stateLeaving = "leaving"
+	stateStarted = "started"
+)
+
+// Leaving tells the health checks on every connection that this worker goes offline soon, so that
+// they take the location off the roster before it does. They put it back when it is there again, and
+// after 15 minutes in any case.
+func (w *Worker) Leaving() {
+	w.connMu.RLock()
+	defer w.connMu.RUnlock()
+	for _, nc := range w.connections {
+		w.tell(nc, stateLeaving)
+	}
+}
+
+func (w *Worker) tell(nc *nats.Conn, state string) {
+	err := nc.Publish("WORKER."+w.cfg.Location, []byte(state))
+	if err == nil {
+		err = nc.FlushTimeout(2 * time.Second)
+	}
+	if err != nil {
+		w.logger.Warn("could not tell the health checks", "state", state, "error", err, "url", redactURL(nc.ConnectedUrl()))
+		return
+	}
+	w.logger.Info("told the health checks", "state", state, "url", redactURL(nc.ConnectedUrl()))
+}
+
 func (w *Worker) runNATSConnection(ctx context.Context, natsURL string) {
 	label := redactURL(natsURL)
+	started := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -272,6 +302,11 @@ func (w *Worker) runNATSConnection(ctx context.Context, natsURL string) {
 				w.logger.Error("could not report that the worker is ready", "error", err)
 			}
 		})
+
+		if !started { // not again when only the connection is new
+			started = true
+			go w.tell(nc, stateStarted)
+		}
 
 		var subWg sync.WaitGroup
 		subWg.Add(3)
