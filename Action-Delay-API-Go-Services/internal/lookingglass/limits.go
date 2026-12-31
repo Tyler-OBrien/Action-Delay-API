@@ -16,7 +16,7 @@ const (
 	testsPerSecond      = 20   // across everything: the most that can be aimed at one server
 	maxQueue            = 15 * time.Second
 	bytesPerLocation    = 5 << 30 // a day
-	inFlightWhenCut     = 1 << 20 // may reach a location after it stops reading at its 2 MB cap
+	inFlightWhenCut     = 1 << 20 // may reach a location after it stops reading a body
 	reuseFor            = 10 * time.Second
 	keepFor             = time.Hour
 	maxStored           = 128 << 20 // bytes of results kept, roughly

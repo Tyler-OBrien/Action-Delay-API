@@ -301,7 +301,8 @@ function outcome(r) {
 	if (r.error && !r.ping?.received) return [r.error.message, 'bad'];
 	if (r.http) {
 		const from = site(r.http.headers);
-		return [`${r.http.statusCode} over ${r.http.protocol.replace('.0', '')}${from ? ` from ${from}` : ''}`, r.http.statusCode >= 400 ? 'warn' : ''];
+		const broken = r.http.bodyCut === 'error';
+		return [`${r.http.statusCode} over ${r.http.protocol.replace('.0', '')}${from ? ` from ${from}` : ''}${broken ? ', body broke off' : ''}`, r.http.statusCode >= 400 || broken ? 'warn' : ''];
 	}
 	if (r.dns) return [r.dns.answers.length ? r.dns.answers.map((a) => a.value).join(', ') : `${r.dns.code}, no answers`, r.dns.code === 'NOERROR' ? '' : 'warn'];
 	const lost = r.ping.sent - r.ping.received;
@@ -349,7 +350,7 @@ function detail(r) {
 			part.style.flexGrow = v;
 			return part;
 		}));
-		const cut = { size: ', where we stop reading', time: ', when time ran out' }[r.http.bodyCut] ?? '';
+		const cut = { size: ', where we stop reading', time: ', when time ran out', error: ', where it broke off' }[r.http.bodyCut] ?? '';
 		cell.append(bar, list([...phases.map(([k, v]) => [k, ms(v)]), ['Body size', bytes(r.http.bytesRead) + cut], ['Address', r.http.remoteIp]]),
 			list(r.http.headers.map((h) => [h.name, h.value])));
 		if (r.http.headersCut) cell.append(el('p', { textContent: 'More headers were sent than we keep.' }));

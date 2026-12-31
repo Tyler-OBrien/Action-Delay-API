@@ -526,11 +526,11 @@ to; never its own; ports 80 and 443; `GET` and `HEAD`; one try; 10 seconds; the 
 
 Here, as constants in `internal/lookingglass/limits.go` (the about page shows the same ones):
 
-- One client (an IPv4 address or IPv6 /64): 15 runs a minute, 3 at once, 3,000 locations an
+- One client (an IPv4 address or IPv6 /56): 15 runs a minute, 3 at once, 3,000 locations an
   hour (over 40 runs from everywhere, which is the default).
 - One target (registrable domain, IPv4 address or IPv6 /64), counting everyone: 20 runs a minute.
 - Everything together: 20 location checks a second. Runs queue for up to 15 seconds, then get `busy`.
-- One location: 5 GB of responses a day, then it is left out until midnight UTC.
+- One location: 5 GB of responses a day, also of bodies that break off, then it is left out until midnight UTC.
 - The same request within 10 seconds gets the earlier result.
 
 At worst, with any number of clients and domains aimed at one server, that is 20 requests a second.

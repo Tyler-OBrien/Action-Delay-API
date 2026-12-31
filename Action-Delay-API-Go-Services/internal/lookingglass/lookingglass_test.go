@@ -262,7 +262,7 @@ func TestIPv6ClientsShareTheirNetwork(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		site := newSite(t, &workers{}, listsOf(5), nil)
 		for i := range runsPerClient + 1 {
-			_, err := site.Start(netip.MustParseAddr(fmt.Sprintf("2a00:1::%d", i+1)), httpCheck(fmt.Sprintf("site%d.example", i), "L01"))
+			_, err := site.Start(netip.MustParseAddr(fmt.Sprintf("2a00:1:0:%x::1", i)), httpCheck(fmt.Sprintf("site%d.example", i), "L01"))
 			if i < runsPerClient {
 				require.NoError(t, err)
 			} else {
@@ -270,6 +270,9 @@ func TestIPv6ClientsShareTheirNetwork(t *testing.T) {
 			}
 			time.Sleep(time.Second)
 		}
+		_, err := site.Start(netip.MustParseAddr("2a00:1:0:100::1"), httpCheck("last.example", "L01"))
+		assert.NoError(t, err, "the next network is somebody else")
+		time.Sleep(time.Second)
 	})
 }
 
@@ -358,6 +361,41 @@ func TestLocationTrafficLimit(t *testing.T) {
 		_, err = site.Start(client(2), httpCheck("two.example", "L01"))
 		assert.NoError(t, err)
 		time.Sleep(time.Second)
+	})
+}
+
+// What arrived counts however the transfer ended, and a broken body is still an answer.
+func TestBrokenTransfersCount(t *testing.T) {
+	for name, c := range map[string]struct {
+		reply, status, says string
+		bytes               int64
+	}{
+		"body broke off":    {`{"Public":true,"StatusCode":200,"BytesRead":1000,"BodyCut":"error"}`, statusOK, "but the body broke off", 1000 + inFlightWhenCut},
+		"time ran out":      {`{"Public":true,"StatusCode":200,"BytesRead":1000,"BodyCut":"time"}`, statusOK, "200 over", 1000},
+		"an older worker":   {`{"Public":true,"StatusCode":502,"FailureKind":"protocol","Info":"unexpected EOF"}`, statusFailed, "unexpected EOF", 0},
+		"failed, with size": {`{"Public":true,"StatusCode":502,"FailureKind":"protocol","BytesRead":1000}`, statusFailed, "protocol", 1000},
+	} {
+		w := &workers{answer: func(context.Context, string, []byte) (string, error) { return c.reply, nil }}
+		result, received, err := probe(t.Context(), w, httpCheck("https://a.example/"), Location{Code: "L01"}, nil)
+		assert.NoError(t, err, name)
+		assert.Equal(t, c.status, result.Status, name)
+		assert.Contains(t, result.outcome(), c.says, name)
+		assert.Equal(t, c.bytes, received, name)
+	}
+}
+
+func TestStoredSizeCountsTheTarget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		site := newSite(t, &workers{}, listsOf(5), nil)
+		target := "https://a.example/" + strings.Repeat("a", 2000)
+		_, err := site.Start(client(1), httpCheck(target, "L01"))
+		require.NoError(t, err)
+		time.Sleep(time.Second)
+		synctest.Wait()
+		assert.Greater(t, site.stored, int64(2*len(target)), "it is in the request and in the key")
+		time.Sleep(keepFor)
+		site.sweep(time.Now())
+		assert.Zero(t, site.stored)
 	})
 }
 
@@ -714,6 +752,49 @@ func TestGraphQL(t *testing.T) {
 	})
 }
 
+func TestGraphQLQueriesAtOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := &workers{answer: func(context.Context, string, []byte) (string, error) { time.Sleep(5 * time.Second); return "", nil }}
+		site := newSite(t, w, listsOf(5), nil)
+		ask := func(body string, from int) *httptest.ResponseRecorder {
+			return call(site, "POST", "/graphql", body, "CF-Connecting-IP", client(from).String())
+		}
+		const query = `{"query":"{ locations { code } }"}`
+
+		// Mutations that wait for their results don't hold up queries
+		var waiting sync.WaitGroup
+		for i := range 2 * maxGraphQLQueries {
+			waiting.Go(func() {
+				got := ask(fmt.Sprintf(`{"query":"mutation { ping(host: \"h%d.example\", locations: [\"L01\"]) { complete } }"}`, i), i)
+				assert.Contains(t, got.Body.String(), `"complete":true`)
+			})
+		}
+		time.Sleep(time.Second)
+		began := time.Now()
+		for range 2 * maxGraphQLQueries { // each gives its place back
+			assert.Equal(t, 200, ask(query, 50).Code)
+		}
+		assert.Zero(t, time.Since(began))
+		waiting.Wait()
+
+		for range maxGraphQLQueries {
+			site.queries <- struct{}{}
+		}
+		for name, body := range map[string]string{
+			"query": query,
+			"named": `{"query":"query q { locations { code } } mutation m { ping(host: \"x.example\") { id } }","operationName":"q"}`,
+		} {
+			got := ask(body, 50)
+			assert.Equal(t, 503, got.Code, name)
+			assert.Contains(t, got.Body.String(), `"code":"busy"`, name)
+		}
+		assert.Contains(t, ask(`{"query":"mutation { ping(host: \"last.example\", locations: [\"L01\"]) { complete } }"}`, 50).Body.String(), `"complete":true`)
+
+		go func() { time.Sleep(graphQLQueryWait / 2); <-site.queries }()
+		assert.Equal(t, 200, ask(query, 50).Code, "a short wait is enough when a place comes free")
+	})
+}
+
 func TestCheckDocument(t *testing.T) {
 	for name, c := range map[string]struct{ query, fail string }{
 		"fine":                 {`query { locations { code } run(id: "x") { results { http { headers { name } } } } }`, ""},
@@ -730,7 +811,7 @@ func TestCheckDocument(t *testing.T) {
 		"not a query":          {`{`, "parsed"},
 		"empty":                {``, ""}, // the library says what is missing
 	} {
-		err := checkDocument(c.query)
+		_, err := checkDocument(c.query)
 		if c.fail == "" {
 			assert.NoError(t, err, name)
 		} else {
