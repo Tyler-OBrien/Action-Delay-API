@@ -11,17 +11,17 @@ const (
 	maxPerAddress = 50   // an office or a mobile network can share one address
 )
 
-// Places limits how many visitors are connected at once, all together and from one address.
-type Places struct {
+// places limits how many visitors are connected at once, all together and from one address.
+type places struct {
 	mu        sync.Mutex
 	taken     int
 	byAddress map[string]int
 }
 
-func NewPlaces() *Places { return &Places{byAddress: map[string]int{}} }
+func newPlaces() *places { return &places{byAddress: map[string]int{}} }
 
-// Take gives the visitor a place until they call leave, and says whether there was one.
-func (p *Places) Take(r *http.Request) (leave func(), ok bool) {
+// take gives the visitor a place until they call leave, and says whether there was one.
+func (p *places) take(r *http.Request) (leave func(), ok bool) {
 	address := visitorAddress(r)
 	p.mu.Lock()
 	defer p.mu.Unlock()

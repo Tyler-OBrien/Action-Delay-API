@@ -438,7 +438,7 @@
             "type": "prometheus",
             "uid": "JiVXmw9nz"
           },
-          "expr": "sum({__name__=~\"adp_api_(live|signalr)_visitors\",job=\"action-delay-api\",host=\"action-delay-api\"})",
+          "expr": "adp_api_live_visitors{job=\"action-delay-api\",host=\"action-delay-api\"}",
           "refId": "A",
           "legendFormat": "US",
           "range": true,
@@ -450,7 +450,7 @@
             "type": "prometheus",
             "uid": "JiVXmw9nz"
           },
-          "expr": "sum({__name__=~\"adp_api_(live|signalr)_visitors\",job=\"action-delay-api\",host=\"action-delay-api-nl\"})",
+          "expr": "adp_api_live_visitors{job=\"action-delay-api\",host=\"action-delay-api-nl\"}",
           "refId": "B",
           "legendFormat": "NL",
           "range": true,
@@ -462,7 +462,7 @@
             "type": "prometheus",
             "uid": "JiVXmw9nz"
           },
-          "expr": "sum({__name__=~\"adp_api_(live|signalr)_visitors\",job=\"action-delay-api\",host=~\"sgp-.*\"})",
+          "expr": "adp_api_live_visitors{job=\"action-delay-api\",host=~\"sgp-.*\"}",
           "refId": "C",
           "legendFormat": "Singapore",
           "range": true,

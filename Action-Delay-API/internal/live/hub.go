@@ -27,7 +27,7 @@ const (
 // Hub keeps the visitors and what each of them wants to hear about.
 type Hub struct {
 	names   *names.Cache
-	places  *Places
+	places  *places
 	closing chan struct{}
 
 	mu     sync.Mutex
@@ -38,10 +38,10 @@ type Hub struct {
 }
 
 // NewHub returns a Hub and registers its metrics.
-func NewHub(cache *names.Cache, places *Places, metrics prometheus.Registerer) *Hub {
+func NewHub(cache *names.Cache, metrics prometheus.Registerer) *Hub {
 	h := &Hub{
 		names:    cache,
-		places:   places,
+		places:   newPlaces(),
 		closing:  make(chan struct{}),
 		topics:   map[string]map[chan []byte]struct{}{},
 		visitors: prometheus.NewGauge(prometheus.GaugeOpts{Name: "adp_api_live_visitors", Help: "Visitors connected to the live updates."}),
@@ -59,7 +59,7 @@ func TypeTopic(jobType string) string { return "type_" + jobType }
 // Serve sends one visitor the events of a topic until they leave. It returns false, and has not
 // answered, when there is no place for them.
 func (h *Hub) Serve(w http.ResponseWriter, r *http.Request, topic string) bool {
-	leave, ok := h.places.Take(r)
+	leave, ok := h.places.take(r)
 	if !ok {
 		return false
 	}

@@ -22,7 +22,7 @@ import (
 )
 
 func newHub() *Hub {
-	return NewHub(names.Fixed([]db.JobNamesRow{{InternalJobName: "worker", JobName: "Worker Script Delay Job", JobType: "CloudflareDelay"}}, nil), NewPlaces(), prometheus.NewRegistry())
+	return NewHub(names.Fixed([]db.JobNamesRow{{InternalJobName: "worker", JobName: "Worker Script Delay Job", JobType: "CloudflareDelay"}}, nil), prometheus.NewRegistry())
 }
 
 // start serves the topic that is the path.
@@ -71,34 +71,23 @@ func (v visit) event(t *testing.T) string {
 	}
 }
 
-// recorder is the old hub: it keeps what it was told.
-type recorder []string
-
-func (r *recorder) Publish(group, target, subject string, _ any) {
-	*r = append(*r, group+" "+target+" "+subject)
-}
-
 func TestUpdates(t *testing.T) {
 	hub, url := start(t)
-	old := &recorder{}
 	job, jobType := connect(t, url+"/job_worker", ""), connect(t, url+"/type_CloudflareDelay", "")
 	assert.Equal(t, "text/event-stream", job.Header.Get("Content-Type"))
 	assert.Equal(t, "no", job.Header.Get("X-Accel-Buffering"))
 
-	hub.relay(&nats.Msg{Subject: "jobs.other", Data: []byte(`{"JobName":"other","Status":"Pending"}`)}, old)
-	hub.relay(&nats.Msg{Subject: "jobs.worker.AMS", Data: []byte(`{"JobName":"worker","LocationName":"AMS","RunLength":812}`)}, old)
+	hub.relay(&nats.Msg{Subject: "jobs.other", Data: []byte(`{"JobName":"other","Status":"Pending"}`)})
+	hub.relay(&nats.Msg{Subject: "jobs.worker.AMS", Data: []byte(`{"JobName":"worker","LocationName":"AMS","RunLength":812}`)})
 	encoder, err := zstd.NewWriter(nil, zstd.WithEncoderDict(dictionary))
 	require.NoError(t, err)
 	hub.relay(&nats.Msg{Subject: "jobs.worker", Header: nats.Header{"Comp": {"1"}},
-		Data: encoder.EncodeAll([]byte(`{"JobName":"worker","Status":"Two\nlines","RunLength":812,"RunTime":"2026-12-26T10:00:00.5Z"}`), nil)}, old)
+		Data: encoder.EncodeAll([]byte(`{"JobName":"worker","Status":"Two\nlines","RunLength":812,"RunTime":"2026-12-26T10:00:00.5Z"}`), nil)})
 
 	const update = "event: job\n" + `data: {"jobName":"worker","status":"Two\nlines","runLength":812,"runTime":"2026-12-26T10:00:00.5Z"}`
 	assert.Equal(t, "event: location\n"+`data: {"jobName":"worker","locationName":"AMS","status":null,"runLength":812,"runTime":null}`, job.event(t))
 	assert.Equal(t, update, job.event(t))
 	assert.Equal(t, update, jobType.event(t), "locations only go to those who follow the job")
-	assert.Equal(t, recorder{"job_other ReceiveJobUpdate jobs.other", "all_jobs ReceiveJobUpdate jobs.other",
-		"job_worker ReceiveLocationUpdate jobs.worker.AMS",
-		"job_worker ReceiveJobUpdate jobs.worker", "type_CloudflareDelay ReceiveJobUpdate jobs.worker", "all_jobs ReceiveJobUpdate jobs.worker"}, *old)
 }
 
 // Without a sign of life the servers in between end the answer.

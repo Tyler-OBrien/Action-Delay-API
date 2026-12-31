@@ -21,7 +21,6 @@ import (
 	"action-delay-api/internal/live"
 	"action-delay-api/internal/names"
 	"action-delay-api/internal/roster"
-	"action-delay-api/internal/signalr"
 )
 
 // Server answers the requests.
@@ -31,7 +30,6 @@ type Server struct {
 	Names      *names.Cache
 	Roster     *roster.Roster
 	Hub        *live.Hub
-	OldHub     *signalr.Hub
 	Writer     *ingest.Writer
 	APIKey     string // for the addresses that write
 
@@ -90,9 +88,6 @@ func (s *Server) Handler(metrics prometheus.Registerer) *echo.Echo {
 	e.GET("/v2/jobs/:job/locations/region/:region/requestRoutingRegionAnalytics", s.answerRegions)
 
 	e.GET(liveRoute, s.liveUpdates)
-	// For pages from before the change to server-sent events.
-	e.GET(oldLiveRoute, echo.WrapHandler(http.HandlerFunc(s.OldHub.Connect)))
-	e.POST(oldLiveRoute+"/negotiate", echo.WrapHandler(http.HandlerFunc(s.OldHub.Negotiate)))
 
 	// Addresses of the first version, which are not in the documentation.
 	e.GET("/v1/compat/CompatibleWorkerScriptDeploymentAnalytics", s.workerRuns)
@@ -128,9 +123,8 @@ func (s *Server) Handler(metrics prometheus.Registerer) *echo.Echo {
 }
 
 const (
-	liveRoute    = "/v2/live"
-	oldLiveRoute = "/v2/jobs/signalr"
-	jsonType     = "application/json; charset=utf-8"
+	liveRoute = "/v2/live"
+	jsonType  = "application/json; charset=utf-8"
 )
 
 // send answers with JSON.

@@ -42,15 +42,9 @@ var decoder = func() *zstd.Decoder {
 	return decoder
 }()
 
-// oldHub is the SignalR one, for pages from before the change to server-sent events.
-type oldHub interface {
-	Publish(group, target, subject string, update any)
-}
-
 // Feed passes the job updates of these NATS servers on to the visitors, until ctx ends. A server
-// that can't be reached, now or later, is tried again every few seconds. The old hub gets the same
-// updates.
-func (h *Hub) Feed(ctx context.Context, servers []string, old oldHub) error {
+// that can't be reached, now or later, is tried again every few seconds.
+func (h *Hub) Feed(ctx context.Context, servers []string) error {
 	for _, server := range servers {
 		host := server
 		if parsed, err := url.Parse(server); err == nil {
@@ -73,7 +67,7 @@ func (h *Hub) Feed(ctx context.Context, servers []string, old oldHub) error {
 			return err
 		}
 		defer connection.Close()
-		if _, err := connection.Subscribe("jobs.>", func(m *nats.Msg) { h.relay(m, old) }); err != nil {
+		if _, err := connection.Subscribe("jobs.>", h.relay); err != nil {
 			return err
 		}
 	}
@@ -81,7 +75,7 @@ func (h *Hub) Feed(ctx context.Context, servers []string, old oldHub) error {
 	return nil
 }
 
-func (h *Hub) relay(m *nats.Msg, old oldHub) {
+func (h *Hub) relay(m *nats.Msg) {
 	data := m.Data
 	if m.Header.Get("Comp") != "" {
 		plain, err := decoder.DecodeAll(data, nil)
@@ -99,17 +93,11 @@ func (h *Hub) relay(m *nats.Msg, old oldHub) {
 	// The message says what it is about, not the subject: some job names have dots.
 	if update.LocationName != "" {
 		h.Publish(JobTopic(update.JobName), "location", update)
-		old.Publish(JobTopic(update.JobName), "ReceiveLocationUpdate", m.Subject, update)
 		return
 	}
 	job := JobUpdate{JobName: update.JobName, Status: update.Status, RunLength: update.RunLength, RunTime: update.RunTime}
-	topics := []string{JobTopic(job.JobName)}
+	h.Publish(JobTopic(job.JobName), "job", job)
 	if known, ok := h.names.Job(job.JobName); ok {
-		topics = append(topics, TypeTopic(known.Type))
+		h.Publish(TypeTopic(known.Type), "job", job)
 	}
-	for _, topic := range topics {
-		h.Publish(topic, "job", job)
-		old.Publish(topic, "ReceiveJobUpdate", m.Subject, job) // its groups have the same names
-	}
-	old.Publish("all_jobs", "ReceiveJobUpdate", m.Subject, job)
 }

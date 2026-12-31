@@ -45,7 +45,7 @@ func (s *Server) observe(next echo.HandlerFunc) echo.HandlerFunc {
 			// The website reads these. X-Location-Header is added by the web server in front.
 			header.Set("Access-Control-Expose-Headers", "X-Location-Header, X-ResponseTime-Ms, X-Action-Delay-API-Version")
 		})
-		if route == liveRoute || route == oldLiveRoute || isHealthCheck(c) { // open for hours, and asked for all the time
+		if route == liveRoute || isHealthCheck(c) { // open for hours, and asked for all the time
 			if err := safely(c, next); err != nil {
 				fail(c, err)
 			}
@@ -125,7 +125,7 @@ func needKey(key string) echo.MiddlewareFunc {
 var fixedWords = func() map[string]string {
 	words := map[string]string{}
 	for word := range strings.FieldsSeq("v1 v2 health swagger jobs type streamdeck locations colos iata iataregion idregion incidents" +
-		" OverallAnalytics analytics erroranalytics successrate region coloanalytics requestRoutingRegionAnalytics signalr negotiate" +
+		" OverallAnalytics analytics erroranalytics successrate region coloanalytics requestRoutingRegionAnalytics" +
 		" compat CompatibleWorkerScriptDeploymentAnalytics CompatibleWorkerScriptDeploymentCurrentRun quick QuickAnalytics CurrentInfo" +
 		" cache cache-tag cache-bunny purge-text externaljob SendJobResult IngestMetrics Arrivals") {
 		words[strings.ToLower(word)] = word
