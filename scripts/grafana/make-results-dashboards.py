@@ -162,12 +162,12 @@ for title, text, items in TESTS:
     b.row(title)
     name = named("job_name", [(j, label(p, d)) for j, p, d in items]); jobs = among(j for j, _, _ in items)
     b.lines("Response time", text + " Median per half hour or more.",
-            [sql(f"""SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, {name} AS line, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS ms
-                     FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN {jobs} GROUP BY time, line ORDER BY time""")],
+            [sql(f"""SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, {name} AS line, quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS ms
+                     FROM job_runs_locations_perf_30m WHERE $__timeFilter(average_time) AND job_name IN {jobs} GROUP BY time, line ORDER BY time""")],
             14, 9, "ms", provider_colors(items))
     b.table("In the whole time range", "Places: how many of our locations run this test.",
-            sql(f"""SELECT {name} AS Test, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS Median, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[2] AS `90 of 100`,
-                    quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[3] AS `99 of 100`, uniqExact(location_name) AS Places FROM job_runs_locations_perf_mv_30_mins
+            sql(f"""SELECT {name} AS Test, quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS Median, quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_response_latency)[2] AS `90 of 100`,
+                    quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_response_latency)[3] AS `99 of 100`, uniqExact(location_name) AS Places FROM job_runs_locations_perf_30m
                     WHERE $__timeFilter(average_time) AND job_name IN {jobs} GROUP BY Test ORDER BY Median""", True),
             10, 9, {"Test": {"custom.width": 170}, "Median": MILLIS, "90 of 100": MILLIS, "99 of 100": MILLIS})
 b.save()
@@ -189,30 +189,30 @@ def world(title, text, query, unit):
                                                                         "symbol": {"mode": "fixed", "fixed": "img/icons/marker/circle.svg"}, "lineWidth": 1}}}]})
 where = f"""location_name AS Place, {of_places('location_name')} AS City, toFloat64OrZero({of_places('location_name', 'place_lat', "'0'").replace('[${place_lat:raw}]', "splitByChar(',', '${place_lat:raw}')")}) AS lat,
             toFloat64OrZero({of_places('location_name', 'place_lon', "'0'").replace('[${place_lon:raw}]', "splitByChar(',', '${place_lon:raw}')")}) AS lon"""
-world("$change: until the change arrives", "Median per place in the time range.", f"""SELECT {where}, quantilesMerge(0.5, 0.9, 0.99)(quan_run_length)[1] / 1000 AS Median FROM job_runs_locations_mv_30_mins
+world("$change: until the change arrives", "Median per place in the time range.", f"""SELECT {where}, quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[1] / 1000 AS Median FROM job_runs_locations_30m
       WHERE $__timeFilter(average_time) AND job_name = '$change' GROUP BY location_name HAVING City != ''""", "s")
-world("$test: response time", "Median per place in the time range. Only places that run this test.", f"""SELECT {where}, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS Median FROM job_runs_locations_perf_mv_30_mins
+world("$test: response time", "Median per place in the time range. Only places that run this test.", f"""SELECT {where}, quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS Median FROM job_runs_locations_perf_30m
       WHERE $__timeFilter(average_time) AND job_name = '$test' GROUP BY location_name HAVING City != ''""", "ms")
 b.table("Every place", "Failed: checks that got no usable answer, of all changes and of all performance tests.",
         sql(f"""SELECT a.location_name AS Place, {of_places('a.location_name')} AS City, any(d.m) AS `Change arrives`, any(p.m) AS `Response time`, sum(c) AS `Checks of changes`, sum(cf) AS `Failed`, sum(t) AS `Performance checks`, sum(tf) AS `Failed ` FROM (
                 SELECT location_name, count() AS c, countIf(outcome != 'deployed') AS cf, 0 AS t, 0 AS tf FROM job_runs_locations WHERE $__timeFilter(run_time) AND run_status IN ('Deployed', 'Errored') GROUP BY location_name
                 UNION ALL SELECT location_name, 0, 0, count(), countIf(outcome != 'deployed') FROM job_runs_locations_perf WHERE $__timeFilter(run_time) GROUP BY location_name) AS a
-                LEFT JOIN (SELECT location_name, quantilesMerge(0.5, 0.9, 0.99)(quan_run_length)[1] / 1000 AS m FROM job_runs_locations_mv_30_mins WHERE $__timeFilter(average_time) AND job_name = '$change' GROUP BY location_name) AS d ON d.location_name = a.location_name
-                LEFT JOIN (SELECT location_name, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS m FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name = '$test' GROUP BY location_name) AS p ON p.location_name = a.location_name
+                LEFT JOIN (SELECT location_name, quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[1] / 1000 AS m FROM job_runs_locations_30m WHERE $__timeFilter(average_time) AND job_name = '$change' GROUP BY location_name) AS d ON d.location_name = a.location_name
+                LEFT JOIN (SELECT location_name, quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS m FROM job_runs_locations_perf_30m WHERE $__timeFilter(average_time) AND job_name = '$test' GROUP BY location_name) AS p ON p.location_name = a.location_name
                 GROUP BY a.location_name ORDER BY `Failed` + `Failed ` DESC""", True), 24, 13,
         {"Change arrives": SECONDS, "Response time": MILLIS, "Failed": warn(20, 100), "Failed ": warn(50, 200), "Place": {"custom.width": 70}, "City": {"custom.width": 260}})
 b.row("One place: $one")
 b.lines("$change: until the change arrives", "Median per half hour or more, next to the median of all places.",
         [sql("""SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, arrayJoin(if(location_name = '$one', ['$one', 'All places'], ['All places'])) AS line,
-                quantilesMerge(0.5, 0.9, 0.99)(quan_run_length)[1] / 1000 AS seconds FROM job_runs_locations_mv_30_mins WHERE $__timeFilter(average_time) AND job_name = '$change' GROUP BY time, line ORDER BY time""")],
+                quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[1] / 1000 AS seconds FROM job_runs_locations_30m WHERE $__timeFilter(average_time) AND job_name = '$change' GROUP BY time, line ORDER BY time""")],
         12, 9, overrides=[color("All places", "#7d8597"), color("[A-Z]{3}", "#3987e5")])
 b.lines("$test: response time", "Median and the slow end (99 of 100 are faster) per half hour or more.",
-        [sql("""SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS Median,
-                quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[3] AS `99 of 100` FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name = '$test' AND location_name = '$one' GROUP BY time ORDER BY time""")],
+        [sql("""SELECT toStartOfInterval(average_time, INTERVAL greatest(30, intDiv($__interval_s, 60)) MINUTE) AS time, quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS Median,
+                quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_response_latency)[3] AS `99 of 100` FROM job_runs_locations_perf_30m WHERE $__timeFilter(average_time) AND job_name = '$test' AND location_name = '$one' GROUP BY time ORDER BY time""")],
         12, 9, "ms", name=None, overrides=[color("Median", "#3987e5"), color("99 of 100", "#7d8597")])
 b.table("$one: every change", "Behind: how much later than the middle of all places. Far places are always a little later.",
-        sql("""SELECT job_name AS Change, quantilesMergeIf(0.5, 0.9, 0.99)(quan_run_length, location_name = '$one')[1] / 1000 AS Here, quantilesMerge(0.5, 0.9, 0.99)(quan_run_length)[1] / 1000 AS `All places`, Here - `All places` AS Behind
-               FROM job_runs_locations_mv_30_mins WHERE $__timeFilter(average_time) GROUP BY job_name HAVING Here > 0 ORDER BY Behind DESC""", True), 12, 12, {"Here": SECONDS, "All places": SECONDS, "Behind": SECONDS, "Change": {"custom.width": 200}})
+        sql("""SELECT job_name AS Change, quantilesBFloat16MergeIf(0.5, 0.9, 0.99)(quan_run_length, location_name = '$one')[1] / 1000 AS Here, quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_run_length)[1] / 1000 AS `All places`, Here - `All places` AS Behind
+               FROM job_runs_locations_30m WHERE $__timeFilter(average_time) GROUP BY job_name HAVING Here > 0 ORDER BY Behind DESC""", True), 12, 12, {"Here": SECONDS, "All places": SECONDS, "Behind": SECONDS, "Change": {"custom.width": 200}})
 b.table("$one: failed checks", "What failed here in the time range.",
         columns={"Test": {"custom.width": 230}, "What": {"custom.width": 155}, "Times": {"custom.width": 60}, "Last": {"custom.width": 155}}, target=
         sql(f"""SELECT job_name AS Test, {named('outcome', [(k, v[0]) for k, v in OUTCOMES.items()])} AS What, toString(failure_reason) AS Reason, count() AS Times, max(run_time) AS Last FROM (
@@ -253,7 +253,7 @@ b.add("state-timeline", "The data center that answers most often, by plan", "The
                     "mappings": [{"type": "regex", "options": {"pattern": f"/^(\\S+) {k}$/", "result": {"text": "$1", "color": c, "index": i}}} for i, (k, _, c) in enumerate(continents)]}, options={"mergeValues": True, "showValue": "auto", "alignValue": "left", "rowHeight": 0.85, "legend": {"showLegend": False}, "tooltip": {"mode": "single"}}, interval="30m",
       transformations=[{"id": "partitionByValues", "options": {"fields": ["line"], "keepFields": False, "naming": {"asLabels": True}}}])
 b.lines("Response time by plan", "Median per half hour or more.",
-        [sql(f"SELECT {bucket}, {plan} AS line, quantilesMerge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS ms FROM job_runs_locations_perf_mv_30_mins WHERE $__timeFilter(average_time) AND job_name IN {plan_jobs} AND location_name = '$one' GROUP BY time, line ORDER BY time")],
+        [sql(f"SELECT {bucket}, {plan} AS line, quantilesBFloat16Merge(0.5, 0.9, 0.99)(quan_response_latency)[1] AS ms FROM job_runs_locations_perf_30m WHERE $__timeFilter(average_time) AND job_name IN {plan_jobs} AND location_name = '$one' GROUP BY time, line ORDER BY time")],
         24, 9, "ms", [color(n, c) for n, c in PLAN_COLORS.items()])
 b.save()
 
