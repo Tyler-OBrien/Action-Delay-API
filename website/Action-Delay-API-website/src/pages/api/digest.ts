@@ -5,7 +5,7 @@
 // unlinked /digest page.
 //
 // It takes no input, so it's edge-cached (5 minutes): the model runs at most once per window
-// however often the page is loaded. An answer without a summary isn't cached.
+// however often the page is loaded. An answer without a summary is kept for one minute only.
 
 import type { APIRoute } from "astro";
 import { buildOverview, type OverviewPayload } from "../../lib/compare/overview";
@@ -158,8 +158,8 @@ export const GET: APIRoute = async ({ request }) => {
     text = typeof content === "string" && content.trim() ? content.trim() : null;
     if (!text) error = "no summary was produced";
   } catch (err) {
-    error = err instanceof Error ? err.message : String(err);
-    console.error(`digest: ${MODEL} call failed`, error);
+    error = "the model didn't answer";
+    console.error(`digest: ${MODEL} call failed`, err instanceof Error ? err.message : String(err));
   }
 
   const resp = json({
@@ -171,7 +171,7 @@ export const GET: APIRoute = async ({ request }) => {
     unverifiedNumbers: text ? unverifiedNumbers(text, facts) : [],
     facts,
   });
-  resp.headers.set("cache-control", "public, max-age=60, s-maxage=300");
-  if (cache && text) await cache.put(cacheKey, resp.clone()).catch(() => undefined);
+  resp.headers.set("cache-control", `public, max-age=60, s-maxage=${text ? 300 : 60}`);
+  if (cache) await cache.put(cacheKey, resp.clone()).catch(() => undefined);
   return resp;
 };

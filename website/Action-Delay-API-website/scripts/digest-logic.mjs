@@ -178,4 +178,33 @@ const run = (internalJobName, jobName, extra = {}) => ({ internalJobName, jobNam
   assert.deepEqual(digestLines(''), {});
 }
 
+// The route: without a summary the answer is kept for a minute, with a fixed text instead of the model's error.
+{
+  const kept = new Map();
+  globalThis.caches = {
+    default: {
+      match: async (key) => (new URL(key.url).pathname === '/api/overview/delay' ? Response.json(overview({ worker: job(1191.5, 811) })) : kept.get(key.url)?.clone()),
+      put: async (key, response) => void kept.set(key.url, response),
+    },
+  };
+  globalThis.fetch = async () => Response.json({ data: [] });
+  Date.now = () => now;
+  console.error = () => {};
+  const { env } = await import('../src/lib/bunnyEnv.ts');
+  const { GET } = await import('../src/pages/api/digest.ts');
+  for (const [name, model, error, seconds] of [
+    ['fails', async () => { throw new Error('5007: secret detail'); }, "the model didn't answer", 60],
+    ['says nothing', async () => ({ response: ' ' }), 'no summary was produced', 60],
+    ['answers', async () => ({ response: 'Overall: Fine.' }), null, 300],
+  ]) {
+    kept.clear();
+    let runs = 0;
+    env.AI = { run: () => { runs += 1; return model(); } };
+    const [first, second] = [await GET({ request: new Request('https://site.test/api/digest') }), await GET({ request: new Request('https://site.test/api/digest') })];
+    assert.equal(runs, 1, `${name}: the second visit gets the kept answer`);
+    assert.equal(second.headers.get('cache-control'), `public, max-age=60, s-maxage=${seconds}`, name);
+    assert.equal((await first.json()).error, error, name);
+  }
+}
+
 console.log('digest logic: ok');
