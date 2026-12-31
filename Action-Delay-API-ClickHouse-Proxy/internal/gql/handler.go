@@ -3,6 +3,7 @@ package gql
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"adp-proxy/internal/obs"
 
 	"github.com/graphql-go/graphql"
+	"github.com/graphql-go/graphql/gqlerrors"
 	"github.com/labstack/echo/v4"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -28,11 +30,17 @@ type request struct {
 type Handler struct {
 	schema *Schema
 	cfg    *config.GraphQL
-	held   atomic.Int64 // bytes of ClickHouse's answers to the requests that are running
+	held   atomic.Int64  // bytes of ClickHouse's answers to the requests that are running
+	checks chan struct{} // a place for each question that is being checked
 }
 
+const (
+	maxChecks = 2 // at once
+	checkWait = 5 * time.Second
+)
+
 func NewHandler(schema *Schema, cfg *config.GraphQL) *Handler {
-	return &Handler{schema: schema, cfg: cfg}
+	return &Handler{schema: schema, cfg: cfg, checks: make(chan struct{}, maxChecks)}
 }
 
 // Register mounts the endpoint. It must be called before the proxy's catch-all
@@ -79,23 +87,29 @@ func (h *Handler) serve(c echo.Context) error {
 	if r.Query == "" {
 		return h.fail(c, http.StatusBadRequest, "query is required")
 	}
-	asked, err := checkDocument(r.Query, h.cfg)
-	if err != nil {
+	document, wrong, err := h.check(req.Context(), r.Query)
+	switch {
+	case errors.Is(err, errManyChecks):
+		return h.fail(c, http.StatusServiceUnavailable, err.Error())
+	case err != nil:
 		return h.fail(c, http.StatusBadRequest, err.Error())
 	}
-	trace.SpanFromContext(req.Context()).SetAttributes(obs.AskedKey.String(strings.Join(asked, " ")))
+	trace.SpanFromContext(req.Context()).SetAttributes(obs.AskedKey.String(strings.Join(document.roots, " ")))
+	if len(wrong) > 0 {
+		return c.JSON(http.StatusOK, &graphql.Result{Errors: wrong})
+	}
 
 	ctx, cancel := context.WithTimeout(req.Context(), time.Duration(h.cfg.TimeoutSeconds)*time.Second)
 	defer cancel()
 	use := &usage{visitor: ctx, rowsLeft: h.cfg.MaxRequestRows, held: &h.held, maxHeld: h.cfg.MaxHeldBytes}
 	defer use.release()
 
-	result := graphql.Do(graphql.Params{
-		Schema:         h.schema.Schema,
-		RequestString:  r.Query,
-		VariableValues: r.Variables,
-		OperationName:  r.OperationName,
-		// When its context ends, Do returns while its goroutine works on. This one doesn't
+	result := graphql.Execute(graphql.ExecuteParams{
+		Schema:        h.schema.Schema,
+		AST:           document.ast,
+		Args:          r.Variables,
+		OperationName: r.OperationName,
+		// When its context ends, Execute returns while its goroutine works on. This one doesn't
 		// end, so the memory is free again when release says so. The questions end in time.
 		Context: context.WithValue(context.WithoutCancel(ctx), usageKey{}, use),
 	})
@@ -104,6 +118,27 @@ func (h *Handler) serve(c echo.Context) error {
 	// transport-level problems use a non-200 status. Errors here are already
 	// resolver messages, which are written to be safe to show a caller.
 	return c.JSON(http.StatusOK, result)
+}
+
+var errManyChecks = errors.New("too many queries at once; try again")
+
+// check parses and validates a question, only a few at a time: one that is wrong in many places
+// takes up to 0.2 s of a processor core, and the time limit doesn't apply to it. wrong is what
+// the validation found.
+func (h *Handler) check(ctx context.Context, query string) (_ *document, wrong []gqlerrors.FormattedError, err error) {
+	ctx, cancel := context.WithTimeout(ctx, checkWait)
+	defer cancel()
+	select {
+	case h.checks <- struct{}{}:
+		defer func() { <-h.checks }()
+	case <-ctx.Done():
+		return nil, nil, errManyChecks
+	}
+	document, err := checkDocument(query, h.cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	return document, graphql.ValidateDocument(&h.schema.Schema, document.ast, nil).Errors, nil
 }
 
 // fail writes a GraphQL-shaped error envelope. The handler owns its response

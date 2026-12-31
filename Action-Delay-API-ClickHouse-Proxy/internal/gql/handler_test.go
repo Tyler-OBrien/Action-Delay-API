@@ -1,7 +1,9 @@
 package gql
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -170,16 +172,58 @@ func TestCheckDocumentDepth(t *testing.T) {
 	}
 }
 
-// A fragment that spreads itself is invalid GraphQL, but it reaches the depth
-// walk before validation would reject it — so the walk must terminate.
-func TestCheckDocumentSurvivesRecursiveFragment(t *testing.T) {
-	cfg := &config.GraphQL{MaxRootFields: 10, MaxDepth: 5, MaxFields: 500}
-	const q = `{ a { ...F } } fragment F on T { b { ...F } }`
-	done := make(chan struct{})
-	go func() { _, _ = checkDocument(q, cfg); close(done) }()
-	select {
-	case <-done: // terminated; whether it errors is not the point
-	case <-time.After(5 * time.Second):
-		t.Fatal("checkDocument did not terminate on a recursive fragment")
+// graphql-go checks a whole document before any limit of ours applies to it. Some documents
+// take it minutes, and a fragment that uses itself ends the program, so none may reach it.
+func TestExpensiveDocuments(t *testing.T) {
+	const args = `(from:"2025-07-01T00:00:00Z", to:"2025-07-01T01:00:00Z")`
+	series := func(fields string) string { return "{ workersDelay" + args + " { " + fields + " } }" }
+	nested := strings.Repeat("[", 500) + strings.Repeat("]", 500)
+	e, _, fe := newTestServer(t)
+	for name, test := range map[string]struct{ query, want string }{
+		"circular fragment":     {`{ ...a } fragment a on Query { ...a }`, "too many fields"},
+		"circle of two":         {series("...a") + ` fragment a on WorkersDelaySeries { ...b } fragment b on WorkersDelaySeries { ...a }`, "too many fields"},
+		"unused circle":         {`{ __typename } fragment a on Query { ...a }`, "too many fields"},
+		"two of one name":       {`{ ...a } fragment a on Query { ...a } fragment a on Query { __typename }`, "is there twice"},
+		"missing fragment":      {series("...a"), "is missing"},
+		"many fragments":        {series("tier") + strings.Repeat(" fragment a on Query { __typename }", 10), "operations and fragments"},
+		"type definitions":      {`type A { a: Int }`, "only queries and fragments"},
+		"many variables":        {`query(` + strings.Repeat("$a:Int ", 1000) + `) { __typename }`, "too many variables"},
+		"nested default":        {`query($a: Int = ` + nested + `) { __typename }`, "single values"},
+		"nested list":           {`{ workersDelay(jobName: ` + nested + `) { tier } }`, "single values"},
+		"object":                {`{ workersDelay(jobName: {a: 1}) { tier } }`, "can't be an object"},
+		"object in list":        {`{ workersDelay(jobName: [{a: 1}]) { tier } }`, "single values"},
+		"long list":             {`{ workersDelay(jobName: [` + strings.Repeat("1,", 1000) + `]) { tier } }`, "too many variables"},
+		"many arguments":        {`{ workersDelay(` + strings.Repeat("a:1 ", 1000) + `) { tier } }`, "too many variables"},
+		"repeated arguments":    {series(strings.Repeat("tier(a:1) ", 100)), "only top-level fields"},
+		"arguments in fragment": {series("...a") + ` fragment a on WorkersDelaySeries { ` + strings.Repeat("tier(a:1) ", 100) + `}`, "only top-level fields"},
+		"directives":            {series("tier @a"), "directives"},
+		"introspection circle":  {`{ __schema { types { fields { type { fields { name } } } } } }`, "inside itself"},
+		"deep":                  {strings.Repeat("{a", 10000), "longer than"},
+		"many lines":            {strings.Repeat("\n", 1000) + series("tier"), "lines"},
+	} {
+		start := time.Now()
+		rec := postQuery(t, e, test.query)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), test.want) {
+			t.Errorf("%s: got %d %.200s, want 400 with %q", name, rec.Code, rec.Body.String(), test.want)
+		}
+		if took := time.Since(start); took > time.Second {
+			t.Errorf("%s: took %v", name, took)
+		}
+	}
+	if len(fe.sql) != 0 {
+		t.Errorf("ClickHouse was asked %d times", len(fe.sql))
+	}
+}
+
+func TestChecksWaitForAPlace(t *testing.T) {
+	cfg := testCfg(t)
+	h := NewHandler(&Schema{}, &cfg.GraphQL)
+	for range maxChecks {
+		h.checks <- struct{}{}
+	}
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	if _, _, err := h.check(gone, "{ __typename }"); !errors.Is(err, errManyChecks) {
+		t.Errorf("got %v, want errManyChecks", err)
 	}
 }

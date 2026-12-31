@@ -225,13 +225,20 @@ type usage struct {
 
 // read reads an answer and counts it while it arrives, so that many at once can't
 // fill the memory before they are counted. It doesn't wait for room: two requests
-// that each hold a part could wait for each other.
+// that each hold a part could wait for each other. An answer that is refused is thrown
+// away, so it no longer counts.
 func (u *usage) read(body io.Reader, most int64) ([]byte, error) {
+	before := u.mine
 	raw, err := io.ReadAll(io.LimitReader(counted{body, u}, most+1))
 	if err == nil && int64(len(raw)) > most {
-		return nil, ErrTooLarge
+		err = ErrTooLarge
 	}
-	return raw, err
+	if err != nil {
+		u.held.Add(before - u.mine)
+		u.mine = before
+		return nil, err
+	}
+	return raw, nil
 }
 
 type counted struct {
