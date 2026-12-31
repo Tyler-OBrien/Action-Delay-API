@@ -26,7 +26,7 @@ const groups = groupJobs(jobs, 'perf').map((group) => ({
 	name: group.name,
 	tests: group.jobs.map((job) => {
 		const [provider, service, ...rest] = performanceLabel(job.internalJobName).split(' · ');
-		return { job, name: provider === service ? provider : `${provider} ${service}`, detail: rest.join(' · ') };
+		return { job, name: !service || provider === service ? provider : `${provider} ${service}`, detail: rest.join(' · ') };
 	}).sort((a, b) => a.name.localeCompare(b.name) || a.detail.localeCompare(b.detail)),
 }));
 ---

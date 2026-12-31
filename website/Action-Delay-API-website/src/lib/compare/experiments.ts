@@ -41,12 +41,17 @@ for (const [prefix, provider, service, region, backend] of [
   ['googlecloud-storage-enam','Google Cloud','Cloud Storage','enam','us-east4'],
   ['azure-storage-enam','Microsoft Azure','Blob Storage','enam','eastus'],
   ['backblaze-b2-wnam','Backblaze','B2','wnam','us-west-004 endpoint'],
+  ['backblaze-b2-enam','Backblaze','B2','enam','us-east-005 endpoint (Virginia)'],
+  ['fly-tigris-enam','Tigris','Object Storage','enam','Bucket kept in Ashburn'],
+  ['bunny-storage-enam','Bunny','Storage','enam','New York, on hard disks'],
+  ['neon-storage-enam','Neon','Object Storage','enam','us-east-1'],
   ['fastly-storage-enam','Fastly','Object Storage','enam','us-east-1'],
   ['xenyth-os-iad','Xenyth','Object Storage','enam','IAD endpoint'],
   ['fly-tigris','Tigris','Object Storage','tigris','Global service endpoint; object placement unknown'],
 ]) for (const op of ['upload','download']) add(`${prefix}-${op}-10kb`, provider,service,'storage',op === 'upload' ? 'Upload' : 'Download', {
   variant: region === 'tigris' ? undefined : region.toUpperCase(), payloadBytes:10000, access: prefix === 'azure-storage-enam' ? 'Blob API' : 'S3 API', probes: prefix === 'xenyth-os-iad' ? [...PROBES.enam,'yyz'] : PROBES[region], backend,
-  warmup:'Another S3 request just before', network: prefix === 'xenyth-os-iad' ? 'IPv4' : 'IPv4 or IPv6', match:`s3:${region}:${op}:10000`,
+  warmup:'Another S3 request just before', network: prefix === 'xenyth-os-iad' || prefix === 'bunny-storage-enam' ? 'IPv4' : 'IPv4 or IPv6', match:`s3:${region}:${op}:10000`,
+  ...(prefix === 'neon-storage-enam' ? {note:'Runs every 2 minutes.'} : {}),
 });
 for (const [suffix, operation, access] of [['upload','Upload','HTTP storage API'],['s3upload','Upload','S3 API'],['s3download','Download','S3 API']])
   add(`bunny-ssdstorage-${suffix}-10kb`,'Bunny','SSD Storage','storage',operation,{payloadBytes:10000,access,probes:PROBES.bunny,backend:'Frankfurt primary',network:'IPv4',warmup:'Another request just before',match: operation === 'Upload' ? 'bunny-upload-access' : undefined});
@@ -129,6 +134,10 @@ for (const [prefix,provider,service,payload] of [
   warmup:'No probe warmup',connection:'Fresh connection',note:'Runs every 10 minutes. The time includes opening the connection, but not the DNS lookup.',
 });
 add('fly-tigris-uncached-10kb','Tigris','Public object delivery','assets','Static file',{payloadBytes:10000,backend:'Global service endpoint; object placement unknown',network:'IPv4 or IPv6, only IPv4 from ICN',cache:'Caching unknown'});
+add('neon-functions-uncached-hello-world','Neon','Functions','applications','Hello-world response',{
+  probes:PROBES.apps,backend:'us-east-1',match:'us-app-hello',note:'A small JavaScript program, not the ASP.NET Core app. Runs every 5 minutes, with a request just before to wake it up.',
+});
+add('railway-cdn-cached-static','Railway','CDN','assets','Static file',{payloadBytes:100,access:'CDN',cache:'Cached by the CDN',backend:'Edge cache',note:'Runs every 10 minutes.'});
 export const EXPERIMENTS: ReadonlyMap<string, Experiment> = new Map(entries.map(e=>[e.id,e]));
 export const experiment = (id: string) => EXPERIMENTS.get(id);
 export function experimentLabel(e: Experiment) {

@@ -194,6 +194,8 @@ const PERF_PROVIDER_NAMES: Record<string, string> = {
   backblaze: "Backblaze",
   turso: "Turso",
   xenyth: "Xenyth",
+  neon: "Neon",
+  railway: "Railway",
 };
 
 /** Pretty names for known AI model authors (second segment of @cf//@hf/ name). */
@@ -287,9 +289,10 @@ const PERF_WORKLOAD_RULES: [RegExp, string, string][] = [
   [/azure-storage/, "Blob Storage", "Object Storage"],
   [/googlecloud-storage/, "Cloud Storage", "Object Storage"],
   [/ssdstorage/, "SSD Storage", "Object Storage"],
+  [/bunny-storage/, "Storage", "Object Storage"],
   [/(^|-)b2(-|$)/, "B2", "Object Storage"],
   [/tigris/, "Tigris", "Object Storage"],
-  [/xenyth-os|fastly-storage/, "Object Storage", "Object Storage"],
+  [/xenyth-os|fastly-storage|neon-storage/, "Object Storage", "Object Storage"],
   [/lambda/, "Lambda", "Compute & Functions"],
   [/cloudfront-functions/, "CloudFront Functions", "Compute & Functions"],
   [/cloudfront/, "CloudFront", "Compute & Functions"],
@@ -303,8 +306,9 @@ const PERF_WORKLOAD_RULES: [RegExp, string, string][] = [
   [/workerassets/, "Worker Assets", "Compute & Functions"],
   [/googlecloud-cdn/, "Cloud CDN", "Compute & Functions"],
   [/frontdoor/, "Front Door", "Compute & Functions"],
-  [/vercel-cached|fastly-cdn|cloudflare-cdn/, "CDN", "Compute & Functions"],
+  [/vercel-cached|fastly-cdn|cloudflare-cdn|railway-cdn/, "CDN", "Compute & Functions"],
   [/vercel-functions/, "Edge Functions", "Compute & Functions"],
+  [/neon-functions/, "Functions", "Compute & Functions"],
   [/python-worker/, "Python Workers", "Compute & Functions"],
   [/(^|-)worker(-|$)/, "Workers", "Compute & Functions"],
 ];
@@ -350,6 +354,7 @@ const PERF_SERVICE_LEAD: Record<string, string[]> = {
   B2: ["b2"],
   Tigris: ["tigris"],
   "Object Storage": ["os", "storage"],
+  Storage: ["storage"],
   Lambda: ["lambda"],
   "CloudFront Functions": ["cloudfront", "functions"],
   "Cloud Run": ["run"],
@@ -365,6 +370,7 @@ const PERF_SERVICE_LEAD: Record<string, string[]> = {
   "Front Door": ["frontdoor"],
   CloudFront: ["cloudfront"],
   "Edge Functions": ["functions"],
+  Functions: ["functions"],
   "Python Workers": ["python", "worker"],
   Workers: ["worker"],
 };

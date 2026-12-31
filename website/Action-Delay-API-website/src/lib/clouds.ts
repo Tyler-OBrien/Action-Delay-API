@@ -75,7 +75,7 @@ export const CLOUDS: { provider: string; services: Service[] }[] = [
     { name: "Object Storage", about: "US East", tests: ["fastly-storage-"], page: "fastly-storage-enam-download-10kb" },
   ] },
   { provider: "Others", services: [
-    { name: "Backblaze B2", about: "storage, US West", tests: ["backblaze-b2-"], page: "backblaze-b2-wnam-download-10kb" },
+    { name: "Backblaze B2", about: "storage, US", tests: ["backblaze-b2-"], page: "backblaze-b2-wnam-download-10kb" },
     { name: "Tigris", about: "storage, worldwide", tests: ["fly-tigris-"], page: "fly-tigris-download-10kb" },
     { name: "Xenyth", about: "storage, US East", tests: ["xenyth-os-"], page: "xenyth-os-iad-download-10kb" },
     { name: "Turso", about: "database, US East", tests: ["turso-db-"], page: "turso-db-enam-worker" },
