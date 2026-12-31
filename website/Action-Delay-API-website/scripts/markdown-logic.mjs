@@ -1,7 +1,8 @@
-// Checks for the HTML-to-Markdown converter and the path helpers behind the .md addresses.
+// Checks for the HTML-to-Markdown converter, the path helpers behind the .md addresses, and what /mcp accepts.
 // Run with: pnpm test:markdown
 
 import assert from "node:assert/strict";
+import { mcpResponse } from "../src/lib/agent/mcp.ts";
 import { htmlToMarkdown, markdownDocument, prefersMarkdown } from "../src/lib/markdown.ts";
 import { canonicalPath, isFilePath, markdownPath } from "../src/lib/site.ts";
 import { sitemapIndex, urlset } from "../src/lib/sitemap.ts";
@@ -99,5 +100,22 @@ test("sitemap XML escapes its addresses", () => {
   assert.ok(urlset([{ loc: `${ORIGIN}/ai/a&b/` }]).includes("<loc>https://delay.chaika.me/ai/a&amp;b/</loc>"));
   assert.ok(sitemapIndex([`${ORIGIN}/sitemap-pages.xml`]).includes("<sitemap><loc>https://delay.chaika.me/sitemap-pages.xml</loc></sitemap>"));
 });
+
+const ping = (id) => ({ jsonrpc: "2.0", id, method: "ping" });
+const pings = (count) => JSON.stringify(Array.from({ length: count }, (_, id) => ping(id)));
+for (const [name, body, status, expected] of [
+  ["one message", JSON.stringify(ping(1)), 200, '"result":{}'],
+  ["a list of 5", pings(5), 200, '"id":4'],
+  ["a list of 6", pings(6), 400, "at most 5"],
+  ["more than 64 KB", JSON.stringify({ ...ping(1), params: { a: "a".repeat(64 * 1024) } }), 400, "too large"],
+  ["not JSON", "{", 400, "Parse error"],
+]) {
+  const response = await mcpResponse(new Request(`${ORIGIN}/mcp`, { method: "POST", body }));
+  const text = await response.text();
+  test(`/mcp: ${name}`, () => {
+    assert.equal(response.status, status);
+    assert.ok(text.includes(expected), text);
+  });
+}
 
 console.log(`markdown: ${passed} checks passed`);

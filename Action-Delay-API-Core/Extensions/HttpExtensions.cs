@@ -112,10 +112,10 @@ namespace Action_Delay_API_Core.Extensions
                 {
                     span?.Finish(SpanStatus.InternalError);
                     logger.LogCritical(
-                        $"Response Success did not indicate success, status code: {httpResponse.StatusCode}");
+                        $"Response Success did not indicate success, status code: {httpResponse.StatusCode}, response: {rawString.IntelligentCloudflareErrorsFriendlyTruncate(200)}");
                     return Result.Fail(new CustomAPIError(
                         $"Response Success did not indicate success but returned no errors, status code: {httpResponse.StatusCode}",
-                        (int)httpResponse.StatusCode, $"Non-Success with no errors, response body: {rawString}", "",
+                        (int)httpResponse.StatusCode, $"Non-Success with no errors, HTTP {(int)httpResponse.StatusCode}", "",
                         listener.GetTime(), httpResponse.GetColoId()));
                 }
 
@@ -234,10 +234,10 @@ this HttpClient client, HttpRequestMessage httpRequest, string assetName, ILogge
                 {
                     span?.Finish(SpanStatus.InternalError);
                     logger.LogCritical(
-                        $"Response Success did not indicate success, status code: {httpResponse.StatusCode}");
+                        $"Response Success did not indicate success, status code: {httpResponse.StatusCode}, response: {rawString.IntelligentCloudflareErrorsFriendlyTruncate(200)}");
                     return Result.Fail(new CustomAPIError(
                         $"Response Success did not indicate success but returned no errors, status code: {httpResponse.StatusCode}",
-                        (int)httpResponse.StatusCode, $"Non-Success with no errors, response body: {rawString}", "",
+                        (int)httpResponse.StatusCode, $"Non-Success with no errors, HTTP {(int)httpResponse.StatusCode}", "",
                         listener.GetTime(), httpResponse.GetColoId()));
                 }
 
@@ -355,8 +355,8 @@ this HttpClient client, HttpRequestMessage httpRequest, string assetName, ILogge
                 if (response.Success == false)
                 {
                     span?.Finish(SpanStatus.InternalError);
-                    logger.LogCritical($"Response Success did not indicate success, status code: {httpResponse.StatusCode}");
-                    return Result.Fail(new CustomAPIError($"Response Success did not indicate success but returned no errors, status code: {httpResponse.StatusCode}", (int)httpResponse.StatusCode, $"Non-Success with no errors, response body: {rawString}", "", listener.GetTime(), httpResponse.GetColoId()));
+                    logger.LogCritical($"Response Success did not indicate success, status code: {httpResponse.StatusCode}, response: {rawString.IntelligentCloudflareErrorsFriendlyTruncate(200)}");
+                    return Result.Fail(new CustomAPIError($"Response Success did not indicate success but returned no errors, status code: {httpResponse.StatusCode}", (int)httpResponse.StatusCode, $"Non-Success with no errors, HTTP {(int)httpResponse.StatusCode}", "", listener.GetTime(), httpResponse.GetColoId()));
                 }
                 response.ResponseTimeMs = listener.GetTime();
                 response.ColoId = httpResponse.GetColoId();

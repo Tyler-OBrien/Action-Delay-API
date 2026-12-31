@@ -54,7 +54,7 @@ func New(o Options) (*Site, error) {
 	fleet := &Fleet{asker: o.Asker, logger: o.Logger, http: &http.Client{}, locationsURL: o.LocationsURL, rosterURL: o.RosterURL, only: o.Only}
 	s := &Service{fleet: fleet, asker: o.Asker, logger: o.Logger, metrics: newMetrics(o.Metrics, fleet), block: block, blocked: cidrs(block.targets),
 		publicURL: strings.TrimSuffix(o.PublicURL, "/"), off: o.Off,
-		limits: newLimiter(), runs: map[string]*Run{}, recent: map[string]*Run{}}
+		queries: make(chan struct{}, maxGraphQLQueries), limits: newLimiter(), runs: map[string]*Run{}, recent: map[string]*Run{}}
 
 	e := echo.New()
 	e.HTTPErrorHandler = s.writeError

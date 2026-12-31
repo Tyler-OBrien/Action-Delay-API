@@ -112,8 +112,12 @@ func (r Result) outcome() string {
 		return "not finished yet"
 	case r.HTTP != nil && r.Error == nil:
 		t := r.HTTP.Timings
-		return fmt.Sprintf("%d over %s from %s (lookup %s, connect %s, TLS %s, wait %s)", r.HTTP.StatusCode, r.HTTP.Protocol, r.HTTP.RemoteIP,
+		text := fmt.Sprintf("%d over %s from %s (lookup %s, connect %s, TLS %s, wait %s)", r.HTTP.StatusCode, r.HTTP.Protocol, r.HTTP.RemoteIP,
 			milliseconds(t.DNS), milliseconds(t.Connect), milliseconds(t.TLS), milliseconds(t.FirstByte))
+		if r.HTTP.BodyCut == "error" {
+			text += ", but the body broke off"
+		}
+		return text
 	case r.DNS != nil && r.Error == nil:
 		var values []string
 		for _, a := range r.DNS.Answers {
@@ -163,8 +167,8 @@ type HTTPResult struct {
 	HeadersCut bool `json:"headersCut,omitempty"`
 	// BytesRead is how much of the body, as sent, was read before the end or the 2 MB cap.
 	BytesRead int64 `json:"bytesRead"`
-	// BodyCut is "size" or "time" when reading stopped before the end.
-	BodyCut string `json:"bodyCut,omitempty"`
+	// BodyCut says why reading stopped before the end.
+	BodyCut string `json:"bodyCut,omitempty" jsonschema:"Set when reading the body stopped before its end: size (at 2 MB), time (it took too long) or error (it broke off)."`
 }
 
 // Timings are the phases of a request in milliseconds.
@@ -229,6 +233,9 @@ func probe(ctx context.Context, asker Asker, req Request, l Location, blocked []
 		}
 		var r httpReply
 		err = asker.Ask(ctx, "HTTP-"+l.Code, httpRequest{URL: req.Target, Method: method, NetType: netType(req.IPVersion, l), Public: true, BlockedTargets: blocked}, &r)
+		if received = r.BytesRead; r.BodyCut == "size" || r.BodyCut == "error" {
+			received += inFlightWhenCut
+		}
 		switch {
 		case err != nil:
 		case !r.Public:
@@ -239,9 +246,6 @@ func probe(ctx context.Context, asker Asker, req Request, l Location, blocked []
 			result.HTTP = httpResult(r)
 			t := result.HTTP.Timings
 			result.Ms = math.Round((t.DNS+t.Connect+t.TLS+t.FirstByte)*1000) / 1000
-			if received = r.BytesRead; r.BodyCut == "size" {
-				received += inFlightWhenCut
-			}
 		}
 	case typeDNS:
 		var r dnsReply

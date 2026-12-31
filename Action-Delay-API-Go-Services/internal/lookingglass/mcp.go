@@ -1,9 +1,11 @@
 package lookingglass
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -39,7 +41,22 @@ func (s *Service) addMCP(e *echo.Echo) error {
 		PropagateRequestCancellation: true,
 		Logger:                       s.logger,
 	})
-	e.Any("/mcp", echo.WrapHandler(handler))
+	e.Any("/mcp", func(c echo.Context) error {
+		r := c.Request()
+		if r.Method == http.MethodPost {
+			body, err := readBody(c, 2*maxRequestBody)
+			if err != nil {
+				return err
+			}
+			// Newer protocol versions have no lists of messages, so none are taken from older ones either
+			if bytes.HasPrefix(bytes.TrimSpace(body), []byte("[")) {
+				return invalid("Send one message at a time, not a list")
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		handler.ServeHTTP(c.Response(), r)
+		return nil
+	})
 	return nil
 }
 
@@ -82,7 +99,7 @@ func (s *Service) mcpServer(client netip.Addr, schemas map[string]json.RawMessag
 		schemas[typeDNS], &elsewhere, check(typeDNS))
 	add("check_ping", "Ping check", "Ping a host from many places around the world and see the round trip and loss from each. Many servers ignore ping, so confirm a failure with check_http.",
 		schemas[typePing], &elsewhere, check(typePing))
-	add("get_result", "Read a result", "Read a check from the last hour again by its ID, the last part of its link. With a location code, gives everything that place saw as JSON, including the response headers.",
+	add("get_result", "Read a result", "Read a check from the last hour again by its ID, the last part of its link. With a location code, gives everything that place saw as JSON, including the response headers and, as bodyCut, why reading the body stopped before its end: size (at 2 MB), time or error (it broke off).",
 		json.RawMessage(`{"type":"object","properties":{"id":{"type":"string","description":"The ID from the link in a result."},"location":{"type":"string","description":"A location code, such as AMS, for that place's full result."}},"required":["id"],"additionalProperties":false}`),
 		&here, func(_ context.Context, arguments json.RawMessage) (string, error) {
 			var ask struct{ ID, Location string }

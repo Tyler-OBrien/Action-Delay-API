@@ -308,7 +308,7 @@ func publicAddress(addr netip.Addr) (string, error) {
 // the registrable domain, the IPv4 address, or the IPv6 /64.
 func targetKey(host string) string {
 	if addr, err := netip.ParseAddr(host); err == nil {
-		return clientKey(addr).String()
+		return addressBlock(addr, 64).String()
 	}
 	if domain, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
 		return domain
@@ -316,12 +316,15 @@ func targetKey(host string) string {
 	return host
 }
 
-// clientKey is the block of addresses one person usually has.
-func clientKey(addr netip.Addr) netip.Prefix {
+// clientKey is the block of addresses one person usually has: many connections get an IPv6 /56.
+func clientKey(addr netip.Addr) netip.Prefix { return addressBlock(addr, 56) }
+
+// addressBlock is an IPv4 address by itself, or the IPv6 network of that many bits around addr.
+func addressBlock(addr netip.Addr, ipv6Bits int) netip.Prefix {
 	addr = addr.Unmap().WithZone("")
 	bits := 32
 	if addr.Is6() {
-		bits = 64
+		bits = ipv6Bits
 	}
 	prefix, _ := addr.Prefix(bits)
 	return prefix

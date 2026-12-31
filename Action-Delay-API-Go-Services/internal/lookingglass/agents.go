@@ -293,7 +293,7 @@ func openAPI(site string) (any, error) {
 	return map[string]any{
 		"openapi": "3.1.0",
 		"info": map[string]any{"title": "Probe", "version": "1", "summary": shortDescription,
-			"description": "No key is needed. Limits are per IPv4 address or IPv6 /64 and are described at " + site + "/about. The same checks are available over MCP at " + site + "/mcp and GraphQL at " + site + "/graphql."},
+			"description": "No key is needed. Limits are per IPv4 address or IPv6 /56 and are described at " + site + "/about. The same checks are available over MCP at " + site + "/mcp and GraphQL at " + site + "/graphql."},
 		"servers":  []any{map[string]any{"url": site}},
 		"security": []any{},
 		"paths": map[string]any{

@@ -144,7 +144,17 @@ func TestPublicHTTPStopsAtBodyCap(t *testing.T) {
 		"one byte over": {func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(make([]byte, publicMaxBody+1)) }, publicMaxBody, "size"},
 		"exactly at":    {func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(make([]byte, publicMaxBody)) }, publicMaxBody, ""},
 		"small":         {func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("hello")) }, 5, ""},
-		"error status":  {func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(500); endless(w, r) }, publicMaxBody, "size"},
+		"breaks off": {func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write(make([]byte, 100<<10))
+			w.(http.Flusher).Flush()
+			panic(http.ErrAbortHandler)
+		}, 100 << 10, "error"},
+		"ends before its length": {func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Length", "1000")
+			_, _ = w.Write([]byte("partial"))
+			w.(http.Flusher).Flush()
+		}, 7, "error"},
+		"error status": {func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(500); endless(w, r) }, publicMaxBody, "size"},
 		"gzip bomb is not expanded": {func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Encoding", "gzip")
 			zw := gzip.NewWriter(w)

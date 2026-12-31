@@ -136,7 +136,7 @@ func main() {
 		r = get(base + "/redirect")
 		check(scheme+" redirect is not followed", r.StatusCode == 302 && r.Headers["Location"] == "/ok", r)
 		r = get(base + "/reset")
-		check(scheme+" connection dropped mid-body", r.FailureKind == "protocol", r)
+		check(scheme+" connection dropped mid-body", r.StatusCode == 200 && r.BytesRead > 0 && r.BodyCut == "error", r)
 	}
 
 	for name, url := range map[string]string{

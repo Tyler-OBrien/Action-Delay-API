@@ -3,6 +3,7 @@ package alert_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -414,6 +415,25 @@ func TestSlack_DoesNotRetryPermanentFailures(t *testing.T) {
 
 			require.Error(t, err)
 			assert.Equal(t, int32(1), attempts.Load())
+		})
+	}
+}
+
+type refusedTransport struct{}
+
+func (refusedTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("connection refused")
+}
+
+func TestSlack_ErrorsLeaveTheAddressOut(t *testing.T) {
+	for name, c := range map[string]struct{ address, want string }{
+		"no connection":  {"https://hooks.example/services/secret", "connection refused"},
+		"not an address": {"https://hooks.example/services/secret\n", "not valid"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := alert.NewSlackWithClient(&http.Client{Transport: refusedTransport{}}).Post(t.Context(), c.address, "hello", "PDX")
+			require.ErrorContains(t, err, c.want)
+			assert.NotContains(t, err.Error(), "secret")
 		})
 	}
 }

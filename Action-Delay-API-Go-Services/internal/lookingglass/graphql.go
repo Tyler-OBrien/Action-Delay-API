@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"time"
 
 	"github.com/graphql-go/graphql"
 	"github.com/graphql-go/graphql/language/ast"
@@ -20,6 +21,9 @@ const (
 	maxGraphQLRoots = 2 // runs wait for their results one after another, so this also bounds the time
 	maxGraphQLDepth = 14
 	maxGraphQLNodes = 1000
+
+	maxGraphQLQueries = 2 // worked on at once
+	graphQLQueryWait  = time.Second
 )
 
 type clientContextKey struct{}
@@ -46,14 +50,42 @@ func (s *Service) addGraphQL(e *echo.Echo) error {
 		if err := readJSON(c, maxGraphQLBody, &body); err != nil {
 			return graphQLError(c, err)
 		}
-		if err := checkDocument(body.Query); err != nil {
+		document, err := checkDocument(body.Query)
+		if err != nil {
 			return graphQLError(c, invalid("%s", err))
 		}
 		ctx := context.WithValue(c.Request().Context(), clientContextKey{}, clientAddress(c.Request()))
-		return writeJSON(c, http.StatusOK, graphql.Do(graphql.Params{Schema: schema, RequestString: body.Query,
-			OperationName: body.OperationName, VariableValues: body.Variables, Context: ctx}))
+		result, err := s.runDocument(isMutation(document, body.OperationName), graphql.Params{Schema: schema, RequestString: body.Query,
+			OperationName: body.OperationName, VariableValues: body.Variables, Context: ctx})
+		if err != nil {
+			return graphQLError(c, err)
+		}
+		return writeJSON(c, http.StatusOK, result)
 	})
 	return nil
+}
+
+// runDocument lets only maxGraphQLQueries queries run at once. A mutation takes no place: it
+// spends nearly all of its time waiting for locations, and the limits on runs apply to it.
+func (s *Service) runDocument(mutation bool, params graphql.Params) (*graphql.Result, error) {
+	if !mutation {
+		select {
+		case s.queries <- struct{}{}:
+			defer func() { <-s.queries }()
+		case <-time.After(graphQLQueryWait):
+			return nil, &Error{Status: http.StatusServiceUnavailable, Code: "busy", RetryAfter: graphQLQueryWait, Message: "Too many queries are being answered right now"}
+		}
+	}
+	return graphql.Do(params), nil
+}
+
+// isMutation says whether the operation that would run is a mutation. Without a name the library
+// only runs a document that has a single operation.
+func isMutation(document *ast.Document, operationName string) bool {
+	return slices.ContainsFunc(document.Definitions, func(d ast.Node) bool {
+		o, ok := d.(*ast.OperationDefinition)
+		return ok && o.Operation == ast.OperationTypeMutation && (operationName == "" || o.Name != nil && o.Name.Value == operationName)
+	})
 }
 
 // graphQLError has the shape GraphQL clients expect instead of the REST API's.
@@ -66,10 +98,10 @@ func graphQLError(c echo.Context, err error) error {
 // answer no bigger than the schema: only root fields may have an alias, so a field cannot be
 // repeated under other names, and no field may sit inside itself, so introspection cannot go
 // round in circles. ofType is exempt: it never branches.
-func checkDocument(query string) error {
+func checkDocument(query string) (*ast.Document, error) {
 	document, err := parser.Parse(parser.ParseParams{Source: query})
 	if err != nil {
-		return errors.New("the query could not be parsed")
+		return nil, errors.New("the query could not be parsed")
 	}
 	fragments := map[string]*ast.FragmentDefinition{}
 	for _, d := range document.Definitions {
@@ -127,16 +159,16 @@ func checkDocument(query string) error {
 		switch d := d.(type) {
 		case *ast.OperationDefinition:
 			if err := walk(d.SelectionSet, nil, &roots); err != nil {
-				return err
+				return nil, err
 			}
 		case *ast.FragmentDefinition: // unused ones are still validated by the library
 			unused := -maxGraphQLNodes
 			if err := walk(d.SelectionSet, nil, &unused); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
-	return nil
+	return document, nil
 }
 
 func (s *Service) graphQLSchema() (graphql.Schema, error) {
@@ -167,7 +199,7 @@ func (s *Service) graphQLSchema() (graphql.Schema, error) {
 		"timings": field(always(timings), ""), "headers": field(listOf(header), ""),
 		"headersCut": field(flag, "Set when there were too many headers to keep."),
 		"bytesRead":  field(always(integer), "Body bytes read, as sent, up to 2 MB."),
-		"bodyCut":    field(text, `"size" or "time" when reading stopped before the end.`),
+		"bodyCut":    field(text, `Set when reading stopped before the end: "size" (at 2 MB), "time" (it took too long) or "error" (it broke off).`),
 	})
 	answer := object("Answer", "", graphql.Fields{
 		"name": field(always(text), ""), "type": field(always(text), ""), "ttl": field(always(integer), ""), "value": field(always(text), ""),

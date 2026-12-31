@@ -1,12 +1,14 @@
 // A small Model Context Protocol server over Streamable HTTP, at /mcp. It is stateless: every POST is one JSON-RPC
 // message answered with JSON, there are no sessions and no stream. The tools read the same public API the site does.
 
+import { readJson } from "../compare/runtime";
 import { DELAY_TYPE, forSite, HAS_PERF, isMain, PROVIDER, SITE_KEY } from "../provider";
 import { SITE_NAME, SITE_URL } from "../site";
 import { api, catalog, displayName, jobSegment, jobUrl, kindOf, locations, type ApiJob, type JobKind } from "./data";
 
 export const MCP_VERSION = "1.0.0";
 const PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+const MAX_BATCH = 5; // the older protocols allow a list of messages in one request
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "POST, OPTIONS",
@@ -222,13 +224,16 @@ export async function mcpResponse(request: Request): Promise<Response> {
   }
   let body: unknown;
   try {
-    body = await request.json();
-  } catch {
-    return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, { status: 400, headers: CORS });
+    body = await readJson(request);
+  } catch (error) {
+    return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: `Parse error: ${error instanceof Error ? error.message : "unreadable"}` } }, { status: 400, headers: CORS });
   }
   const headers = { ...CORS, "cache-control": "no-store" };
   if (Array.isArray(body)) {
-    const answers = (await Promise.all(body.slice(0, 20).map((message) => answer(message as Message)))).filter(Boolean);
+    if (body.length > MAX_BATCH) {
+      return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: `Send at most ${MAX_BATCH} messages at once.` } }, { status: 400, headers });
+    }
+    const answers = (await Promise.all(body.map((message) => answer(message as Message)))).filter(Boolean);
     return answers.length ? Response.json(answers, { headers }) : new Response(null, { status: 202, headers });
   }
   const result = await answer(body as Message);

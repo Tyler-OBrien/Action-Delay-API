@@ -93,6 +93,7 @@ func TestOpenAPIReferences(t *testing.T) {
 	for _, field := range []string{"id", "url", "type", "target", "locations", "results", "summary"} {
 		assert.Contains(t, doc.Components.Schemas["Run"].Properties, field)
 	}
+	assert.Contains(t, string(body), "error (it broke off)", "the values of bodyCut are named")
 	// Whatever a check can hold is described, and the other way round
 	var check map[string]any
 	all, _ := json.Marshal(Request{Method: "x", Record: "x", Resolver: "x", Packets: 1})
@@ -214,6 +215,14 @@ func TestMCP(t *testing.T) {
 	_, failed = connect("203.0.0.10")("check_dns", map[string]any{"target": "other.example", "locations": []string{"L01"}})
 	assert.False(t, failed, "somebody else is not held back")
 
+	const list = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_locations","arguments":{}}}`
+	assert.Equal(t, 200, call(site, "POST", "/mcp", " "+list, "Accept", "application/json, text/event-stream").Code)
+	for _, body := range []string{"[" + list + "]", " \r\n\t[" + list + "," + list + "]", "[]"} {
+		w := call(site, "POST", "/mcp", body, "Accept", "application/json, text/event-stream")
+		assert.Equal(t, 400, w.Code, body)
+		assert.Contains(t, w.Body.String(), "one message at a time", body)
+	}
+	assert.Equal(t, 413, call(site, "POST", "/mcp", `{"x":"`+strings.Repeat("a", 2*maxRequestBody)+`"}`).Code)
 	assert.Equal(t, 415, call(site, "POST", "/mcp", `{}`, "Content-Type", "text/plain").Code, "a page on another site could send this without asking")
 	assert.Equal(t, 405, call(site, "GET", "/mcp", "", "Accept", "text/event-stream").Code)
 }

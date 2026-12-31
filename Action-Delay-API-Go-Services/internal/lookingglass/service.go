@@ -24,6 +24,7 @@ type Service struct {
 	blocked   []string // the same addresses as text, for the workers
 	publicURL string
 	off       bool
+	queries   chan struct{} // a place for each GraphQL query being worked on
 
 	mu     sync.Mutex // everything below
 	limits *limiter
@@ -49,7 +50,7 @@ type Run struct {
 	results  []Result   // one per location, in their order
 	finished []int      // indexes into results, in the order they came in
 	changed  chan struct{}
-	size     int64
+	size     int64 // roughly the memory it takes
 }
 
 // RunView is a run as the API shows it.
@@ -118,7 +119,8 @@ func (s *Service) start(client netip.Addr, req Request) (*Run, error) {
 	}
 
 	run := &Run{ID: strings.ToLower(rand.Text()[:16]), Request: clean, Created: now, Locations: locations, key: key, client: clientBlock,
-		results: make([]Result, len(locations)), changed: make(chan struct{})}
+		results: make([]Result, len(locations)), changed: make(chan struct{}),
+		size: int64(len(clean.Target) + len(key) + 1024)} // the key holds the target once more
 	for i, l := range locations {
 		run.results[i] = Result{Location: l.Code, Status: statusPending}
 	}

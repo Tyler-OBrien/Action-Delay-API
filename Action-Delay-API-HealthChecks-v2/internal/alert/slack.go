@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -37,7 +38,8 @@ func NewSlackWithClient(client *http.Client) *Slack {
 	return &Slack{client: client}
 }
 
-// Post sends one message, retrying transient failures.
+// Post sends one message, retrying transient failures. The webhook address is itself the secret,
+// so errors never include it.
 func (s *Slack) Post(ctx context.Context, webhookURL, message, username string) error {
 	payload, err := json.Marshal(struct {
 		Text     string `json:"text"`
@@ -77,12 +79,16 @@ func (s *Slack) Post(ctx context.Context, webhookURL, message, username string) 
 func (s *Slack) post(ctx context.Context, webhookURL string, payload []byte) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, webhookURL, bytes.NewReader(payload))
 	if err != nil {
-		return fmt.Errorf("build slack request: %w", err)
+		return errors.New("the slack webhook address is not valid")
 	}
 	request.Header.Set("Content-Type", "application/json")
 
 	response, err := s.client.Do(request)
 	if err != nil {
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
 		return err
 	}
 	defer response.Body.Close()

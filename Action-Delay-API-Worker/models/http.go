@@ -51,7 +51,7 @@ type HTTPResponse struct {
 	Protocol  string       `json:"Protocol,omitempty"`
 	Timings   *HTTPTimings `json:"Timings,omitempty"`
 	BytesRead int64        `json:"BytesRead,omitempty"`
-	BodyCut   string       `json:"BodyCut,omitempty"` // "size" or "time" when reading stopped before the end
+	BodyCut   string       `json:"BodyCut,omitempty"` // "size", "time" or "error" when reading stopped before the end
 }
 
 // HTTPTimings are the phases of one request in milliseconds; 0 when a phase did not happen.

@@ -54,6 +54,7 @@
 </tbody>
 </table>
 <p>A location that gets no answer is not an error: its result has <code>"status": "failed"</code> and says why.</p>
+<p>An HTTP result has <code>bodyCut</code> when we stopped reading the body before its end: <code>size</code> at 2 MB, <code>time</code> when it took too long, or <code>error</code> when it broke off. The location still got an answer, so its status is <code>ok</code>.</p>
 {{if .GraphQL}}
 <h2 id="graphql">GraphQL</h2>
 <p>Post to <code>/graphql</code>. Checks are mutations, each field is one check, and a request can have two. Introspection works, so any GraphQL client can show you the schema.</p>

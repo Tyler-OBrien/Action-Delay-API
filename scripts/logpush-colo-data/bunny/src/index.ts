@@ -267,6 +267,11 @@ export default {
         console.log(cleanerEvent)
         continue;
        }
+      // Both are needed later on: leave out a line without them and keep the rest of the batch
+      if (typeof parsedEvent?.RemoteIp !== "string" || typeof parsedEvent?.ServerZone !== "string") {
+        console.log(`Skipping an event without RemoteIp or ServerZone`)
+        continue;
+      }
       // Trying to support most types. Most logpush events just have "Timestamp". Workers Logpush has "EventTimestampMs". HTTP has "Timestamp". Access Requests use CreatedAt. ZT Gateway Events use Datetime.
       parsedEvent["_time"] =
         parsedEvent.Timestamp;
