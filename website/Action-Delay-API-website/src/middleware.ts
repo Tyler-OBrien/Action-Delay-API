@@ -1,9 +1,11 @@
-// Three things every request passes through:
+// Four things every request passes through:
 //  - the files and endpoints agents discover the site by (/.well-known/..., /mcp), which are not pages;
 //  - Markdown: a page asked for with Accept: text/markdown, or at its address with .md added, is rendered as
 //    usual and then turned into Markdown;
-//  - on HTML pages, the Link headers that point at all of the above.
+//  - on HTML pages, the Link headers that point at all of the above;
+//  - the security headers.
 
+import type { APIContext, MiddlewareNext } from "astro";
 import { defineMiddleware } from "astro:middleware";
 import { agentRoute } from "./lib/agent/wellKnown";
 import { notOnThisSite } from "./lib/provider";
@@ -22,7 +24,22 @@ const DISCOVERY_LINKS = [
 /** Paths that are data, files or chart embeds, never a page with a Markdown version. */
 const NOT_PAGES = /^\/(api|assets|graph|_astro|_server-islands|mcp)(\/|$)/;
 
-export const onRequest = defineMiddleware(async (context, next) => {
+/** Chart embeds are made for other websites to show, so only they may be framed. */
+const EMBEDS = /^\/graph(\/|$)/;
+
+/** Pages and files that don't come through here get the same from public/_headers. */
+function withSecurityHeaders(response: Response, path: string): Response {
+  const secured = new Response(response.body, response); // some answers have headers that can't be changed
+  secured.headers.set("x-content-type-options", "nosniff");
+  secured.headers.set("referrer-policy", "strict-origin-when-cross-origin");
+  secured.headers.set("strict-transport-security", "max-age=31536000");
+  if (!EMBEDS.test(path)) secured.headers.set("content-security-policy", "frame-ancestors 'self'");
+  return secured;
+}
+
+export const onRequest = defineMiddleware(async (context, next) => withSecurityHeaders(await answer(context, next), context.url.pathname));
+
+const answer = async (context: APIContext, next: MiddlewareNext): Promise<Response> => {
   const { request, url } = context;
   const agent = await agentRoute(request, url);
   if (agent) return agent;
@@ -68,4 +85,4 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const robots = page.headers.get("x-robots-tag");
   if (robots) headers.set("x-robots-tag", robots);
   return new Response(body, { status: page.status, headers });
-});
+};
