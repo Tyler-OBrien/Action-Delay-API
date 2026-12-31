@@ -93,12 +93,17 @@ func (e *endless) Read(p []byte) (int, error) {
 func TestReadingStops(t *testing.T) {
 	var held atomic.Int64
 	body := &endless{}
-	if _, err := (&usage{held: &held, maxHeld: 1 << 30}).read(body, 1<<20); !errors.Is(err, ErrTooLarge) || body.read > 2<<20 {
+	use := &usage{held: &held, maxHeld: 1 << 30}
+	use.hold(5)
+	if _, err := use.read(body, 1<<20); !errors.Is(err, ErrTooLarge) || body.read > 2<<20 {
 		t.Errorf("got %v after %d bytes, want ErrTooLarge after about 1 MB", err, body.read)
 	}
-	body, held = &endless{}, atomic.Int64{}
-	if _, err := (&usage{held: &held, maxHeld: 1 << 20}).read(body, 1<<30); !errors.Is(err, ErrBusy) || body.read > 2<<20 {
+	body, use.maxHeld = &endless{}, 1<<20
+	if _, err := use.read(body, 1<<30); !errors.Is(err, ErrBusy) || body.read > 2<<20 {
 		t.Errorf("got %v after %d bytes, want ErrBusy after about 1 MB", err, body.read)
+	}
+	if held.Load() != 5 || use.mine != 5 {
+		t.Errorf("%d bytes held after two refused answers, want the 5 from before", held.Load())
 	}
 }
 

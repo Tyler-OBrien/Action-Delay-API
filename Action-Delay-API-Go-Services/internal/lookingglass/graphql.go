@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/graphql-go/graphql"
@@ -20,7 +22,12 @@ const (
 	maxGraphQLBody  = 8 << 10
 	maxGraphQLRoots = 2 // runs wait for their results one after another, so this also bounds the time
 	maxGraphQLDepth = 14
-	maxGraphQLNodes = 1000
+	maxGraphQLNodes = 500 // tools read the schema with about 390
+	maxGraphQLLines = 200
+
+	maxGraphQLDefinitions     = 10  // operations and fragments
+	maxGraphQLInputs          = 300 // variables, arguments and the values in lists
+	maxGraphQLNestedArguments = 10  // below the top level only introspection takes any
 
 	maxGraphQLQueries = 2 // worked on at once
 	graphQLQueryWait  = time.Second
@@ -50,13 +57,9 @@ func (s *Service) addGraphQL(e *echo.Echo) error {
 		if err := readJSON(c, maxGraphQLBody, &body); err != nil {
 			return graphQLError(c, err)
 		}
-		document, err := checkDocument(body.Query)
-		if err != nil {
-			return graphQLError(c, invalid("%s", err))
-		}
 		ctx := context.WithValue(c.Request().Context(), clientContextKey{}, clientAddress(c.Request()))
-		result, err := s.runDocument(isMutation(document, body.OperationName), graphql.Params{Schema: schema, RequestString: body.Query,
-			OperationName: body.OperationName, VariableValues: body.Variables, Context: ctx})
+		result, err := s.runDocument(body.Query, graphql.ExecuteParams{Schema: schema,
+			OperationName: body.OperationName, Args: body.Variables, Context: ctx})
 		if err != nil {
 			return graphQLError(c, err)
 		}
@@ -65,18 +68,30 @@ func (s *Service) addGraphQL(e *echo.Echo) error {
 	return nil
 }
 
-// runDocument lets only maxGraphQLQueries queries run at once. A mutation takes no place: it
-// spends nearly all of its time waiting for locations, and the limits on runs apply to it.
-func (s *Service) runDocument(mutation bool, params graphql.Params) (*graphql.Result, error) {
-	if !mutation {
-		select {
-		case s.queries <- struct{}{}:
-			defer func() { <-s.queries }()
-		case <-time.After(graphQLQueryWait):
-			return nil, &Error{Status: http.StatusServiceUnavailable, Code: "busy", RetryAfter: graphQLQueryWait, Message: "Too many queries are being answered right now"}
-		}
+// runDocument works on only maxGraphQLQueries documents at once: one that is wrong in many places
+// keeps the library busy for a while, and no other limit counts it. A mutation gives its place back
+// before it runs, because it spends its time waiting for locations and the limits on runs apply to it.
+func (s *Service) runDocument(query string, params graphql.ExecuteParams) (*graphql.Result, error) {
+	select {
+	case s.queries <- struct{}{}:
+	case <-time.After(graphQLQueryWait):
+		return nil, &Error{Status: http.StatusServiceUnavailable, Code: "busy", RetryAfter: graphQLQueryWait, Message: "Too many queries are being answered right now"}
 	}
-	return graphql.Do(params), nil
+	done := sync.OnceFunc(func() { <-s.queries })
+	defer done()
+
+	document, err := checkDocument(query)
+	if err != nil {
+		return nil, invalid("%s", err)
+	}
+	if checked := graphql.ValidateDocument(&params.Schema, document, nil); !checked.IsValid {
+		return &graphql.Result{Errors: checked.Errors}, nil
+	}
+	if isMutation(document, params.OperationName) {
+		done()
+	}
+	params.AST = document
+	return graphql.Execute(params), nil
 }
 
 // isMutation says whether the operation that would run is a mutation. Without a name the library
@@ -94,81 +109,146 @@ func graphQLError(c echo.Context, err error) error {
 	return writeJSON(c, e.Status, map[string]any{"errors": []map[string]any{{"message": e.Message, "extensions": e.Extensions()}}})
 }
 
-// checkDocument bounds the work a document can ask for before anything runs. Two rules make the
-// answer no bigger than the schema: only root fields may have an alias, so a field cannot be
-// repeated under other names, and no field may sit inside itself, so introspection cannot go
-// round in circles. ofType is exempt: it never branches.
+// checkDocument bounds the work a document can ask for before the library sees it. The library
+// validates all of it without a time limit, and parts of that are very slow: it compares all fields
+// of one name with each other and prints their arguments for that, does the same with variables, and
+// copies nested values many times. So everything it can meet is counted here, unused fragments too.
+//
+// Two rules make the answer no bigger than the schema: only root fields may have an alias, so a
+// field cannot be repeated under other names, and no field may sit inside itself, so introspection
+// cannot go round in circles. ofType is exempt: it never branches.
 func checkDocument(query string) (*ast.Document, error) {
-	document, err := parser.Parse(parser.ParseParams{Source: query})
+	if strings.Count(query, "\n")+strings.Count(query, "\r") > maxGraphQLLines {
+		return nil, errors.New("the query has too many lines")
+	}
+	parsed, err := parser.Parse(parser.ParseParams{Source: query})
 	if err != nil {
 		return nil, errors.New("the query could not be parsed")
 	}
-	fragments := map[string]*ast.FragmentDefinition{}
-	for _, d := range document.Definitions {
-		if f, ok := d.(*ast.FragmentDefinition); ok {
-			fragments[f.Name.Value] = f
+	if len(parsed.Definitions) > maxGraphQLDefinitions {
+		return nil, fmt.Errorf("a query can have %d operations and fragments", maxGraphQLDefinitions)
+	}
+	d := &document{fragments: map[string]*ast.FragmentDefinition{}}
+	for _, definition := range parsed.Definitions {
+		if f, ok := definition.(*ast.FragmentDefinition); ok {
+			if d.fragments[f.Name.Value] != nil {
+				return nil, fmt.Errorf("the fragment %s is there twice", f.Name.Value)
+			}
+			d.fragments[f.Name.Value] = f
 		}
 	}
-	nodes := 0
-	var walk func(set *ast.SelectionSet, path []string, roots *int) error
-	walk = func(set *ast.SelectionSet, path []string, roots *int) error {
-		if set == nil {
-			return nil
-		}
-		for _, selection := range set.Selections {
-			// Fragments are followed each time they are used, so this also ends circular ones
-			if nodes++; nodes > maxGraphQLNodes {
-				return errors.New("the query is too large")
-			}
-			switch v := selection.(type) {
-			case *ast.InlineFragment:
-				if err := walk(v.SelectionSet, path, roots); err != nil {
-					return err
-				}
-			case *ast.FragmentSpread:
-				if f := fragments[v.Name.Value]; f != nil {
-					if err := walk(f.SelectionSet, path, roots); err != nil {
-						return err
-					}
-				}
-			case *ast.Field:
-				name := v.Name.Value
-				if len(path) == 0 {
-					if *roots++; *roots > maxGraphQLRoots {
-						return fmt.Errorf("a query can have %d top-level fields", maxGraphQLRoots)
-					}
-				} else if v.Alias != nil {
-					return errors.New("only top-level fields can have an alias")
-				}
-				if len(path) == maxGraphQLDepth {
-					return fmt.Errorf("the query is more than %d levels deep", maxGraphQLDepth)
-				}
-				// The top-level field is left out: nothing leads back to one, and http holds an http
-				if name != "ofType" && len(path) > 1 && slices.Contains(path[1:], name) {
-					return fmt.Errorf("%s cannot be used inside itself", name)
-				}
-				if err := walk(v.SelectionSet, append(path[:len(path):len(path)], name), roots); err != nil {
-					return err
+	for _, definition := range parsed.Definitions {
+		switch v := definition.(type) {
+		case *ast.OperationDefinition:
+			for _, variable := range v.VariableDefinitions {
+				if err := d.input(variable.DefaultValue); err != nil {
+					return nil, err
 				}
 			}
+			err = d.walk(v.SelectionSet, v.Directives, nil, new(int))
+		case *ast.FragmentDefinition:
+			var roots *int // nil: what it holds is not at the top level
+			if on := v.TypeCondition.Name.Value; on == "Query" || on == "Mutation" {
+				roots = new(int)
+			}
+			err = d.walk(v.SelectionSet, v.Directives, nil, roots)
+		default:
+			err = errors.New("only operations and fragments can be used")
 		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return parsed, nil
+}
+
+// document counts what is in one GraphQL document.
+type document struct {
+	fragments                      map[string]*ast.FragmentDefinition
+	nodes, inputs, nestedArguments int
+}
+
+func (d *document) walk(set *ast.SelectionSet, directives []*ast.Directive, path []string, roots *int) error {
+	if len(directives) > 0 {
+		return errors.New("directives cannot be used")
+	}
+	if set == nil {
 		return nil
 	}
-	for _, d := range document.Definitions {
-		roots := 0
-		switch d := d.(type) {
-		case *ast.OperationDefinition:
-			if err := walk(d.SelectionSet, nil, &roots); err != nil {
-				return nil, err
+	for _, selection := range set.Selections {
+		// Fragments are followed each time they are used, so this also ends circular ones
+		if d.nodes++; d.nodes > maxGraphQLNodes {
+			return errors.New("the query is too large")
+		}
+		var err error
+		switch v := selection.(type) {
+		case *ast.InlineFragment:
+			err = d.walk(v.SelectionSet, v.Directives, path, roots)
+		case *ast.FragmentSpread:
+			f := d.fragments[v.Name.Value]
+			if f == nil {
+				return fmt.Errorf("the fragment %s is missing", v.Name.Value)
 			}
-		case *ast.FragmentDefinition: // unused ones are still validated by the library
-			unused := -maxGraphQLNodes
-			if err := walk(d.SelectionSet, nil, &unused); err != nil {
-				return nil, err
-			}
+			err = d.walk(f.SelectionSet, v.Directives, path, roots)
+		case *ast.Field:
+			err = d.field(v, path, roots)
+		}
+		if err != nil {
+			return err
 		}
 	}
-	return document, nil
+	return nil
+}
+
+func (d *document) field(f *ast.Field, path []string, roots *int) error {
+	name := f.Name.Value
+	if len(path) == 0 && roots != nil {
+		if *roots++; *roots > maxGraphQLRoots {
+			return fmt.Errorf("a query can have %d top-level fields", maxGraphQLRoots)
+		}
+	} else {
+		if f.Alias != nil {
+			return errors.New("only top-level fields can have an alias")
+		}
+		if d.nestedArguments += len(f.Arguments); d.nestedArguments > maxGraphQLNestedArguments {
+			return errors.New("only top-level fields can have arguments")
+		}
+	}
+	if len(path) == maxGraphQLDepth {
+		return fmt.Errorf("the query is more than %d levels deep", maxGraphQLDepth)
+	}
+	// The top-level field is left out: nothing leads back to one, and http holds an http
+	if name != "ofType" && len(path) > 1 && slices.Contains(path[1:], name) {
+		return fmt.Errorf("%s cannot be used inside itself", name)
+	}
+	for _, a := range f.Arguments {
+		if err := d.input(a.Value); err != nil {
+			return err
+		}
+	}
+	return d.walk(f.SelectionSet, f.Directives, append(path[:len(path):len(path)], name), roots)
+}
+
+// input counts a variable or an argument, with the values in its list. Nothing in the schema takes
+// more than a list of single values.
+func (d *document) input(value ast.Value) error {
+	d.inputs++
+	switch v := value.(type) {
+	case *ast.ObjectValue:
+		return errors.New("a value cannot be an object")
+	case *ast.ListValue:
+		for _, item := range v.Values {
+			switch item.(type) {
+			case *ast.ObjectValue, *ast.ListValue:
+				return errors.New("a list can only hold single values")
+			}
+		}
+		d.inputs += len(v.Values)
+	}
+	if d.inputs > maxGraphQLInputs {
+		return errors.New("the query has too many variables, arguments and values")
+	}
+	return nil
 }
 
 func (s *Service) graphQLSchema() (graphql.Schema, error) {

@@ -781,15 +781,14 @@ func TestGraphQLQueriesAtOnce(t *testing.T) {
 			site.queries <- struct{}{}
 		}
 		for name, body := range map[string]string{
-			"query": query,
-			"named": `{"query":"query q { locations { code } } mutation m { ping(host: \"x.example\") { id } }","operationName":"q"}`,
+			"query":    query,
+			"mutation": `{"query":"mutation { ping(host: \"x.example\") { id } }"}`,
+			"wrong":    `{"query":"mutation { x y z }"}`,
 		} {
 			got := ask(body, 50)
 			assert.Equal(t, 503, got.Code, name)
 			assert.Contains(t, got.Body.String(), `"code":"busy"`, name)
 		}
-		assert.Contains(t, ask(`{"query":"mutation { ping(host: \"last.example\", locations: [\"L01\"]) { complete } }"}`, 50).Body.String(), `"complete":true`)
-
 		go func() { time.Sleep(graphQLQueryWait / 2); <-site.queries }()
 		assert.Equal(t, 200, ask(query, 50).Code, "a short wait is enough when a place comes free")
 	})
@@ -806,9 +805,23 @@ func TestCheckDocument(t *testing.T) {
 		"circular fields":      {`{ __schema { types { fields { type { fields { name } } } } } }`, "inside itself"},
 		"circular fragment":    {`{ ...f } fragment f on Query { ...f }`, "too large"},
 		"circular with fields": {`{ run(id: "x") { ...f } } fragment f on Run { results { location } ...f }`, "too large"},
-		"doubling fragments":   {`{ run(id: "x") { ...a } } fragment a on Query{...b ...b} fragment b on Query{...c ...c} fragment c on Query{...d ...d} fragment d on Query{...e ...e} fragment e on Query{...f ...f} fragment f on Query{...g ...g} fragment g on Query{...h ...h} fragment h on Query{...i ...i} fragment i on Query{...j ...j} fragment j on Query{x}`, "too large"},
+		"doubling fragments":   {`{ run(id: "x") { ...a } } fragment a on Query{...b ...b} fragment b on Query{...c ...c} fragment c on Query{...d ...d} fragment d on Query{...e ...e} fragment e on Query{...f ...f} fragment f on Query{...g ...g} fragment g on Query{...h ...h} fragment h on Query{...i ...i} fragment i on Query{x x}`, "too large"},
 		"too deep":             {`{ __type(name: "x") { ofType { ofType { ofType { ofType { ofType { ofType { ofType { ofType { ofType { ofType { ofType { ofType { ofType { ofType { name } } } } } } } } } } } } } } } }`, "deep"},
 		"not a query":          {`{`, "parsed"},
+		"unused circle":        {`{ locations { code } } fragment f on Query { ...f }`, "too large"},
+		"two of one name":      {`{ ...f } fragment f on Query { ...f } fragment f on Query { locations { code } }`, "twice"},
+		"missing fragment":     {`{ ...f }`, "missing"},
+		"many fragments":       {`{ locations { code } }` + strings.Repeat(` fragment f on Run { id }`, 10), "operations and fragments"},
+		"type definitions":     {`type A { a: Int }`, "only operations"},
+		"many variables":       {`query(` + strings.Repeat("$a:Int ", 400) + `) { locations { code } }`, "too many variables"},
+		"nested default":       {`query($a: Int = [[1]]) { locations { code } }`, "single values"},
+		"nested list":          {`mutation { ping(host: "a", locations: ` + strings.Repeat("[", 300) + strings.Repeat("]", 300) + `) { id } }`, "single values"},
+		"object":               {`mutation { ping(host: {a: 1}) { id } }`, "object"},
+		"long list":            {`mutation { ping(host: "a", locations: [` + strings.Repeat(`"a",`, 400) + `]) { id } }`, "too many variables"},
+		"repeated arguments":   {`mutation { ping(host: "a") { ` + strings.Repeat("id(a: 1) ", 100) + `} }`, "arguments"},
+		"arguments in unused":  {`{ locations { code } } fragment f on Run { ` + strings.Repeat("id(a: 1) ", 100) + `}`, "arguments"},
+		"directives":           {`{ locations { code @a } }`, "directives"},
+		"many lines":           {strings.Repeat("\n", 300) + `{ locations { code } }`, "lines"},
 		"empty":                {``, ""}, // the library says what is missing
 	} {
 		_, err := checkDocument(c.query)
