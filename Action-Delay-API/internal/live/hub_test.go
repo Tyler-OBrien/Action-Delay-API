@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -191,5 +192,51 @@ func TestDecodeGarbage(t *testing.T) {
 		_, _ = jsonProtocol{}.decode([]byte(frame))
 		_, err := handshake([]byte(frame))
 		assert.Error(t, err)
+	}
+}
+
+// A message can claim to hold a longer list than it does. Reading it may not take memory for that.
+func TestDecodeClaims(t *testing.T) {
+	const claim = "\xdd\x7f\xff\xff\xff" // a list of 2,147,483,647 items
+	for name, message := range map[string]string{
+		"message":   claim + "\x01",
+		"headers":   "\x95\x01" + claim,
+		"arguments": "\x95\x01\x80\xc0\xa1m" + claim,
+		"argument":  "\x95\x01\x80\xc0\xa1m\x91" + claim,
+		"nested":    "\x95\x01\x80\xc0\xa1m\x91\x91\x91" + claim,
+		"text":      "\x95\x01\x80\xdb\x7f\xff\xff\xff",
+	} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		_, err := decodeBinary([]byte(message))
+		runtime.ReadMemStats(&after)
+		assert.Error(t, err, name)
+		assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(4<<20), name)
+	}
+}
+
+func TestDecodeArguments(t *testing.T) {
+	for name, test := range map[string]struct {
+		arguments any
+		text      string
+		refused   bool
+	}{
+		"text":      {[]any{"worker"}, "worker", false},
+		"long text": {[]any{strings.Repeat("a", 300)}, strings.Repeat("a", 300), false},
+		"nil":       {[]any{nil}, "", false},
+		"number":    {[]any{5}, "", true},
+		"list":      {[]any{[]any{"worker"}}, "", true},
+		"none":      {nil, "", true},
+		"two":       {[]any{"a", "b"}, "", true},
+	} {
+		raw, err := msgpack.Marshal([]any{invocation, map[string]string{"a": "b"}, "7", "SubscribeToJob", test.arguments, []string{}})
+		require.NoError(t, err, name)
+		m, err := decodeBinary(raw)
+		require.NoError(t, err, name)
+		assert.Equal(t, "7", m.InvocationID, name)
+		assert.Equal(t, "SubscribeToJob", m.Target, name)
+		text, err := m.text()
+		assert.Equal(t, test.refused, err != nil, name)
+		assert.Equal(t, test.text, text, name)
 	}
 }

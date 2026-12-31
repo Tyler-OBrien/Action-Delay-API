@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/vmihailenco/msgpack/v5"
+	"github.com/vmihailenco/msgpack/v5/msgpcode"
 )
 
 // The parts of SignalR's hub protocol that this hub needs. The specification is
@@ -126,37 +127,78 @@ func (binaryProtocol) decode(frame []byte) ([]message, error) {
 	return messages, nil
 }
 
-// decodeBinary reads [type, headers, invocation ID, target, [arguments], ...].
+// decodeBinary reads [type, headers, invocation ID, target, [arguments], ...]. It takes the fields
+// one by one, because the library trusts the length that a list or a map claims to have.
 func decodeBinary(raw []byte) (message, error) {
-	var fields []any
-	if err := msgpack.Unmarshal(raw, &fields); err != nil {
+	decoder := msgpack.NewDecoder(bytes.NewReader(raw))
+	fields, err := listLength(decoder, len(raw))
+	if err != nil {
 		return message{}, err
 	}
-	if len(fields) == 0 {
+	if fields == 0 {
 		return message{}, errors.New("an empty message")
 	}
-	kind, ok := fields[0].(int8)
-	if !ok {
-		return message{}, errors.New("a message without a type")
+	kind, err := decoder.DecodeInt()
+	if err != nil {
+		return message{}, err
 	}
-	m := message{Type: int(kind)}
+	m := message{Type: kind}
 	if kind != invocation && kind != streamInvocation {
 		return m, nil
 	}
-	if len(fields) < 5 {
+	if fields < 5 {
 		return m, errors.New("an invocation with too few fields")
 	}
-	m.InvocationID, _ = fields[2].(string) // nil when no answer is wanted
-	m.Target, _ = fields[3].(string)
-	arguments, _ := fields[4].([]any)
-	for _, argument := range arguments {
-		text, err := json.Marshal(argument)
+	if err := decoder.Skip(); err != nil {
+		return m, err
+	}
+	if m.InvocationID, err = decoder.DecodeString(); err != nil { // nil when no answer is wanted
+		return m, err
+	}
+	if m.Target, err = decoder.DecodeString(); err != nil {
+		return m, err
+	}
+	arguments, err := listLength(decoder, len(raw))
+	if err != nil {
+		return m, err
+	}
+	for range arguments {
+		text, err := decodeArgument(decoder)
 		if err != nil {
 			return m, err
 		}
 		m.Arguments = append(m.Arguments, text)
 	}
 	return m, nil
+}
+
+// listLength reads how long a list is. Every item takes at least one of the message's bytes.
+func listLength(decoder *msgpack.Decoder, bytes int) (int, error) {
+	length, err := decoder.DecodeArrayLen()
+	if err != nil {
+		return 0, err
+	}
+	if length > bytes {
+		return 0, errors.New("a list longer than its message")
+	}
+	return max(length, 0), nil // -1 is nil
+}
+
+// decodeArgument returns a text as JSON. All methods here take one, so anything else becomes a
+// number, which text() refuses.
+func decodeArgument(decoder *msgpack.Decoder) (json.RawMessage, error) {
+	code, err := decoder.PeekCode()
+	if err != nil {
+		return nil, err
+	}
+	if code != msgpcode.Nil && !msgpcode.IsString(code) {
+		return json.RawMessage("0"), decoder.Skip()
+	}
+	text, err := decoder.DecodeString()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(text)
 }
 
 func (binaryProtocol) encode(fields ...any) ([]byte, error) {
