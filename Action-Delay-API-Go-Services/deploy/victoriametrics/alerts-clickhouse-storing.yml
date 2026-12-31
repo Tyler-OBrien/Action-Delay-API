@@ -14,7 +14,7 @@ groups:
         severity: critical
       annotations:
         summary: "ClickHouse on {{ $labels.instance }} is not getting new results"
-        description: "ClickHouse on {{ $labels.instance }} is up but has had no insert for more than 5 minutes. Check action-delay-api-clickhouse-sync-go on that host, then nats on the main and the AMS host."
+        description: "ClickHouse on {{ $labels.instance }} is up but has had no insert for more than 5 minutes. Check adp-clickhouse-sync on that host, then nats on the main and the AMS host."
 
     # Each REST API sends its own numbers. The load balancer leaves out a host that is down, so nobody else would notice.
     - alert: RestApiMissing
@@ -24,4 +24,4 @@ groups:
         severity: warning
       annotations:
         summary: "Only {{ $value }} of the 3 REST APIs send their numbers"
-        description: "A REST API is down or cannot be reached from the monitoring host. The dashboard 'Action Delay API / Status' shows which one. See journalctl -u action-delay-api there."
+        description: "A REST API is down or cannot be reached from the monitoring host. The dashboard 'Action Delay API / Status' shows which one. See journalctl -u adp-api there."

@@ -13,7 +13,7 @@ groups:
         severity: warning
       annotations:
         summary: ClickHouse sync is behind ({{ $labels.consumer_name }})
-        description: "{{ $value }} rows are waiting for {{ $labels.consumer_name }} and have been for 10 minutes. Consumers ending in -AMS are read by action-delay-api-clickhouse-sync-go on the AMS core host, -PDX on the main host, -SIN on the SIN one. Check that unit and ClickHouse on that host."
+        description: "{{ $value }} rows are waiting for {{ $labels.consumer_name }} and have been for 10 minutes. Consumers ending in -AMS are read by adp-clickhouse-sync on the AMS core host, -PDX on the main host, -SIN on the SIN one. Check that unit and ClickHouse on that host."
 
     # A row ClickHouse refuses is never acknowledged, so NATS keeps delivering it again.
     - alert: ClickhouseSyncRowStuck
@@ -23,7 +23,7 @@ groups:
         severity: warning
       annotations:
         summary: ClickHouse has been refusing rows for 5 minutes ({{ $labels.consumer_name }})
-        description: "{{ $value }} rows for {{ $labels.consumer_name }} keep coming back and are waiting in the stream. The reason is in the journal of action-delay-api-clickhouse-sync-go on that host (-AMS, -SIN or -PDX): look for 'Failure to write a row'."
+        description: "{{ $value }} rows for {{ $labels.consumer_name }} keep coming back and are waiting in the stream. The reason is in the journal of adp-clickhouse-sync on that host (-AMS, -SIN or -PDX): look for 'Failure to write a row'."
 
     # While ClickHouse doesn't answer, the service holds its rows and sends them again every few seconds. Nothing is delivered
     # again then, so ClickhouseSyncRowStuck doesn't see it.
@@ -34,7 +34,7 @@ groups:
         severity: critical
       annotations:
         summary: "ClickHouse on {{ $labels.runner }} has not been taking rows for 5 minutes"
-        description: "Inserts fail for {{ $value }} tables on {{ $labels.runner }}: ClickHouse is down there, overloaded, or refuses them. The rows wait in NATS and go in once it is back. See journalctl -u action-delay-api-clickhouse-sync-go on that host."
+        description: "Inserts fail for {{ $value }} tables on {{ $labels.runner }}: ClickHouse is down there, overloaded, or refuses them. The rows wait in NATS and go in once it is back. See journalctl -u adp-clickhouse-sync on that host."
 
     # Rows come every minute through both NATS servers: the main one, and the AMS one with the Bunny jobs.
     - alert: ClickhouseSyncNoRows
@@ -55,7 +55,7 @@ groups:
         severity: critical
       annotations:
         summary: "clickhouse-sync on {{ $labels.instance }} cannot be scraped"
-        description: "No metrics from {{ $labels.instance }} for 5 minutes: action-delay-api-clickhouse-sync-go is down there, or the host cannot be reached."
+        description: "No metrics from {{ $labels.instance }} for 5 minutes: adp-clickhouse-sync is down there, or the host cannot be reached."
 
     # Each table's worker asks NATS for rows every 5 seconds, also when there are none. While ClickHouse is down it is busy
     # sending its rows again; ClickhouseSyncCannotInsert reports that.
@@ -68,11 +68,9 @@ groups:
         summary: "ClickHouse sync has stopped for {{ $labels.table }} on {{ $labels.runner }}"
         description: "The worker for {{ $labels.table }} on {{ $labels.runner }} ({{ $labels.instance }}) has had no answer from NATS on {{ $labels.nats }} for {{ $value | humanizeDuration }}. Its rows are waiting in the stream; nothing is lost. Check the service's journal and its NATS connection."
 
-    # These units restart themselves, so this means a crash loop, or a unit that was stopped by hand. Every program has two
-    # names while it moves into a container, such as action-delay-api-clickhouse-sync-go and adp-clickhouse-sync. It counts as
-    # down when neither runs.
+    # These units restart themselves, so this means a crash loop, or a unit that was stopped by hand.
     - alert: ActionDelayServiceDown
-      expr: 'max by (instance, name) (label_map(label_replace(node_systemd_unit_state{state="active", name=~"(http-request-every-second-go|pages-banned-domain-go|action-delay-api-incident-monitoring-v2-go|action-delay-api-internal-monitoring-go|action-delay-api-clickhouse-sync-go|action-delay-healthchecks|action-delay-api|action-delay-api-perf|action-delay-api-ai|adp-proxy|action-delay-api-core|action-delay-api-go|action-delay-api-v2|nats|adp-(worker|core-delay|core-bunny|http-request-every-second|pages-banned-domain|incident-monitoring|internal-monitoring|clickhouse-sync|healthchecks|api|core-perf|core-ai|adp-proxy))\\.service"}, "name", "action-delay-api-core.service", "name", "adp-core-(delay|bunny)\\.service"), "name", "http-request-every-second-go.service", "adp-http-request-every-second.service", "pages-banned-domain-go.service", "adp-pages-banned-domain.service", "action-delay-api-incident-monitoring-v2-go.service", "adp-incident-monitoring.service", "action-delay-api-internal-monitoring-go.service", "adp-internal-monitoring.service", "action-delay-api-clickhouse-sync-go.service", "adp-clickhouse-sync.service", "action-delay-healthchecks.service", "adp-healthchecks.service", "action-delay-api.service", "adp-api.service", "action-delay-api-perf.service", "adp-core-perf.service", "action-delay-api-ai.service", "adp-core-ai.service", "adp-proxy.service", "adp-adp-proxy.service")) == 0'
+      expr: 'node_systemd_unit_state{state="active", name=~"(nats|adp-(worker|api|core-(delay|perf|ai|bunny)|adp-proxy|clickhouse-sync|healthchecks|incident-monitoring|internal-monitoring|http-request-every-second|pages-banned-domain|looking-glass|reliable-cron|adp-status))\\.service"} == 0'
       for: 5m
       labels:
         severity: critical

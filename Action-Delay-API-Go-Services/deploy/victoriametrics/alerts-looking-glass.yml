@@ -11,7 +11,7 @@ groups:
           severity: critical
         annotations:
           summary: "probe.chaika.me does not answer ({{ $labels.job }})"
-          description: "No answer from {{ $labels.instance }} for 5 minutes. Only looking-glass-site: Cloudflare or the tunnel. Both: the service or its host. See: journalctl -u looking-glass and -u cloudflared on the AMS core host."
+          description: "No answer from {{ $labels.instance }} for 5 minutes. Only looking-glass-site: Cloudflare or the tunnel. Both: the service or its host. See: journalctl -u adp-looking-glass and -u cloudflared on the AMS core host."
 
       # Usually 63. All of them gone at once means NATS or the REST API's list of locations.
       - alert: ProbeSiteFewLocations
@@ -21,7 +21,7 @@ groups:
           severity: warning
         annotations:
           summary: "The probe site can use only {{ $value }} locations"
-          description: "Usually 63. If workers are down their own alerts say which. If not, look at the service's connection to NATS: journalctl -u looking-glass on the AMS core host."
+          description: "Usually 63. If workers are down their own alerts say which. If not, look at the service's connection to NATS: journalctl -u adp-looking-glass on the AMS core host."
 
       # A visitor who runs into a limit now and then stays far below this: it takes a refusal every 3 seconds.
       - alert: ProbeSiteManyRefusals
@@ -31,4 +31,4 @@ groups:
           severity: warning
         annotations:
           summary: "The probe site turned down {{ $value | humanize }} checks in 15 minutes ({{ $labels.code }})"
-          description: "limit_* is one visitor or target over its limit, busy is everybody together, invalid_request and blocked are targets that are not allowed. Who and what: journalctl -u looking-glass on the AMS core host, lines with msg=Refused. To stop all checks, set Enabled to false in /opt/looking-glass/looking-glass.json and restart."
+          description: "limit_* is one visitor or target over its limit, busy is everybody together, invalid_request and blocked are targets that are not allowed. Who and what: journalctl -u adp-looking-glass on the AMS core host, lines with msg=Refused. To stop all checks, set Enabled to false in /etc/action-delay-api/looking-glass.json and restart adp-looking-glass."
