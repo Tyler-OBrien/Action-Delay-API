@@ -100,7 +100,7 @@ function useJobFilter() {
   return q;
 }
 
-/** Rows kept current by the page's SignalR script (see signalr-delay-code.js). */
+/** Rows kept current by the page's live script (see live-delay-code.js). */
 function useLiveRows(initial) {
   const [rows, setRows] = useState(initial);
   useEffect(() => {

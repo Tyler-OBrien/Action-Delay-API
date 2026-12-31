@@ -12,7 +12,7 @@ import { API_URL, DELAY_TYPE, PROVIDER } from "../lib/provider";
  *
  * NOTE: the DOM ids below (item-{job}-*, grp-{group}-*, details-{job},
  * websocket-conn-status) and the globalThis.{jobData,config,incidents} wiring are
- * relied on by src/scripts/signalr-status-code.js — do not rename them.
+ * relied on by src/scripts/live-status-code.js — do not rename them.
  */
 
 const getJobs = async () => {
@@ -287,6 +287,4 @@ const summary = buildSummary();
   }
 </div>
 
-<script src="/assets/js/8.0.7/signalr.min.js" is:inline></script>
-<script src="/assets/js/8.0.7/signalr-protocol-msgpack.min.js" is:inline></script>
-<script src="../scripts/signalr-status-code.js"></script>
+<script src="../scripts/live-status-code.js"></script>

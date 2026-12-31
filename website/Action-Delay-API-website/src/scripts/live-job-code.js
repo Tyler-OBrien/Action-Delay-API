@@ -1,5 +1,6 @@
 import { inProgressAfterMs } from '../data/jobHealth';
 import { cronRun, formatDuration as formatTime, durationParts as formatTimeReturnUnit, jobDuration, rawDuration } from '../lib/duration';
+import { followLive } from '../lib/liveUpdates';
 import { API_ERROR, API_URL } from '../lib/provider';
 // Strip any stale value-good|elevated|bad class — the value text is no longer color-coded.
 function applyHealthClass(el) {
@@ -7,62 +8,19 @@ function applyHealthClass(el) {
   el.className = el.className.replace(/\bvalue-(good|elevated|bad)\b/g, "").replace(/\s+/g, " ").trim();
 }
 
-const connection = new signalR.HubConnectionBuilder()
-  .withUrl(`${API_URL}/v2/jobs/signalr`, {
-    transport: signalR.HttpTransportType.WebSockets,
-    skipNegotiation: true,
-  })
-  .configureLogging(signalR.LogLevel.Information)
-  .withHubProtocol(new signalR.protocols.msgpack.MessagePackHubProtocol())
-  .build();
-
-const connStatus = document.getElementById("websocket-conn-status");
-
-async function start() {
-  try {
-    await connection.start();
-    console.log("SignalR Connected " + connection.state);
-    console.log(connection);
-    connStatus.innerText = "Live updates: connected";
-    connStatus.classList = ["websocket-connected"];
-    await connection.invoke("SubscribeToJob", globalThis.jobName);
-  } catch (err) {
-    console.log(err);
-    connStatus.innerText = "Reconnecting: Not Live";
-    setTimeout(start, 5000);
-  }
-}
-
-connection.onreconnecting((error) => {
-  connStatus.innerText = "Reconnecting: Not Live";
-  connStatus.classList = [];
-});
-
-connection.onclose(async () => {
-  connStatus.innerText = "Live updates: disconnected";
-  connStatus.classList = [];
-  await start();
-});
-
-connection.on("receivelocationupdate", () => {
-  connStatus.innerText = `Live updates: connected`;
-});
-
-connection.on("ReceiveJobUpdate", (subject, data) => {
-  connStatus.innerText = `Live updates: connected`;
-
+followLive({ job: globalThis.jobName }, document.getElementById("websocket-conn-status"), (data) => {
   var getCurrentData = globalThis.jobData;
   if (getCurrentData) {
     // new state is now old!
-    if (data.Status == "Pending") {
+    if (data.status == "Pending") {
       getCurrentData.lastRunLengthMs = getCurrentData.currentRunLengthMs;
       getCurrentData.lastRunStatus = getCurrentData.currentRunStatus;
       getCurrentData.lastRunTime = getCurrentData.currentRunTime;
     }
-    getCurrentData.currentRunLengthMs = data.RunLength;
-    getCurrentData.currentRunStatus = data.Status;
+    getCurrentData.currentRunLengthMs = data.runLength;
+    getCurrentData.currentRunStatus = data.status;
     getCurrentData.currentRunTime = new Date(
-      new Date().getTime() - data.RunLength
+      new Date().getTime() - data.runLength
     );
     handleJobUpdateData(getCurrentData.internalJobName);
   }
@@ -246,4 +204,3 @@ async function handleJobUpdateData(internalJobNameUpdate) {
   if (el1d && dailyMedian) el1d.innerText = dailyMedian;
 }
 
-start();

@@ -5,8 +5,8 @@ import { forSite } from "../lib/provider";
  * Single source of truth for how jobs are grouped across the site.
  *
  * - `DELAY_CATEGORIES` drives both the status dashboard and the /delay listing.
- * - `statusConfig` is derived from it and keeps the exact shape the SignalR
- *   client (`src/scripts/signalr-status-code.js`) expects on `globalThis.config`
+ * - `statusConfig` is derived from it and keeps the exact shape the live
+ *   client (`src/scripts/live-status-code.js`) expects on `globalThis.config`
  *   ({ groups: [{ name, items: [{ name, jobName }] }] }). Do not change that shape.
  * - `groupJobs()` buckets a fetched job list into ordered, browsable sections for
  *   the /delay, /perf and /ai listing pages.
@@ -163,7 +163,7 @@ export const HIDDEN_JOBS = new Set<string>(["workertesting"]);
 
 /**
  * Status-dashboard config, derived from DELAY_CATEGORIES.
- * Shape is consumed by signalr-status-code.js — keep it stable.
+ * Shape is consumed by live-status-code.js — keep it stable.
  */
 export const statusConfig: StatusConfig = {
   groups: DELAY_CATEGORIES.map((c) => ({

@@ -1,5 +1,5 @@
 // A job reduced to what a listing-page table row needs. Built server-side from
-// the REST job list and rebuilt in the browser when SignalR pushes an update,
+// the REST job list and rebuilt in the browser when an update arrives,
 // so both sides agree on "current" and health.
 
 import { inProgressAfterMs, jobHealth, type Health } from "../data/jobHealth";

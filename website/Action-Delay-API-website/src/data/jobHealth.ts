@@ -1,6 +1,6 @@
 // Maps a job's current state to a health level used to color its headline value.
-// Kept deliberately small and signal-driven so the SignalR scripts can mirror it
-// (see the matching logic in src/scripts/signalr-*.js).
+// Kept deliberately small and signal-driven so the live scripts can mirror it
+// (see the matching logic in src/scripts/live-*.js).
 
 export type Health = "good" | "elevated" | "bad";
 

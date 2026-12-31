@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Project Does
 
-This is the frontend website for Action-Delay-API — it displays real-time propagation delay metrics for Cloudflare and Bunny CDN configuration changes. It fetches data from the backend API at `https://delay.cloudflare.chaika.me` and receives live updates via SignalR WebSocket.
+This is the frontend website for Action-Delay-API — it displays real-time propagation delay metrics for Cloudflare and Bunny CDN configuration changes. It fetches data from the backend API at `https://delay.cloudflare.chaika.me` and receives live updates as server-sent events.
 
 ## Commands
 
@@ -105,7 +105,7 @@ All answered by this Worker; check with `POST https://isitagentready.com/api/sca
 
 ### JobDisplay.astro
 Card for a single job. Props: `job: Job`, `stats: QuickStats[]`, `type: string`, `hasIncident?: boolean`.
-- Renders server-side with initial data; DOM IDs targeted by SignalR client JS for live updates:
+- Renders server-side with initial data; DOM IDs targeted by the live scripts for live updates:
   - `delayNumber${internalJobName}`, `delayUnit${internalJobName}`, `pending${internalJobName}`, `lastUpdate${internalJobName}`
   - `peak${internalJobName}`, `peak-period${internalJobName}`
   - `median1d${internalJobName}`, `median30d${internalJobName}`, `median${internalJobName}` (90d)
@@ -250,7 +250,7 @@ within ~0.5s of each other, while hour of day swings ~60% on /delay. The table i
 - p90/p99 need adp-proxy's `p90*`/`p99*` ops; the endpoint rejects the whole document if
   they're missing.
 - Rows are server-built with `lib/overviewRows.ts` and kept live by the `adp:job-update`
-  window event, which `signalr-delay-code.js` dispatches.
+  window event, which `live-delay-code.js` dispatches.
 - The Cards view is the server-rendered grid. The toggle only sets
   `<html data-listing-view>`, and an inline script applies the stored choice before paint.
   If `/api/overview` fails, the page still works as it did before.
@@ -265,11 +265,11 @@ Keep these few and plain: absolute times, no percent changes, and "late" only wh
 - The flat map is drawn by `lib/flatMap.ts`, shared by `RunReplay` and `PlaceTimes`. Logic checks: `pnpm test:places`.
 - Data comes from adp-proxy through `lib/graphql.ts` (fixed, server-written queries only). `workersDelayRuns` and `workersDelayProbes` include failed runs: filter `runStatus:["Deployed"]` for timings.
 
-### Live Updates via SignalR
-- `src/scripts/signalr-job-code.js` — individual job pages; subscribes to a single job; updates the figures at the top
-- `src/scripts/signalr-status-code.js` — status page
-- `src/scripts/signalr-delay-code.js` — delay listing page; handles multi-job updates including 1d/30d/90d median DOM cells
-- SignalR connects to `https://delay.cloudflare.chaika.me/v2/jobs/signalr` (WebSockets + MessagePack)
+### Live Updates
+- `src/lib/liveUpdates.ts` — `followLive` opens `/v2/live?job=…` or `?type=…` at the API (server-sent events, no library) and keeps the "Live updates" text right
+- `src/scripts/live-job-code.js` — individual job pages; subscribes to a single job; updates the figures at the top
+- `src/scripts/live-status-code.js` — status page
+- `src/scripts/live-delay-code.js` — delay listing page; handles multi-job updates including 1d/30d/90d median DOM cells
 - Job data is stored in `globalThis.jobData` / `globalThis.jobStats`
 
 ### Listing Page Filter
