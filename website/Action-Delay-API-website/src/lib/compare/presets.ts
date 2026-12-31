@@ -128,7 +128,7 @@ export function buildPresets(ctx: PresetContext): Preset[] {
       topic: "propagation", breakdown: cat.name,
       group: "Cloudflare Delay",
       label: cat.name,
-      description: `Median propagation delay across the ${members.length} ${cat.name} jobs.`,
+      description: `${cat.items.filter((i) => members.includes(i.jobName)).map((i) => i.name).join(', ')}.`,
       spec: jobGroupSpec("workersDelay", "runLength", members, cat.name),
     });
   }
@@ -136,7 +136,7 @@ export function buildPresets(ctx: PresetContext): Preset[] {
   if (delayNames.has("cron")) presets.push({
     id: "delay-cron", topic: "propagation", breakdown: "Scheduled execution",
     group: "Cloudflare Delay", label: "Scheduled execution",
-    description: "Workers Cron runs once per minute. Job time includes that cadence, not just scheduler lateness.",
+    description: "Workers Cron runs once per minute, so the time includes waiting for the next minute, not just how late it starts.",
     spec: jobGroupSpec("workersDelay", "runLength", ["cron"], "Workers Cron · once-per-minute schedule"),
   });
 
@@ -154,7 +154,7 @@ export function buildPresets(ctx: PresetContext): Preset[] {
       topic: "ai", breakdown: "Models",
       group: "Workers AI",
       label: "Popular models",
-      description: `Median inference latency across ${popular.length} popular models.`,
+      description: `How long ${popular.length} popular models take to answer.`,
       // averageResponseLatency, not runLength: the run_length column is the
       // literal value 1 for every AI model in every bucket, so charting it
       // gives one flat line per model at y=1.
@@ -190,7 +190,7 @@ export function buildPresets(ctx: PresetContext): Preset[] {
         topic: "propagation", breakdown: "Regions",
         group: "Regions",
         label: `${sourceLabel("workersDelay", regionJob)} by region`,
-        description: `The same job as seen from each region's edge locations (${sizes}).`,
+        description: `The same change as seen from each region (locations: ${sizes}).`,
         spec,
       });
     }

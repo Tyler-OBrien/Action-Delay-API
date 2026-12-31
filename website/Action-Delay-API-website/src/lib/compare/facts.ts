@@ -30,6 +30,8 @@ export interface SeriesFacts {
   observationScope?: string;
   p10: number | null;
   p90: number | null;
+  /** How long 9 out of 10 readings took at most (p90.ts). Not `p90` above, which is about the chart's points. */
+  readingsP90?: number | null;
   unit: Unit;
   tier: string;
   intervalMinutes: number;

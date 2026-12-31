@@ -9,6 +9,7 @@ import { isLifetime, runLifetime } from "../../lib/compare/lifetime";
 import type { APIRoute } from "astro";
 import { computeFacts } from "../../lib/compare/facts";
 import { runCompare } from "../../lib/compare/gql";
+import { runP90 } from "../../lib/compare/p90";
 import { graphqlEndpoint, json, readJson } from "../../lib/compare/runtime";
 import { usesRawOnlyDimension, validateSpec } from "../../lib/compare/spec";
 
@@ -37,7 +38,10 @@ export const POST: APIRoute = async ({ request }) => {
 
   try {
     const lifetime = isLifetime(spec) ? await runLifetime(spec, endpoint) : null;
-    const compare = lifetime ?? await runCompare(spec, endpoint);
+    const [compare, p90] = lifetime ? [lifetime, new Map<string, number>()] : await Promise.all([runCompare(spec, endpoint), runP90(spec, endpoint)]);
+    const facts = computeFacts(compare.series, spec.from, spec.to);
+    // The facts are in the order of the series they come from.
+    facts.series = facts.series.map((s, i) => ({ ...s, readingsP90: p90.get(compare.series[i].key) ?? null }));
     const warnings = [...compare.warnings];
 
     if (usesRawOnlyDimension(spec)) {
@@ -52,7 +56,7 @@ export const POST: APIRoute = async ({ request }) => {
       ...(lifetime ? { lifetimeSummary: lifetime.lifetimeSummary, directDrops: lifetime.directDrops, lifetimeSummaryUnavailable: lifetime.lifetimeSummaryUnavailable } : {}),
       spec,
       series: compare.series,
-      facts: computeFacts(compare.series, spec.from, spec.to),
+      facts,
       intervalMinutes: compare.intervalMinutes,
       tiers: compare.tiers,
       warnings,

@@ -1,5 +1,6 @@
 import { benchmarkCadence, type BenchmarkSource } from './benchmarks';
 import type { Experiment } from './experiments';
+import { PROPAGATION_JOBS } from './propagation';
 export interface DisplaySource { label: string; sourceId: string; experiment?: Experiment; benchmark?: BenchmarkSource; observationScope?: string }
 export interface Detail { key: string; label: string; value: string; locations?: string[] }
 const normalized = (values: string[]) => [...new Set(values.map(v=>v.trim().toUpperCase()).filter(Boolean))].sort();
@@ -13,7 +14,7 @@ function coverage(s: DisplaySource) {
 }
 /** Presentation only: never changes source IDs, chart colors, queries or ranking. */
 export function compactLabels(sources: DisplaySource[]): string[] {
-  const bases = sources.map(s=>s.experiment ? `${s.experiment.provider} · ${s.experiment.service}` : s.label);
+  const bases = sources.map(s=>s.experiment ? [...new Set([s.experiment.provider, s.experiment.service])].join(' · ') : s.label);
   return sources.map((s,i)=>{
     const peers = sources.filter((_,j)=>bases[j] === bases[i]);
     if (peers.length === 1) return bases[i];
@@ -40,22 +41,22 @@ export function comparisonPresentation(sources: DisplaySource[]) {
   const perSource = sources.map(s=>{
     if(s.benchmark) {
       const b=s.benchmark;
-      const details:Detail[]=[{key:'configuration',label:'Configured environment',value:b.configuration},{key:'cadence',label:'Scheduled cadence',value:benchmarkCadence(b.cadenceMinutes)}];
-      if(b.capacity) details.push({key:'capacity',label:'Configured capacity',value:b.capacity});
+      const details:Detail[]=[{key:'configuration',label:'Environment',value:b.configuration},{key:'cadence',label:'Runs',value:benchmarkCadence(b.cadenceMinutes)}];
+      if(b.capacity) details.push({key:'capacity',label:'Size',value:b.capacity});
       return {details,narrowed:false,configured:null,note:b.observation??''};
     }
     const e=s.experiment;
-    if (!e) return {details:[] as Detail[], narrowed:false, configured:null, note:'Experiment metadata unavailable.'};
+    if (!e) return {details:[] as Detail[], narrowed:false, configured:null, note:PROPAGATION_JOBS[s.sourceId]?.context ?? 'No details recorded.'};
     const {configured,selected,narrowed}=coverage(s);
     const details: Detail[]=[];
     const add=(key: string,label: string,value: unknown)=>{if(known(value)) details.push({key,label,value:String(value)});};
     add('operation','Operation',e.operation);
-    add('payload','Payload',e.payloadBytes != null ? `${e.payloadBytes.toLocaleString('en-US')} bytes` : e.payloadNote);
+    add('payload','Size',e.payloadBytes != null ? `${e.payloadBytes.toLocaleString('en-US')} bytes` : e.payloadNote);
     add('access','Access',e.access);
-    details.push({key:'probes',label:'Probe locations',value:selected ? `${selected.length} locations` : 'All enabled locations',...(selected ? {locations:selected} : {})});
-    add('backend','Backend',e.backend); add('cache','Cache',e.cache); add('warmup','Preparation',e.warmup);
+    details.push({key:'probes',label:'Measured from',value:selected ? `${selected.length} locations` : 'All locations',...(selected ? {locations:selected} : {})});
+    add('backend','Where',e.backend); add('cache','Cache',e.cache); add('warmup','Preparation',e.warmup);
     add('connection','Connection',e.connection); add('network','Network',e.network);
-    add('requests','Requests per probe per run',e.requestsPerProbe); add('plan','Zone plan',e.plan);
+    add('requests','Requests from each location per run',e.requestsPerProbe); add('plan','Zone plan',e.plan);
     // Retain uncertainty that affects interpretation without empty placeholder rows.
     const uncertain=[e.backend,e.cache,e.payloadNote].filter(v=>v && !known(v) && !/^(Placement not established|Not established|Unverified)$/i.test(v));
     return {details,narrowed,configured,note:[...uncertain,e.note].filter(Boolean).join(' ')};

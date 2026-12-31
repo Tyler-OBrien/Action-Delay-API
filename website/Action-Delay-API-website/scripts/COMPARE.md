@@ -4,7 +4,7 @@ Compare verification
 Run from the website directory:
 
 - `pnpm test:compare`: units, quantiles, measurement eligibility, cron cadence/exclusion, topic resolution, regional query construction, whole-window lifetime summaries, report counts, missing sources, partial days and summary failure.
-- `pnpm test:compare:mutations`: disables 29 behaviors one at a time, requires each regression to fail, and restores files in `finally`. Run with no concurrent source edits.
+- `pnpm test:compare:mutations`: disables one behavior at a time, requires each regression to fail, and restores files in `finally`. Run with no concurrent source edits.
 - `pnpm test:compare:ui`: bundles the actual Preact components and checks interactions in a DOM fixture. Plotly calls and API responses are captured; this is not visual verification. It requires `esbuild` and `jsdom`. To keep the existing dependency store untouched, install these in a scratch directory and point `COMPARE_TEST_TOOLS` to it, for example:
 
   ```sh
@@ -139,6 +139,8 @@ params/fragments and Back/Forward. The full Astro build remains subject to the
 sandbox's Wrangler inspector listener restriction; no deployment is performed.
 
 ## Featured defaults and Blacksmith (September 6, 2026)
+
+(The page opens on "Cached file at each CDN" since December 30, 2026; see the end of this file. `view=featured-static-delivery` still works.)
 
 Performance now opens on `featured-static-delivery`: Pages, Workers Assets, Bunny
 Standard/High Volume CDN, Tigris public delivery, KV long/60-second TTL reads and
@@ -359,3 +361,21 @@ response as zero errors. After deployment, verify a location-filtered query retu
 m30/h12 and check its totals before accepting the live feature. No raw fallback,
 database migration or ingestion change was made. The linux/amd64 binary was built
 at `adp-proxy/dist/adp-proxy-linux-amd64`; deploy the updated `config.yaml` with it.
+
+## Cards, p90, axes and the list (December 30, 2026)
+
+- **Six cards** (`STORIES`): cached files, hosted applications, object storage, databases, WebSocket drops, CI runners. A card with more than
+  one comparison gets a menu next to the time range. The first card's comparison, `perf-static-cdns`, is the default view and has no `view` in its address.
+- **p90** (`p90.ts`) comes from a second query for the same comparison with `maxPoints: 8`, about one point a day over a week, and shows the
+  middle one. The chart's own points can't give it: each is already a median, and for a test that runs every half hour a point is one run.
+  Asking for one point for the whole range doesn't work either, because the proxy can split it in two. If the query fails, the column stays away.
+- **Axes** start at 0 with round steps (`roundTicks`); a log axis gets 1 s, 10 s, 1 min (`logTicks`). The chart has no legend where the
+  table right above it already shows the colors; the lifetimes and error charts keep theirs.
+- **The list** is grouped by `TOPICS`. How long changes take is on `/delay/#comparisons` instead (`delayComparisons`, main site only), built from our own
+  lists of jobs so that page needs no extra request. `probe:compare` checks that each of those links exists.
+- **Counts per day** (`perDay` in `catalog.ts`): lost pings and ended connections are too rare for the usual points of an hour or two, where the typical
+  value was 0.00 for everyone. `gql.ts` asks for at most one point a day and shows the average minute times 1,440, so a day at one location.
+  A range under three days has no complete day in it and keeps short points. Failed connections have no menu entry: nearly always 0.
+- **Every database · US East** and **Writing 10 kB on Cloudflare** are `descriptive`: same locations, but different queries or products, so no ranking.
+- **Tigris** has no fixed place, so each of its comparisons names the one or two locations where it and the other buckets are both measured.
+- Detailed statistics no longer has the change from the first to the last point: two single points say nothing about a trend.

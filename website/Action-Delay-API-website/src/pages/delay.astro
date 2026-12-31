@@ -6,6 +6,7 @@ import JobDisplay from "../components/JobDisplay.astro";
 import Hero from "../components/Hero.astro";
 import Grid from "../components/Grid.astro";
 import CategorySection from "../components/CategorySection.astro";
+import ComparisonList from "../components/ComparisonList.astro";
 import type { QuickStats } from "../../models/cloudflare/quickstat";
 import type { Job } from "../../models/cloudflare/job";
 import type { OverallAnalytics } from "../../models/cloudflare/overallanalytics";
@@ -13,7 +14,8 @@ import type { Incident } from "../../models/types";
 import { PROPAGATION_DELAY_JOBS, groupJobs } from "../data/jobCategories";
 import ListingOverview from "../components/overview/ListingOverview";
 import { toRow } from "../lib/overviewRows";
-import { API_URL, DELAY_TYPE, forSite, PROVIDER } from "../lib/provider";
+import { delayComparisons } from "../lib/compare/discovery";
+import { API_URL, DELAY_TYPE, forSite, isMain, PROVIDER } from "../lib/provider";
 
 const getJobs = async () => {
   return (
@@ -54,6 +56,8 @@ const [jobs, stats, overall, incidents]: [Job[], QuickStats[], OverallAnalytics 
 ]);
 
 const groups = groupJobs(jobs, "delay");
+// The comparison tool is on the main site only.
+const comparisons = isMain ? delayComparisons() : [];
 
 // Flatten (visible, grouped) jobs for the live-update script.
 const visibleJobs = groups.flatMap((g) => g.jobs);
@@ -123,6 +127,7 @@ globalThis.jobStats = stats;
         align="start"
       >
       <a href="/delay/overview">Overview</a>
+      {comparisons.length > 0 && <a href="#comparisons">Comparisons</a>}
       </Hero>
       <span role="status" id="websocket-conn-status">Live updates: disconnected</span>
       <script is:inline>
@@ -168,6 +173,13 @@ globalThis.jobStats = stats;
           ))
         }
       </div>
+      {comparisons.length > 0 && (
+        <div id="comparisons">
+          <CategorySection name="Comparisons" count={comparisons.length} open={true}>
+            <ComparisonList entries={comparisons} />
+          </CategorySection>
+        </div>
+      )}
       <script src="../scripts/job-filter.js"></script>
       <script src="/assets/js/8.0.7/signalr.min.js" is:inline> </script>
       <script src="/assets/js/8.0.7/signalr-protocol-msgpack.min.js" is:inline> </script>

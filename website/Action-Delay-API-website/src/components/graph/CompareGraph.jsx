@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Plotly from 'plotly.js-basic-dist-min';
-import { isDarkMode, themeColors, baseLayout, axis, themeRelayout, compareColor } from './chartTheme';
-import { LOG_SPREAD_THRESHOLD, formatValue, rawValue, useLogScale } from '../../lib/compare/scale';
+import { isDarkMode, themeColors, baseLayout, axis, themeRelayout, colorRepeats, compareColor } from './chartTheme';
+import { LOG_SPREAD_THRESHOLD, formatValue, logTicks, rawValue, roundTicks, useLogScale } from '../../lib/compare/scale';
 
 // Multi-series comparison chart.
 //
@@ -30,21 +30,12 @@ function dominantUnit(series) {
   return best;
 }
 
-function axisScale(allY, unit) {
-  if (unit !== 'ms' || allY.length === 0) return { unit: '', divisor: 1 };
-  const maxY = Math.max(...allY);
-  if (maxY >= 3600000) return { unit: 'h', divisor: 3600000 };
-  if (maxY >= 60000) return { unit: 'min', divisor: 60000 };
-  if (maxY >= 1000) return { unit: 's', divisor: 1000 };
-  return { unit: 'ms', divisor: 1 };
-}
-
 /** Long series names overflow the hover box; the legend and table keep the full name. */
 const HOVER_LABEL_MAX = 42;
 const hoverLabel = (label) => (label.length > HOVER_LABEL_MAX ? `${label.slice(0, HOVER_LABEL_MAX - 1).trimEnd()}…` : label);
 
 const CompareGraph = (props) => {
-  const { series = [], title, isLoading, fullscreen, onZoom, lifetime = false, errorCounts = false } = props;
+  const { series = [], title, isLoading, fullscreen, onZoom, lifetime = false, errorCounts = false, legend = true } = props;
   const plotRef = useRef(null);
   const [compact,setCompact]=useState(false);
   const [hidden,setHidden]=useState(new Set());
@@ -73,15 +64,16 @@ const CompareGraph = (props) => {
 
     const traces = series.map((s, i) => {
       const color = s.color ?? compareColor(s.label, i);
+      const dashed = !s.color && !lifetime && colorRepeats(s.label, i);
       const y = s.points.map((p) => p.y);
       return {
         x: s.points.map((p) => new Date(p.x)),
         y,
         type: errorCounts ? 'bar' : 'scatter',
-        mode: lifetime ? 'markers' : 'lines+markers',
+        mode: lifetime ? 'markers' : dashed ? 'lines' : 'lines+markers',
         name: s.label,
         visible:hidden.has(s.key??i)?'legendonly':true,
-        line: { shape: lifetime ? 'linear' : 'spline', width: 2, color },
+        line: { shape: lifetime ? 'linear' : 'spline', width: 2, color, dash: dashed ? '5px,3px' : 'solid' },
         marker: { size: 4, color },
         connectgaps: !lifetime,
         // One line per series: the unified box header already shows the time, and source ids
@@ -92,49 +84,30 @@ const CompareGraph = (props) => {
     });
 
     const allY = series.flatMap((s) => s.points.map((p) => p.y)).filter((v) => isFinite(v));
-    const scale = axisScale(allY, unit);
     const logScale = !errorCounts && useLogScale(series);
 
-    // The manual ticks below are linear values. On a log axis Plotly reads
-    // tickvals as exponents, so 60000 would be placed at 10^60000 — let it
-    // auto-tick instead. The hover text is per-series customdata either way, so
-    // exact values are never lost.
-    const yTicks = !logScale && allY.length > 0 ? (() => {
-      const minY = Math.min(...allY);
-      const maxY = Math.max(...allY);
-      const range = maxY - minY;
-      const numTicks = compact ? 4 : 8;
-      const tickvals = [];
-      const ticktext = [];
-      for (let i = 0; i <= numTicks; i++) {
-        const val = minY + (range * i) / numTicks;
-        tickvals.push(val);
-        const shown = scale.divisor === 1 ? val : val / scale.divisor;
-        const digits = scale.divisor === 1 && Math.abs(shown) >= 100 ? 0 : 2;
-        // axisScale only rescales milliseconds; for every other unit defer to
-        // the shared formatter so KB becomes GiB rather than seven digits.
-        ticktext.push(
-          scale.divisor === 1 ? formatValue(val, unit) : `${shown.toFixed(digits)} ${scale.unit}`
-        );
-      }
-      return { tickvals, ticktext };
-    })() : {};
+    const maxY = Math.max(0, ...allY);
+    const ticks = logScale ? logTicks(Math.min(...allY), maxY, unit)
+      : roundTicks(maxY, unit, compact ? 4 : 6, unit === 'count' && allY.every(Number.isInteger));
 
     const layout = {
       ...baseLayout(isDark),
       autosize:true,
-      showlegend:!compact,
-      margin:compact?{l:55,r:12,t:32,b:45}:{l:70,r:20,t:35,b:70},
+      showlegend:legend && !compact,
+      margin:compact?{l:55,r:12,t:32,b:35}:{l:70,r:20,t:35,b:legend?70:35},
       title: title
         ? { text: title, font: { size: 16, color: themeColors(isDark).textStrong } }
         : undefined,
-      xaxis: axis(isDark, { title: 'Time', type: 'date' }),
+      xaxis: axis(isDark, { type: 'date' }),
       yaxis: axis(isDark, {
-        title: unit === 'count' ? 'Occurrences' : 'Value',
+        title: errorCounts ? 'Occurrences' : undefined,
         type: logScale ? 'log' : 'linear',
-        tickmode: !logScale && allY.length > 0 ? 'array' : 'auto',
+        tickmode: 'array',
+        tickvals: ticks.map((t) => t.value),
+        ticktext: ticks.map((t) => t.text),
         fixedrange: true,
-        ...yTicks,
+        // From 0, so heights can be compared. A log axis has no 0 and finds its own range.
+        ...(logScale ? {} : { range: [0, Math.max(ticks.at(-1).value, maxY * 1.02)] }),
       }),
     };
 
@@ -142,7 +115,7 @@ const CompareGraph = (props) => {
       // Say so on the chart. A log axis that looks linear is worse than no log
       // axis — a reader will compare heights and be wrong by an order of
       // magnitude.
-      const note = 'log scale — series span more than ' + LOG_SPREAD_THRESHOLD + '\u00d7';
+      const note = 'log scale: the slowest is more than ' + LOG_SPREAD_THRESHOLD + '\u00d7 the fastest';
       layout.annotations = [{
         text: note,
         showarrow: false,
@@ -199,7 +172,7 @@ const CompareGraph = (props) => {
       <div ref={plotRef} role="group" className={`compare-chart ${fullscreen?'compare-chart-fullscreen':''} ${isLoading?'animate-pulse bg-gray-100 dark:bg-gray-800 rounded-sm':''}`} aria-label={title??(errorCounts?'Error occurrences chart':'Comparison chart')} aria-busy={isLoading}/>
       {!isLoading && !series.some(s=>s.points.length) && <p role="status" className="absolute top-1/2 left-0 right-0 text-center text-sm text-gray-500">No readings in this window.</p>}
     </div>
-    {compact && !isLoading && series.length>0 && <ul aria-label="Chart legend" className="max-h-28 overflow-y-auto text-xs space-y-1 px-1 pb-2">{series.map((s,i)=><li key={s.key??i} className="break-words"><button type="button" className={`text-left ${hidden.has(s.key??i)?'line-through opacity-60':''}`} aria-pressed={!hidden.has(s.key??i)} onClick={()=>setHidden(current=>{const next=new Set(current);const key=s.key??i;next.has(key)?next.delete(key):next.add(key);return next;})}><span className="inline-block w-2 h-2 rounded-xs mr-2" style={{backgroundColor:s.color??compareColor(s.label,i)}}/>{s.label}</button></li>)}</ul>}
+    {legend && compact && !isLoading && series.length>0 && <ul aria-label="Chart legend" className="text-xs space-y-1 px-1 pb-2">{series.map((s,i)=><li key={s.key??i} className="break-words"><button type="button" className={`text-left ${hidden.has(s.key??i)?'line-through opacity-60':''}`} aria-pressed={!hidden.has(s.key??i)} onClick={()=>setHidden(current=>{const next=new Set(current);const key=s.key??i;next.has(key)?next.delete(key):next.add(key);return next;})}><span className="inline-block w-2 h-2 rounded-xs mr-2" style={{backgroundColor:s.color??compareColor(s.label,i)}}/>{s.label}</button></li>)}</ul>}
   </div>;
 };
 

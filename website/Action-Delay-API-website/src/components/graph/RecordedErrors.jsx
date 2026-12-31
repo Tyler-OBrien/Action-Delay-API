@@ -28,10 +28,10 @@ function LocationErrorPanel({spec,jobs}) {
     <summary className="cursor-pointer text-sm font-medium">Errors by location</summary>
     {open&&<div className="mt-2 text-sm">
       {jobs.length>1&&<label className="block mb-2">Service <select aria-label="Error service" className="max-w-full rounded-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-slate-900 p-2" value={job} onChange={e=>{setJob(e.target.value);setLocation(undefined);setHover('');}}>{jobs.map(j=><option key={j.id} value={j.id}>{j.label}</option>)}</select></label>}
-      <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Recorded error occurrences for the probes in this comparison. Select a location to inspect its latency.</p>
+      <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">How many requests failed at each location. Select a location to see its latency.</p>
       {(!state||state.loading)&&<p role="status">Loading location errors…</p>}
       {state?.error&&<p role="status">{state.error}</p>}
-      {data&&(!data.rows.length?<p role="status">No recorded errors for these probes.</p>:<>
+      {data&&(!data.rows.length?<p role="status">No errors recorded.</p>:<>
         <p aria-live="polite" className="text-xs min-h-8 mb-1">{hover||`Darker cells indicate more errors · 0–${max.toLocaleString()}`}</p>
         <div className="overflow-auto max-h-80 rounded-sm border border-gray-200 dark:border-gray-700" aria-label="Location error heatmap">
           <table className="text-xs w-full border-separate border-spacing-0"><thead><tr><th className="sticky left-0 bg-white dark:bg-slate-900 p-2">Probe</th><th colSpan={data.times.length} className="p-2"><span className="flex justify-between gap-6"><span>{new Date(data.times[0]).toLocaleString()}</span><span>{new Date(data.times.at(-1)).toLocaleString()}</span></span></th></tr></thead>

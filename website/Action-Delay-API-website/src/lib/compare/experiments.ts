@@ -23,15 +23,15 @@ export const PROBES: Record<string, string[]> = {
 const entries: Experiment[] = [];
 function add(id: string, provider: string, service: string, topic: string, operation: string, extra: Partial<Experiment> = {}) {
   entries.push({ id, provider, service, topic, operation, access: 'HTTPS', cache: 'Not established',
-    probes: null, backend: 'Placement not established', warmup: 'Probe prewarm enabled',
-    connection: 'Connection reuse enabled', requestsPerProbe: 1, network: 'Automatic IP family', ...extra });
+    probes: null, backend: 'Placement not established', warmup: 'Connection opened just before',
+    connection: 'Open connection', requestsPerProbe: 1, network: 'IPv4 or IPv6', ...extra });
 }
 const sizes = [['100b',100],['10kb',10000],['1mb',1000000]] as const;
 for (const region of ['enam','wnam','weur','eeur','apac','oc']) {
   for (const op of ['upload','download']) for (const [size, bytes] of (region === 'weur' ? sizes : [sizes[1]])) {
     add(`cloudflare-r2-${region}-${op}-${size}`, 'Cloudflare','R2','storage',op === 'upload' ? 'Upload' : 'Download', {
-      variant: region.toUpperCase(), payloadBytes: bytes, access: 'S3 API', probes: PROBES[region], backend: `Configured ${region.toUpperCase()} bucket`,
-      warmup: 'S3 probe preparation', match: `s3:${region}:${op}:${bytes}`,
+      variant: region.toUpperCase(), payloadBytes: bytes, access: 'S3 API', probes: PROBES[region], backend: `Bucket in ${region.toUpperCase()}`,
+      warmup: 'Another S3 request just before', match: `s3:${region}:${op}:${bytes}`,
       note: op === 'download' ? 'Download object size follows configuration; deployed object contents are not verified.' : undefined,
     });
   }
@@ -46,69 +46,69 @@ for (const [prefix, provider, service, region, backend] of [
   ['fly-tigris','Tigris','Object Storage','tigris','Global service endpoint; object placement unknown'],
 ]) for (const op of ['upload','download']) add(`${prefix}-${op}-10kb`, provider,service,'storage',op === 'upload' ? 'Upload' : 'Download', {
   variant: region === 'tigris' ? undefined : region.toUpperCase(), payloadBytes:10000, access: prefix === 'azure-storage-enam' ? 'Blob API' : 'S3 API', probes: prefix === 'xenyth-os-iad' ? [...PROBES.enam,'yyz'] : PROBES[region], backend,
-  warmup:'S3 probe preparation', network: prefix === 'xenyth-os-iad' ? 'IPv4' : 'Automatic IP family', match:`s3:${region}:${op}:10000`,
+  warmup:'Another S3 request just before', network: prefix === 'xenyth-os-iad' ? 'IPv4' : 'IPv4 or IPv6', match:`s3:${region}:${op}:10000`,
 });
 for (const [suffix, operation, access] of [['upload','Upload','HTTP storage API'],['s3upload','Upload','S3 API'],['s3download','Download','S3 API']])
-  add(`bunny-ssdstorage-${suffix}-10kb`,'Bunny','SSD Storage','storage',operation,{payloadBytes:10000,access,probes:PROBES.bunny,backend:'Frankfurt primary',network:'IPv4',warmup:'Storage probe preparation',match: operation === 'Upload' ? 'bunny-upload-access' : undefined});
+  add(`bunny-ssdstorage-${suffix}-10kb`,'Bunny','SSD Storage','storage',operation,{payloadBytes:10000,access,probes:PROBES.bunny,backend:'Frankfurt primary',network:'IPv4',warmup:'Another request just before',match: operation === 'Upload' ? 'bunny-upload-access' : undefined});
 for (const region of ['enam','eeur']) add(`cloudflare-r2-${region}-upload-worker-10kb`,'Cloudflare','R2','storage','Upload',{
-  variant:region.toUpperCase(),payloadBytes:10000,access:'Worker binding',probes:PROBES[region],backend:`Configured ${region.toUpperCase()} bucket`,warmup:'Upload probe preparation',
+  variant:region.toUpperCase(),payloadBytes:10000,access:'Worker binding',probes:PROBES[region],backend:`Bucket in ${region.toUpperCase()}`,warmup:'Another upload just before',
 });
 for (const [size,bytes] of sizes) add(`cloudflare-kv-upload-${size}`,'Cloudflare','KV','kv','Write',{
-  payloadBytes:bytes,access:'Worker binding',probes:PROBES.kv,backend:'KV; backend placement not specified',cache:'Written key expires after 60 seconds',warmup:'Upload probe preparation',
+  payloadBytes:bytes,access:'Worker binding',probes:PROBES.kv,backend:'KV; backend placement not specified',cache:'Written key expires after 60 seconds',warmup:'Another upload just before',
 });
-add('fastly-kv-upload-10kb','Fastly','KV','kv','Write',{payloadBytes:10000,access:'Compute binding',probes:PROBES.fastlykv,network:'IPv4',warmup:'Upload probe preparation'});
+add('fastly-kv-upload-10kb','Fastly','KV','kv','Write',{payloadBytes:10000,access:'Compute binding',probes:PROBES.fastlykv,network:'IPv4',warmup:'Another upload just before'});
 for (const type of ['sqlite','kv']) add(`cloudflare-durableobjects-${type}-upload-10kb`,'Cloudflare',`Durable Objects · ${type === 'sqlite' ? 'SQLite' : 'KV'} storage`,'kv','Write',{
-  payloadBytes:10000,access:'Worker → Durable Object',probes:PROBES.objects,backend:'Object identity determines placement; actual placement unverified',warmup:'Upload probe preparation',match:'do-storage-write',note:'Transaction and storage sync; includes the Worker-to-object request path.',
+  payloadBytes:10000,access:'Worker → Durable Object',probes:PROBES.objects,backend:'Object identity determines placement; actual placement unverified',warmup:'Another upload just before',match:'do-storage-write',note:'Transaction and storage sync; includes the Worker-to-object request path.',
 });
 for (const [prefix,service] of [['cloudflare-d1','D1'],['turso-db','Turso']]) add(`${prefix}-enam-upload-worker-10kb`,prefix === 'cloudflare-d1' ? 'Cloudflare' : 'Turso',service,'sql','Write',{
-  payloadBytes:10000,access:'Worker → database',probes:PROBES.enam,backend:'Configured eastern US database',warmup:service === 'D1' ? 'Database upload prewarm endpoint' : 'Upload probe preparation',
+  payloadBytes:10000,access:'Worker → database',probes:PROBES.enam,backend:'Database in the eastern US',warmup:service === 'D1' ? 'Another write just before' : 'Another upload just before',
 });
 for (const [size,bytes] of sizes) add(`cloudflare-kv-uncached-${size}`,'Cloudflare','KV','kv','Read',{payloadBytes:bytes,access:'Worker binding',cache:'60-second cache TTL',backend:'KV; backend placement not specified'});
 add('cloudflare-kv-cached-10kb','Cloudflare','KV','kv','Read',{payloadBytes:10000,access:'Worker binding',cache:'Long cache TTL',backend:'KV; backend placement not specified'});
 for (const mode of ['cached','uncached']) {
-  add(`cloudflare-r2-${mode}-10kb`,'Cloudflare','R2','storage','Read',{payloadBytes:10000,access:'Worker binding',cache:mode === 'cached' ? 'Cache API enabled' : 'Direct R2 read',backend:'Bucket selected by Worker location routing map'});
-  add(`bunny-ssdstorage-${mode}-10kb`,'Bunny','SSD Storage','assets','Static asset delivery',{payloadBytes:10000,access:'CDN',network:'IPv4',cache:mode === 'cached' ? 'CDN caching enabled' : 'Configured cache bypass',backend:'Storage replicated across configured locations · Standard network'});
+  add(`cloudflare-r2-${mode}-10kb`,'Cloudflare','R2','storage','Read',{payloadBytes:10000,access:'Worker binding',cache:mode === 'cached' ? 'Cache API enabled' : 'Direct R2 read',backend:'The bucket nearest to the Worker'});
+  add(`bunny-ssdstorage-${mode}-10kb`,'Bunny','SSD Storage','assets','Static file',{payloadBytes:10000,access:'CDN',network:'IPv4',cache:mode === 'cached' ? 'Cached by the CDN' : 'Cache off',backend:'Storage replicated across configured locations · Standard network'});
 }
-add('cloudflare-r2-uploadanddownload-enam-worker-10kb','Cloudflare','R2','storage','Read after upload',{payloadBytes:10000,access:'Worker binding',probes:PROBES.enam,backend:'Configured ENAM bucket',warmup:'Uploads a fresh per-location object before timed read',cache:'Intended direct read; deployed cache behavior requires verification',note:'Local R2 cache toggle checks parameter presence, so cache=false must not be interpreted as verified bypass.'});
-add('bunny-highvolume-ssdstorage-cached-10kb','Bunny','SSD Storage · High Volume','assets','Static asset delivery',{payloadBytes:10000,access:'CDN',network:'IPv4',cache:'CDN caching enabled',backend:'Storage replicated across configured locations · High Volume network'});
+add('cloudflare-r2-uploadanddownload-enam-worker-10kb','Cloudflare','R2','storage','Read after upload',{payloadBytes:10000,access:'Worker binding',probes:PROBES.enam,backend:'Bucket in ENAM',warmup:'Uploads a fresh per-location object before timed read',cache:'Intended direct read; deployed cache behavior requires verification',note:'Local R2 cache toggle checks parameter presence, so cache=false must not be interpreted as verified bypass.'});
+add('bunny-highvolume-ssdstorage-cached-10kb','Bunny','SSD Storage · High Volume','assets','Static file',{payloadBytes:10000,access:'CDN',network:'IPv4',cache:'Cached by the CDN',backend:'Storage replicated across configured locations · High Volume network'});
 for (const [id,provider,service] of [
   ['bunny-scripts-uncached-10kb','Bunny','Edge Scripting'],['fastly-compute-uncached-10kb','Fastly','Compute'],['vercel-functions-uncached-10kb','Vercel','Edge Functions'],['cloudflare-worker-uncached-10kb','Cloudflare','Workers'],
-]) add(id,provider,service,'compute','Code response',{payloadNote:'Nominal 10 kB response',cache:'Configured uncached response',backend:'Edge execution',network:provider === 'Cloudflare' ? 'Automatic IP family' : 'IPv4',requestsPerProbe:provider === 'Cloudflare' ? 5 : 1,plan:provider === 'Cloudflare' ? 'Enterprise' : undefined,note:provider === 'Vercel' ? 'Runs every 4 minutes.' : undefined,match:'edge-code-10kb'});
-for (const [suffix,plan,note] of [
-  ['free-plan','Free',''],['free-plan-newips','Free','New IP rollout'],['pro-plan','Pro',''],['business-plan','Business',''],['argo','Free','Argo enabled'],['spectrum','Enterprise','Spectrum HTTPS'],
-]) add(`cloudflare-worker-uncached-10kb-${suffix}`,'Cloudflare','Workers','compute','Code response',{payloadNote:'Nominal 10 kB response',plan,requestsPerProbe:5,routing:true,note,backend:'Edge execution',cache:'Configured uncached response'});
-for (const [suffix,cache] of [['cached-10kb','Native response cache enabled'],['uncached-behind-cdn-10kb','Native response cache bypass (no-store)']])
-  add(`cloudflare-worker-${suffix}`,'Cloudflare','Workers','caching','Code response',{payloadBytes:10240,requestsPerProbe:5,plan:'Enterprise',cache,backend:'Edge execution or native cache',note:'Local script payload is 10,240 bytes. Cached responses can bypass Worker execution.'});
+]) add(id,provider,service,'compute','Code response',{payloadNote:'About 10 kB',cache:'Not cached',backend:'At the edge',network:provider === 'Cloudflare' ? 'IPv4 or IPv6' : 'IPv4',requestsPerProbe:provider === 'Cloudflare' ? 5 : 1,plan:provider === 'Cloudflare' ? 'Enterprise' : undefined,note:provider === 'Vercel' ? 'Runs every 4 minutes.' : undefined,match:'edge-code-10kb'});
+for (const [suffix,plan,variant] of [
+  ['free-plan','Free'],['free-plan-newips','Free','New IPs'],['pro-plan','Pro'],['business-plan','Business'],['argo','Free','Argo'],['spectrum','Enterprise','Spectrum'],
+]) add(`cloudflare-worker-uncached-10kb-${suffix}`,'Cloudflare','Workers','compute','Code response',{payloadNote:'About 10 kB',plan,requestsPerProbe:5,routing:true,variant,backend:'At the edge',cache:'Not cached'});
+for (const [suffix,cache] of [['cached-10kb','Cache on'],['uncached-behind-cdn-10kb','Cache off (no-store)']])
+  add(`cloudflare-worker-${suffix}`,'Cloudflare','Workers','caching','Code response',{payloadBytes:10240,requestsPerProbe:5,plan:'Enterprise',cache,backend:'At the edge',note:'Local script payload is 10,240 bytes. Cached responses can bypass Worker execution.'});
 for (const [id,service,cache] of [
-  ['cloudflare-worker-uncached-hello-world-nokeepalive','Workers','Configured uncached response'],
-  ['cloudflare-worker-cached-hello-world-nokeepalive','Workers','Native response cache enabled'],
-  ['cloudflare-python-worker-uncached-hello-world-nokeepalive','Python Workers','Configured uncached response'],
-]) add(id,'Cloudflare',service,'compute','Code response',{plan:'Enterprise',cache,backend:'Edge execution',warmup:'No probe warmup',connection:'Fresh connection',note:'Does not establish a cold runtime.'});
-add('cloudflare-python-worker-uncached-hello-world','Cloudflare','Python Workers','compute','Code response',{plan:'Enterprise',backend:'Edge execution'});
-add('aws-cloudfront-functions-helloworld','Amazon','CloudFront Functions','compute','Code response',{backend:'Edge execution',payloadNote:'Hello-world response; size unverified'});
+  ['cloudflare-worker-uncached-hello-world-nokeepalive','Workers','Not cached'],
+  ['cloudflare-worker-cached-hello-world-nokeepalive','Workers','Cache on'],
+  ['cloudflare-python-worker-uncached-hello-world-nokeepalive','Python Workers','Not cached'],
+]) add(id,'Cloudflare',service,'compute','Code response',{plan:'Enterprise',cache,backend:'At the edge',warmup:'No probe warmup',connection:'Fresh connection',note:'Does not establish a cold runtime.'});
+add('cloudflare-python-worker-uncached-hello-world','Cloudflare','Python Workers','compute','Code response',{plan:'Enterprise',backend:'At the edge'});
+add('aws-cloudfront-functions-helloworld','Amazon','CloudFront Functions','compute','Code response',{backend:'At the edge',payloadNote:'Hello-world response; size unverified'});
 add('cloudflare-secretsstore-binding-hello-world','Cloudflare','Secrets Store','kv','Read',{access:'Worker binding',plan:'Enterprise',payloadNote:'Small secret value; size unverified'});
 for (const [id,service,access] of [['pages','Pages','Direct asset'],['workerassets','Workers Assets','Direct asset'],['workerassets-binding','Workers Assets','Worker → asset binding']])
-  add(`cloudflare-${id}-uncached-10kb`,'Cloudflare',service,'assets','Static asset delivery',{payloadBytes:10000,access,backend:'Static asset service',cache:'Service-managed caching',plan:id === 'pages' ? undefined : 'Enterprise'});
-add('fastly-kv-cached-10kb','Fastly','KV','kv','Read',{payloadBytes:10000,access:'Compute binding',network:'IPv4',cache:'Cache behavior not established by job name'});
+  add(`cloudflare-${id}-uncached-10kb`,'Cloudflare',service,'assets','Static file',{payloadBytes:10000,access,backend:'Static asset service',cache:'Cached by the service',plan:id === 'pages' ? undefined : 'Enterprise'});
+add('fastly-kv-cached-10kb','Fastly','KV','kv','Read',{payloadBytes:10000,access:'Compute binding',network:'IPv4',cache:'Caching unknown'});
 add('cloudflare-durableobjects-uncached-10kb','Cloudflare','Durable Objects','kv','Fresh object response',{payloadBytes:10000,access:'Worker → Durable Object',backend:'New object identity per request; placement unverified',note:'Response test, not a storage read benchmark.'});
 for (const region of ['enam','wnam','weur','eeur','apac','oc']) add(`cloudflare-d1-${region}-worker`,'Cloudflare','D1','sql','Simple query',{
-  variant:region.toUpperCase(),access:'Worker binding',probes:region === 'eeur' ? PROBES.eeur.filter(p=>p!=='txl') : PROBES[region],backend:`Configured ${region.toUpperCase()} database`,warmup:'Database query prewarm endpoint',note:'Response size is not inferred from the job description.',
+  variant:region.toUpperCase(),access:'Worker binding',probes:region === 'eeur' ? PROBES.eeur.filter(p=>p!=='txl') : PROBES[region],backend:`Database in ${region.toUpperCase()}`,warmup:'The same query just before',note:'Response size is not inferred from the job description.',
 });
 add('bunny-database-enam-script','Bunny','Database','sql','Query',{probes:PROBES.enam,access:'Edge script → database',backend:'ENAM per config naming; exact placement unverified',warmup:'Separate prewarm endpoint',note:'Query equivalence requires verification.'});
 for (const cold of [false,true]) add(`cloudflare-d1-read-replicas${cold ? '-coldstart' : ''}`,'Cloudflare','D1','sql','Replica query',{
   variant:cold ? 'Connection prewarm only' : 'Database prewarm',probes:cold ? PROBES.replicas : null,access:'Worker binding',backend:'ENAM primary; first-unconstrained replica session',warmup:cold ? 'Connection prewarm only; no database prewarm' : 'Database query prewarm',note:'No guarantee that individual requests encounter a cold database.',
 });
-add('turso-db-enam-worker','Turso','Turso','sql','Read',{probes:PROBES.enam,access:'Worker → database',backend:'Configured eastern US database',note:'Verify query/result equivalence before ranking against D1.'});
+add('turso-db-enam-worker','Turso','Turso','sql','Read',{probes:PROBES.enam,access:'Worker → database',backend:'Database in the eastern US',note:'Verify query/result equivalence before ranking against D1.'});
 for (const [prefix,provider,service] of [['cloudflare-d1','Cloudflare','D1'],['turso-db','Turso','Turso']]) add(`${prefix}-enam-worker-storageselect`,provider,service,'sql','Expensive query',{
-  probes:PROBES.enam,access:'Worker → database',backend:'Configured eastern US database',warmup:service === 'D1' ? 'Database query prewarm endpoint' : 'Probe prewarm enabled',note:'Query and warmup differences are descriptive; no automatic ranking.',
+  probes:PROBES.enam,access:'Worker → database',backend:'Database in the eastern US',warmup:service === 'D1' ? 'The same query just before' : 'Connection opened just before',note:'Query and warmup differences are descriptive; no automatic ranking.',
 });
 for (const [prefix,provider,service,backend] of [
   ['cloudflare-containers','Cloudflare','Containers','US; individual container placement unverified'],
   ['googlecloud-run','Google Cloud','Cloud Run','us-east4'],['aws-lambda','Amazon','Lambda','us-east-1'],['azure-containerapp','Microsoft Azure','Container Apps','eastus2'],
-]) add(`${prefix}-uncached-hello-world`,provider,service,'applications','Hello-world application response',{
+]) add(`${prefix}-uncached-hello-world`,provider,service,'applications','Hello-world response',{
   probes:PROBES.apps,backend,match:'us-app-hello',note:'ASP.NET Core response after probe prewarm; includes network and hosting path.',
 });
-add('aws-lambda-uncached-hello-world-go','Amazon','Lambda in Go','applications','Hello-world application response',{
+add('aws-lambda-uncached-hello-world-go','Amazon','Lambda in Go','applications','Hello-world response',{
   probes:PROBES.apps,backend:'us-east-1',match:'us-app-hello',note:'Go response after probe prewarm, on the same size of function as the ASP.NET Core one; includes network and hosting path.',
 });
 for (const [id,provider,service,access,backend,note] of [
@@ -118,23 +118,23 @@ for (const [id,provider,service,access,backend,note] of [
 ]) add(id,provider,service,'sql','Read',{probes:PROBES.enam,access,backend:`${id.startsWith('azure') ? 'App' : 'Function'} and database in ${backend}`,warmup:'The same read just before',note});
 add('googlecloud-sql-uncached-hello-world','Google Cloud','Cloud Run + Cloud SQL','sql','Application database query',{backend:'Cloud Run and database in us-central1 (Iowa)',note:'Go application plus PostgreSQL; not the ASP.NET hello-world workload.'});
 for (const [id,provider,service,cache] of [
-  ['googlecloud-cdn','Google Cloud','Cloud CDN','CDN caching enabled'],['azure-frontdoor','Microsoft Azure','Front Door','CDN caching enabled'],['vercel','Vercel','CDN','Service-managed caching'],
+  ['googlecloud-cdn','Google Cloud','Cloud CDN','Cached by the CDN'],['azure-frontdoor','Microsoft Azure','Front Door','Cached by the CDN'],['vercel','Vercel','CDN','Cached by the service'],
   ['fastly-cdn','Fastly','CDN','Kept for a day by the file\'s own headers'],['aws-cloudfront','Amazon','CloudFront','Kept for a day by the file\'s own headers'],
-]) add(`${id}-cached-static`,provider,service,'assets','Static asset delivery',{payloadNote:'Under 100 bytes',access:'CDN',cache,backend:'Edge cache',note:`Runs every ${id === 'vercel' ? 20 : id === 'fastly-cdn' ? 5 : 10} minutes.`});
+]) add(`${id}-cached-static`,provider,service,'assets','Static file',{payloadNote:'Under 100 bytes',access:'CDN',cache,backend:'Edge cache',note:`Runs every ${id === 'vercel' ? 30 : id === 'fastly-cdn' ? 5 : 10} minutes.`});
 for (const [prefix,provider,service,payload] of [
   ['cloudflare-cdn','Cloudflare','CDN',{payloadBytes:10240}],['aws-cloudfront','Amazon','CloudFront',{payloadNote:'Under 100 bytes'}],
-  ['googlecloud-cdn','Google Cloud','Cloud CDN',{payloadNote:'Under 100 bytes'}],['fastly-compute','Fastly','Compute',{payloadNote:'Nominal 10 kB response'}],
+  ['googlecloud-cdn','Google Cloud','Cloud CDN',{payloadNote:'Under 100 bytes'}],['fastly-compute','Fastly','Compute',{payloadNote:'About 10 kB'}],
 ] as const) for (const version of [2,3]) add(`${prefix}-http${version}-nokeepalive`,provider,service,'assets','Small file',{
-  ...payload,variant:`HTTP/${version}`,backend:prefix === 'fastly-compute' ? 'Edge execution' : 'Edge cache',network:provider === 'Fastly' ? 'IPv4' : 'Automatic IP family',
+  ...payload,variant:`HTTP/${version}`,backend:prefix === 'fastly-compute' ? 'At the edge' : 'Edge cache',network:provider === 'Fastly' ? 'IPv4' : 'IPv4 or IPv6',
   warmup:'No probe warmup',connection:'Fresh connection',note:'Runs every 10 minutes. The time includes opening the connection, but not the DNS lookup.',
 });
-add('fly-tigris-uncached-10kb','Tigris','Public object delivery','assets','Static asset delivery',{payloadBytes:10000,backend:'Global service endpoint; object placement unknown',network:'Automatic IP family; ICN forced IPv4',cache:'Cache behavior unverified'});
+add('fly-tigris-uncached-10kb','Tigris','Public object delivery','assets','Static file',{payloadBytes:10000,backend:'Global service endpoint; object placement unknown',network:'IPv4 or IPv6, only IPv4 from ICN',cache:'Caching unknown'});
 export const EXPERIMENTS: ReadonlyMap<string, Experiment> = new Map(entries.map(e=>[e.id,e]));
 export const experiment = (id: string) => EXPERIMENTS.get(id);
 export function experimentLabel(e: Experiment) {
   return [e.provider,e.service,e.operation,e.payloadBytes ? (e.payloadBytes === 1000000 ? '1 MB' : e.payloadBytes === 10000 ? '10 kB' : `${e.payloadBytes.toLocaleString('en-US')} B`) : e.payloadNote,
     e.plan ? `${e.plan} zone` : '', e.cache !== 'Not established' ? e.cache : '',
-    e.variant, e.connection === 'Fresh connection' ? 'Fresh connection' : '', e.note === 'New IP rollout' || e.note === 'Argo enabled' || e.note === 'Spectrum HTTPS' ? e.note : '',
+    e.variant, e.connection === 'Fresh connection' ? 'Fresh connection' : '',
     // What we couldn't confirm belongs in the details, not the name.
     e.access].filter(part => part && !/unverified|requires verification|not established/i.test(part)).join(' · ');
 }

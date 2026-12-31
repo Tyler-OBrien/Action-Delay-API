@@ -6,6 +6,8 @@
 .performance-explorer #compare-detail > :is(section,details) { margin-top: 1rem; padding-top: .75rem; }
 .performance-explorer :is(td,th) { overflow-wrap: anywhere; }
 .compare-swatch { width: 0.75rem; height: 0.75rem; border-radius: 2px; }
+/* Like its line in the chart: the ninth source has the first one's color again. */
+.compare-swatch.dashed { mask: repeating-linear-gradient(90deg, #000 0 3px, #0000 3px 4.5px); }
 .compare-results caption { caption-side: bottom; padding-top: 0.75rem; text-align: left; font-size: 0.8125rem; color: var(--gray-300); }
 .compare-method { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1.25rem 2rem; margin-top: 0.75rem; }
 .compare-method h3 { font-size: 0.875rem; font-weight: 600; }

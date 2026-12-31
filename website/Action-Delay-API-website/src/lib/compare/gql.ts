@@ -54,6 +54,17 @@ interface BuiltQuery {
   aliases: { alias: string; spec: CompareSeriesSpec }[];
 }
 
+const MINUTES_PER_DAY = 1440;
+const countsPerDay = (s: CompareSeriesSpec) => {
+  const family = findFamily(s.family);
+  return Boolean(family && findMetric(family, s.metric)?.perDay);
+};
+/** At most one point a day for counts per day. Under three days there would be no complete day to show, so those keep short points. */
+function chartPoints(spec: CompareSpec, s: CompareSeriesSpec): number {
+  const days = (Date.parse(spec.to) - Date.parse(spec.from)) / (MINUTES_PER_DAY * 60_000), points = spec.maxPoints ?? 500;
+  return countsPerDay(s) && days >= 3 ? Math.min(points, Math.ceil(days)) : points;
+}
+
 /** Bare identifier check. Belt and braces: these already come from the catalog. */
 const IDENT = /^[A-Za-z][A-Za-z0-9_]*$/;
 
@@ -94,7 +105,7 @@ export function buildQuery(spec: CompareSpec, maxPointsOverride?: Map<string, nu
     const args = [`from: $from`, `to: $to`];
 
     const mpVar = `mp${i}`;
-    variables[mpVar] = maxPointsOverride?.get(alias) ?? spec.maxPoints ?? 500;
+    variables[mpVar] = maxPointsOverride?.get(alias) ?? chartPoints(spec, s);
     varDefs.push(`$${mpVar}: Int`);
     args.push(`maxPoints: $${mpVar}`);
 
@@ -165,7 +176,7 @@ function defaultLabel(s: CompareSeriesSpec): string {
   const metricLabel = metric?.label ?? s.metric;
   const opLabel = OP_LABELS[s.op];
   // A count of errors reads as "Errors", not "Count of Errors".
-  return s.op === "count" ? metricLabel : `${opLabel} ${metricLabel}`;
+  return s.op === "count" || metric?.perDay ? metricLabel : `${opLabel} ${metricLabel}`;
 }
 
 /**
@@ -192,6 +203,7 @@ function toSeries(
   // plot them: they are not a reading of zero, and both the line and the median
   // are wrong if they stay.
   const dropZero = metric.zeroIsMissing === true;
+  const read = (p: Record<string, unknown>) => (p[field] == null ? NaN : Number(p[field]) * (metric.perDay ? MINUTES_PER_DAY : 1));
 
   const usable = (raw.points ?? []).filter((p) => {
     const t = Date.parse(String(p.time));
@@ -217,7 +229,7 @@ function toSeries(
         key: keyPrefix,
         label: s.label ?? defaultLabel(s),
         points: usable
-          .map((p) => ({ x: Date.parse(String(p.time)), y: (p[field] == null ? NaN : Number(p[field])) }))
+          .map((p) => ({ x: Date.parse(String(p.time)), y: read(p) }))
           .filter((p) => Number.isFinite(p.y) && !(dropZero && p.y === 0)),
       },
     ];
@@ -226,7 +238,7 @@ function toSeries(
   const byValue = new Map<string, SeriesPoint[]>((s.filters?.[s.groupBy] ?? []).map((v) => [v, []]));
   for (const p of usable) {
     const value = String(p[s.groupBy] ?? "");
-    const y = (p[field] == null ? NaN : Number(p[field]));
+    const y = read(p);
     if (!Number.isFinite(y)) continue;
     if (dropZero && y === 0) continue;
     const list = byValue.get(value) ?? [];

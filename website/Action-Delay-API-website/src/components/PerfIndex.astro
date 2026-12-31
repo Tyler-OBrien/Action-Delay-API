@@ -3,10 +3,11 @@
 // and the Markdown version get it too; the comparison above it is drawn in the browser.
 import type { Job } from '../../models/cloudflare/job';
 import { groupJobs } from '../data/jobCategories';
-import { discoveryHref, type DiscoveryEntry, type MetricChoices } from '../lib/compare/discovery';
+import { byTopic, discoveryHref, type DiscoveryEntry, type MetricChoices } from '../lib/compare/discovery';
 import { performanceLabel } from '../lib/compare/labels';
 import type { Preset } from '../lib/compare/presets';
 import { formatDuration } from '../lib/duration';
+import ComparisonList from './ComparisonList.astro';
 
 interface Props {
 	jobs: Job[];
@@ -17,6 +18,9 @@ interface Props {
 	curated: MetricChoices;
 }
 const { jobs, typical, comparisons, presets, curated } = Astro.props;
+
+const topics = byTopic(comparisons).map(({ name, entries }) => ({ name, entries: entries.map((entry) => ({ ...entry, href: discoveryHref(entry, presets, curated) })) }));
+const count = topics.reduce((sum, topic) => sum + topic.entries.length, 0);
 
 const groups = groupJobs(jobs, 'perf').map((group) => ({
 	name: group.name,
@@ -36,15 +40,16 @@ const groups = groupJobs(jobs, 'perf').map((group) => ({
 		/>
 	</div>
 	<details class="surface p-4" data-category>
-		<summary class="cursor-pointer font-semibold">Comparisons <span class="text-gray text-sm font-normal">({comparisons.length})</span></summary>
-		<ul class="comparisons mt-3">
-			{comparisons.map((entry) => (
-				<li data-search={entry.searchText}>
-					<a href={discoveryHref(entry, presets, curated)} data-comparison data-astro-prefetch="false">{entry.title}</a>
-					<small>{entry.description}</small>
-				</li>
+		<summary class="cursor-pointer font-semibold">Comparisons <span class="text-gray text-sm font-normal">({count})</span></summary>
+		<div class="stack gap-5 mt-3">
+			{topics.map((topic) => (
+				<div class="topic">
+					<h3 class="text-sm font-semibold mb-2">{topic.name}</h3>
+					<ComparisonList entries={topic.entries} />
+				</div>
 			))}
-		</ul>
+			<p class="text-sm">How long changes take to be live (DNS, purges, deploys, rules) is compared on the <a href="/delay/#comparisons">Delay page</a>.</p>
+		</div>
 	</details>
 	{groups.map((group) => (
 		<details class="surface p-4" data-category>
@@ -87,6 +92,6 @@ const groups = groupJobs(jobs, 'perf').map((group) => ({
 </script>
 
 <style>
-	.comparisons { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: 0.75rem 2rem; padding: 0; list-style: none; font-size: 0.875rem; }
-	.comparisons small { display: block; font-size: 0.75rem; color: var(--gray-300); }
+	/* The filter hides links one by one; a heading with none left goes too. */
+	.topic:not(:has(li:not([style*="none"]))) { display: none; }
 </style>

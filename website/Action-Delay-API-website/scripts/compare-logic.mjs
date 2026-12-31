@@ -34,7 +34,7 @@ assert.equal(highlights(facts(a,{...b,points:b.points.map(p=>({...p,x:p.x+100}))
 assert.equal(highlights(facts(b,{...b,label:'c'})).best.length,2);
 const presets = STORIES.flatMap(s=>s.presets.map(id=>({id,spec:{},label:id})));
 assert.equal(initialPreset(presets).id,STORIES[0].presets[0]);
-assert.equal(resolveStories(presets).length,4);
+assert.equal(resolveStories(presets).length,6);
 assert.equal(initialPreset([]),null);
 assert.equal(initialPreset(presets.slice(1)).id,STORIES[1].presets[0]);
 assert.equal(initialPreset([{id:'fallback'}]).id,'fallback');
@@ -45,6 +45,36 @@ assert.equal(result.series[0].sourceId,'fastly-compute-uncached-10kb');
 assert.equal(result.series[0].label,sourceLabel('perf',result.series[0].sourceId));
 const regional = buildQuery({...spec,series:[{...spec.series[0],groupBy:undefined,filters:{jobName:['x'],locationName:['y']},family:'perfLocations',metric:'responseLatency'}]});
 assert(!regional.query.split('points {')[1].includes('locationName'));
+const {roundTicks,logTicks}=await import('../src/lib/compare/scale.ts');
+const texts=(ticks)=>ticks.map(t=>t.text);
+assert.deepEqual(texts(roundTicks(27,'ms',6)),['0','5 ms','10 ms','15 ms','20 ms','25 ms','30 ms']);
+assert.deepEqual(texts(roundTicks(30,'ms',6)).at(-1),'30 ms','No empty step above a value that is a step itself');
+assert.deepEqual(texts(roundTicks(305000,'ms',6)),['0','1 min','2 min','3 min','4 min','5 min','6 min']);
+assert.deepEqual(texts(roundTicks(1300,'ms',4)),['0','0.5 s','1 s','1.5 s']);
+assert.deepEqual(texts(roundTicks(3*1048576,'kbps',4)),['0','1 GiB/s','2 GiB/s','3 GiB/s']);
+assert.deepEqual(texts(roundTicks(11000,'score',6)),['0','2,000','4,000','6,000','8,000','10,000','12,000']);
+assert.deepEqual(texts(roundTicks(3,'count',6,true)),['0','1','2','3'],'No half errors');
+assert.deepEqual(texts(roundTicks(0.03,'count',4)),['0','0.01','0.02','0.03'],'Averages can be small');
+assert.equal(roundTicks(0,'ms',4).length>1,true);
+for(const unit of ['ms','kb','kbps','score','iops','mhz','count']) for(const max of [0.4,3,17,999,1000,61000,5e6,9e7]) {
+ const ticks=roundTicks(max,unit,6);
+ assert.equal(ticks[0].value,0);assert(ticks.at(-1).value>=max*(1-1e-9)&&ticks.length<=7,`${unit} ${max}`);
+ assert.equal(new Set(texts(ticks)).size,ticks.length,`${unit} ${max}: every step has its own text`);
+}
+assert.deepEqual(texts(logTicks(20,90000,'ms')),['100 ms','1 s','10 s','1 min']);
+assert.deepEqual(texts(logTicks(500,40000,'ms')),['500 ms','1 s','2 s','5 s','10 s','30 s']);
+
+const {p90Spec,runP90}=await import('../src/lib/compare/p90.ts');
+const day=(n)=>new Date(Date.UTC(2026,0,1+n)).toISOString();
+const p90From={from:day(0),to:day(5),series:[{family:'perfLocations',metric:'responseLatency',op:'median',groupBy:'jobName',filters:{jobName:['a','b','missing']}}]};
+let asked;
+const p90s=await runP90(p90From,'mock',async(_url,init)=>{asked=JSON.parse(init.body);return new Response(JSON.stringify({data:{s0:{tier:'h12',intervalMinutes:1440,points:[[0,'a',20],[1,'a',900],[2,'a',22],[0,'b',50]].map(([n,jobName,p90ResponseLatency])=>({time:day(n),jobName,p90ResponseLatency}))}}}));});
+assert(asked.query.includes('p90ResponseLatency')&&!asked.query.includes('median'));assert.equal(asked.variables.mp0,8);
+assert.deepEqual([...p90s],[['s0:a',22],['s0:b',50]],'One bad day does not set it, and a test without readings has none');
+assert.equal((await runP90(p90From,'mock',async()=>{throw new Error('down');})).size,0,'The comparison still shows without it');
+assert.equal(p90Spec({...p90From,series:[{...p90From.series[0],op:'avg'}]}),null);
+assert.equal(p90Spec({...p90From,series:[{family:'yabs',metric:'geekbenchmulti',op:'median',groupBy:'source',filters:{source:['pages']}}]}),null,'A score has no slow end');
+assert.equal(p90Spec({...p90From,series:[{family:'websocketMonitoringMinute',metric:'medping',op:'median',groupBy:'source',filters:{source:['Bunny']}}]}),null);
 console.log('Compare logic checks passed.');
 
 // Measurement purpose and sparse lifetime reports.
@@ -62,7 +92,7 @@ assert(delayPresets.find(p=>p.id==='delay-cron').description.includes('once per 
 assert(sourceLabel('workersDelay','cron').includes('once-per-minute'));
 assert.equal(resolveTopics(delayPresets)[0].id,'propagation');
 assert.equal(resolveTopics(delayPresets).flatMap(t=>t.options).length,delayPresets.length);
-assert.equal(STORIES[2].presets[0],'ws-stability');
+assert.equal(STORIES.find(s=>s.id==='websockets').presets[0],'ws-stability');
 const lifetimeSpec = {from:'2026-08-01T06:00:00Z',to:'2026-08-04T12:00:00Z',series:[{family:'websocketMonitoring',metric:'duration',op:'median',groupBy:'source',filters:{source:['A','B','missing']}}]};
 assert(isLifetime(lifetimeSpec));
 const fakeLifetime = async (_url, init) => {
@@ -123,7 +153,7 @@ const jobs = [
 const axisPresets = buildPresets({delayJobs:[],perfJobs:jobs,aiJobs:[],locationsByRegion:new Map()});
 const payload = axisPresets.find(p=>p.breakdown==='Payload sizes');
 assert.deepEqual(payload.spec.series[0].filters.jobName.sort(),['cloudflare-kv-uncached-100b','cloudflare-kv-uncached-10kb','cloudflare-kv-uncached-1mb'].sort());
-assert(payload.description.includes('60-second cache TTL'));
+assert(payload.description.includes('60 seconds'));
 for (const p of axisPresets.filter(p=>p.breakdown==='Regions')) {
  assert.equal(p.spec.series.length,3);
  assert(p.spec.series.every(s=>s.family==='perfLocations' && s.filters.locationName.length>0 && !s.groupBy));
@@ -202,6 +232,12 @@ assert(experiment('cloudflare-r2-uploadanddownload-enam-worker-10kb').note.inclu
 assert.deepEqual(sharedProbes(['aws-storage-enam-upload-10kb','xenyth-os-iad-upload-10kb']),PROBES.enam);
 assert.deepEqual(sharedProbes(['aws-storage-enam-upload-10kb','backblaze-b2-wnam-upload-10kb']),[]);
 assert.deepEqual(sharedProbes(['unknown']),[]);
+for(const op of ['download','upload']) {
+ const ashburn=experimentSpec(EXPERIMENT_COMPARISONS.find(c=>c.id===`perf-object-storage-${op}-iad-10kb`),null).series[0].filters;
+ assert.deepEqual(ashburn.locationName,['IAD']);assert(ashburn.jobName.includes(`fly-tigris-${op}-10kb`));
+ const east=experimentSpec(EXPERIMENT_COMPARISONS.find(c=>c.id===`perf-variant-object-storage-${op}-enam-10kb`),null).series[0].filters;
+ assert.equal(east.locationName.length,6,'Tigris does not narrow US East to one location');
+}
 assert.equal(sharedProbes(['cloudflare-worker-uncached-10kb','fastly-compute-uncached-10kb']),null);
 const allPresets = buildPresets({delayJobs:[],perfJobs:[...EXPERIMENTS.keys(),'new-worker-uncached-10kb'].map(internalJobName=>({internalJobName,jobName:internalJobName})),aiJobs:[],locationsByRegion:new Map()});
 assert(allPresets.every(p=>!p.spec.series.flatMap(s=>s.filters.jobName).includes('new-worker-uncached-10kb')));
@@ -254,7 +290,8 @@ assert(!emptySettings.shared.some(d=>['cache','backend'].includes(d.key)));
 assert.equal(emptySettings.sources[0].note,'');
 const mixedPresentation=comparisonPresentation([simpleSource,{sourceId:'unknown',label:'Unknown'}]);
 assert.equal(mixedPresentation.shared.length,0);
-assert.equal(mixedPresentation.sources[1].note,'Experiment metadata unavailable.');
+assert.equal(mixedPresentation.sources[1].note,'No details recorded.');
+assert(comparisonPresentation([{sourceId:'awswaf',label:'AWS WAF'}]).sources[0].note.includes('every 30 minutes'),'Delay jobs say what they do');
 const normalizedProbes=comparisonPresentation([{...simpleSource,observationScope:'perfLocations:iad,ord'},{...simpleSource,sourceId:'b',observationScope:'perfLocations:ORD,IAD'}]);
 assert(normalizedProbes.shared.some(d=>d.key==='probes'));
 const cacheLabels=present(['cloudflare-r2-cached-10kb','cloudflare-r2-uncached-10kb']).sources.map(s=>s.label);
@@ -307,7 +344,8 @@ console.log('Performance routes and URL state checks passed.');
 
 const featuredDelivery=allPresets.find(p=>p.id==='featured-static-delivery');
 const featuredApps=allPresets.find(p=>p.id==='featured-hosted-applications');
-assert.equal(initialPreset(allPresets).id,featuredDelivery.id);
+assert.equal(initialPreset(allPresets).id,'perf-static-cdns');
+assert(STORIES.filter(s=>['delivery','applications','storage','databases'].includes(s.id)).every(s=>s.presets.every(id=>allPresets.some(p=>p.id===id))),'Every choice of a card exists');
 assert.equal(featuredDelivery.spec.series[0].filters.jobName.length,8);
 assert(featuredDelivery.spec.series[0].filters.jobName.includes('cloudflare-r2-uncached-10kb'));
 assert(featuredDelivery.spec.series[0].filters.jobName.includes('cloudflare-kv-cached-10kb'));
@@ -343,7 +381,7 @@ const discovery=resolveDiscovery(navigationPresets,urlMetrics);
 assert.equal(new Set(discovery.map(e=>e.key)).size,discovery.length);
 assert.equal(discovery.filter(e=>e.curated).length,13);
 assert(navigationPresets.every(p=>discovery.some(e=>e.preset.id===p.id)));
-assert.equal(discovery.find(e=>e.preset.id==='perf-static-delivery').title,'Additional static delivery paths');
+assert.equal(new Set(discovery.map(e=>e.title)).size,discovery.length,'No two comparisons share a name');
 assert.equal(resolveDiscovery([],[]).length,0);
 assert(!resolveDiscovery(navigationPresets,[]).some(e=>e.preset.id==='yabs-ci-runners'&&e.metric==='geekbenchsingle'));
 const singleCore=discovery.find(e=>e.preset.id==='yabs-ci-runners'&&e.metric==='geekbenchsingle');
@@ -352,7 +390,17 @@ assert.equal(shortcut.spec.series[0].metric,'geekbenchsingle');
 assert.equal(shortcut.hours,4320);
 assert(singleCore.searchText.includes('blacksmith'));
 assert(discovery.some(e=>e.metric==='speedrw'&&e.searchText.includes('disk throughput')));
-assert.equal(discoveryHref(discovery.find(e=>e.preset.id==='featured-static-delivery'),navigationPresets,urlMetrics),'/perf/');
+assert.equal(discoveryHref(discovery.find(e=>e.preset.id==='perf-static-cdns'),navigationPresets,urlMetrics),'/perf/');
+// The view the page used to open with keeps working from old links.
+assert.equal(discoveryHref(discovery.find(e=>e.preset.id==='featured-static-delivery'),navigationPresets,urlMetrics),'/perf/?view=featured-static-delivery');
+assert.equal(parseView(new URLSearchParams('view=featured-static-delivery'),navigationPresets,urlMetrics,now).presetId,'featured-static-delivery');
+const {byTopic,delayComparisons}=await import('../src/lib/compare/discovery.ts');
+const listed=byTopic(discovery).flatMap(g=>g.entries),changes=discovery.filter(e=>e.preset.topic==='propagation');
+assert(changes.length>0 && listed.length===discovery.length-changes.length,'Every comparison is on one of the two pages');
+assert(!listed.some(e=>e.preset.topic==='propagation'));
+const onDelay=delayComparisons();
+assert(changes.every(e=>onDelay.some(d=>d.id===e.preset.id)));
+assert(['propagation-dns','propagation-purge','delay-cron','region-worker'].every(id=>onDelay.some(d=>d.id===id && d.href===`/perf/?view=${id}`)));
 assert.equal(discoveryKey('yabs-ci-runners','geekbenchmulti'),'yabs-ci-runners:geekbenchmulti');
 console.log('Discovery coverage, search text, metric shortcuts and canonical URLs passed.');
 
@@ -383,7 +431,7 @@ assert.equal(buildQueueNote('startdelay',['workersbuilds'],'2026-12-30T23:00:00Z
 assert(benchmarkMetricNote('geekbenchmulti').includes('Geekbench 6'));
 assert(BENCHMARK_METHOD.join(' ').includes('disables iperf'));
 const ciPresentation=comparisonPresentation(['pages','githubactions','blacksmith','cfcontainers'].map(sourceId=>({sourceId,label:sourceLabel('yabs',sourceId),...measurement('yabs','geekbenchmulti','median',sourceId)})));
-assert(!ciPresentation.sources.some(s=>s.note.includes('Experiment metadata unavailable')));
+assert(!ciPresentation.sources.some(s=>s.note.includes('No details recorded')));
 assert(ciPresentation.sources[2].details.some(d=>d.key==='cadence'&&d.value==='Every 6 hours'));
 assert(ciPresentation.sources[3].details.some(d=>d.value.includes('12,000 MB')));
 const startSpec={from:'2026-08-01T00:00:00Z',to:'2026-08-02T00:00:00Z',series:[{family:'yabs',metric:'startdelay',op:'median',groupBy:'source',filters:{source:['cfcontainers','githubactions']}}]};
@@ -438,6 +486,16 @@ assert(measurement('websocketMonitoring','duration','median','Bunny').measuremen
   const byLoc=curatedSpec(ids.get('ws-by-location'),avail,0,Date.parse('2026-12-01T00:00:00Z'));
   assert.equal(byLoc.series[0].groupBy,'location');assert.equal(byLoc.series[0].filters.location.length,6);assert.deepEqual(byLoc.series[0].filters.source,['Cloudflare']);
   for(const id of ['ws-hibernation','ws-free-vs-paid','ws-cdn-vs-direct','ws-by-location','ws-reliability']) assert.deepEqual(validateSpec(curatedSpec(ids.get(id),null,0,Date.parse('2026-12-01T00:00:00Z')),Date.parse('2026-12-01T00:00:00Z')).errors??[],[],id);
+}
+{
+  // Drops are rare: whole days, and the average minute times the minutes in a day. validateSpec fills in 500 points, which must not win.
+  const day=86400e3,to=Date.parse('2026-12-31T00:00:00Z'),spec=validateSpec(curatedSpec(CURATED.find(c=>c.id==='ws-reliability'),null,0,to),to).spec;
+  assert.equal(spec.maxPoints,500);assert.deepEqual(Object.values(buildQuery(spec).variables).filter(v=>typeof v==='number'),[30]);
+  assert(Object.values(buildQuery({...spec,from:new Date(to-day).toISOString()}).variables).includes(500),'Under three days keeps short points');
+  const reply=async()=>new Response(JSON.stringify({data:{s0:{tier:'d1',intervalMinutes:1440,points:[5,6,7].map(d=>({time:new Date(to-d*day).toISOString(),source:'Bunny',avgPingslost:2/1440}))}}}));
+  const bunny=(await runCompare(spec,'mock',reply)).series.find(s=>s.sourceId==='Bunny');
+  assert.deepEqual(bunny.points.map(p=>Math.round(p.y*1e6)/1e6),[2,2,2],'Two lost pings a day');
+  assert(!curatedMetrics().find(c=>c.id==='ws-reliability').metrics.some(m=>m.metric==='connectfailures'));
 }
 assert.equal(endingLabel('EndpointUnavailable'),'Endpoint unavailable');assert.equal(endingLabel('NewCode'),'New Code');
 const endSpec={from:'2026-09-01T00:15:00Z',to:'2026-09-02T00:15:00Z',series:[{family:'websocketMonitoring',metric:'duration',op:'median',groupBy:'source',filters:{source:['Bunny'],closecode:['Empty']}}]};

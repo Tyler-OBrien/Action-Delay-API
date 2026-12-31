@@ -63,6 +63,12 @@ export interface MetricDef {
    * contributing to a nonzero aggregate.
    */
   zeroIsMissing?: boolean;
+  /**
+   * The table has one row a minute, and what this counts is rare: most minutes, and most chart points of an hour or
+   * two, have none, so a typical value would be 0 for everything. gql.ts asks for whole days instead and shows the
+   * average row times the minutes in a day.
+   */
+  perDay?: true;
 }
 
 export interface DimensionDef {
@@ -269,9 +275,9 @@ export const FAMILIES: FamilyDef[] = [
       { id: "medping", label: "Ping", unit: "ms", direction: "lower", fields: fullOps("medping"), zeroIsMissing: true },
       { id: "p90ping", label: "Ping (p90)", unit: "ms", direction: "lower", fields: fullOps("p90ping"), zeroIsMissing: true },
       { id: "maxping", label: "Ping (max)", unit: "ms", direction: "lower", fields: fullOps("maxping"), zeroIsMissing: true },
-      { id: "pingslost", label: "Lost Pings", unit: "count", direction: "lower", fields: fullOps("pingslost") },
-      { id: "connectfailures", label: "Failed Connections", unit: "count", direction: "lower", fields: fullOps("connectfailures") },
-      { id: "sessionsended", label: "Connections Ended", unit: "count", direction: "lower", fields: fullOps("sessionsended") },
+      { id: "pingslost", label: "Lost Pings per Day", unit: "count", direction: "lower", fields: { avg: "avgPingslost" }, perDay: true },
+      { id: "connectfailures", label: "Failed Connections per Day", unit: "count", direction: "lower", fields: { avg: "avgConnectfailures" }, perDay: true },
+      { id: "sessionsended", label: "Connections Ended per Day", unit: "count", direction: "lower", fields: { avg: "avgSessionsended" }, perDay: true },
       { id: "connections", label: "Open Connections", unit: "count", direction: "neutral", fields: fullOps("connections") },
     ],
     dimensions: [

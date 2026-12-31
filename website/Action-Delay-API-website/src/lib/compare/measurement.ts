@@ -22,6 +22,7 @@ export function measurement(family: string, metric: string, op: string, sourceId
   if (family === 'websocketMonitoring' || family === 'websocketMonitoringMinute') {
     purpose = metric;
     if (metric === 'duration') { ranking = false; context = LIFETIME_CONTEXT; }
+    if (op === 'avg' && /^(pingslost|connectfailures|sessionsended)$/.test(metric)) context = 'Each chart point is one day at one monitoring location, averaged over the locations. The typical value is the middle one of those days.';
     context += ' ' + WEBSOCKET_CUTOVER;
   } else if (family === 'yabs') {
     purpose = 'hardware-benchmark';

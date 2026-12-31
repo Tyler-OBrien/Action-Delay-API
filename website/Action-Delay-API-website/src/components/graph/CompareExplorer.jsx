@@ -7,11 +7,12 @@ import { parseView, serializeView } from '../../lib/compare/urlState';
 import { comparisonPresentation, limitedBenchmarkHistory } from '../../lib/compare/presentation';
 import { isLifetime } from '../../lib/compare/lifetime';
 import { LIFETIME_CONTEXT } from '../../lib/compare/measurement';
+import { PROPAGATION_JOBS } from '../../lib/compare/propagation';
 import { resolveStories, resolveTopics, storyIsActive } from '../../lib/compare/stories';
 import { sourceLabel } from '../../lib/compare/labels';
 import { highlights } from '../../lib/compare/facts';
 import { formatValue, rawValue } from '../../lib/compare/scale';
-import { compareColor } from './chartTheme';
+import { colorRepeats, compareColor } from './chartTheme';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import CompareGraph from './CompareGraph';
 import LifetimeResults from './LifetimeResults';
@@ -251,27 +252,28 @@ const CompareExplorer = (props) => {
   const activeRange = hours;
   const activePreset = presets.find(p => p.id === activePresetId);
   const topic = topics.find(t => t.id === activePreset?.topic);
+  const story = stories.find(s => storyIsActive(s, activePreset));
   const lifetime = isLifetime(spec);
   const benchmarkView=spec?.series?.every(s=>s.family==='yabs');
   const queueNote=benchmarkView && result ? buildQueueNote(spec.series[0]?.metric,(result.series??[]).map(s=>s.sourceId),spec.from,spec.to) : '';
   const display = useMemo(() => comparisonPresentation(result?.facts?.series ?? []), [result]);
-  // The chart's legend gets the table's short names; the full ones are under "How each was tested".
+  // The chart gets the table's short names; the full ones are under "How each was tested".
   const chartSeries = useMemo(() => {
     const short = new Map((result?.facts?.series ?? []).map((s, i) => [`${s.sourceId}|${s.label}`, display.sources[i].label]));
     return (result?.series ?? []).map((s) => ({ ...s, label: short.get(`${s.sourceId}|${s.label}`) ?? s.label }));
   }, [result, display]);
-  const context = lifetime ? LIFETIME_CONTEXT : benchmarkView ? [...new Set(result?.facts?.series.map(s=>s.metricContext).filter(Boolean)??[])].join(' ') : result?.series?.some(s => s.experiment) ? 'Response-time summaries use successful probe measurements. Typical values summarize plotted time points; see experiment details for configured coverage and backend placement.' : [...new Set(result?.facts?.series.map(s => s.measurementContext).filter(Boolean) ?? [])].join(' ');
+  const context = lifetime ? LIFETIME_CONTEXT : benchmarkView ? [...new Set(result?.facts?.series.map(s=>s.metricContext).filter(Boolean)??[])].join(' ') : result?.series?.every(s => s.experiment || PROPAGATION_JOBS[s.sourceId]) ? 'The typical value is the middle of the points in the chart. Only measurements that worked count.' : [...new Set(result?.facts?.series.map(s => s.measurementContext).filter(Boolean) ?? [])].join(' ');
 
 
   return (
     <div className="performance-explorer w-full">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 mb-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-2 mb-4">
         {stories.map(story => <button type="button" key={story.id}
           aria-pressed={storyIsActive(story, activePreset)}
           onClick={() => applyPreset(story.options[0])}
           className={`text-left p-3 rounded-lg border ${storyIsActive(story, activePreset) ? 'border-blue-500 bg-blue-50 dark:bg-blue-950' : 'border-gray-300 dark:border-gray-600'}`}>
-          <span className="block font-semibold mb-1">{story.title}</span>
-          <span className="block text-sm">{story.question}</span>
+          <span className="block font-semibold">{story.title}</span>
+          <span className="hidden sm:block text-sm mt-1">{story.question}</span>
         </button>)}
       </div>
       <section id="compare-detail" className="surface p-3 sm:p-5" aria-busy={isLoading}>
@@ -284,6 +286,16 @@ const CompareExplorer = (props) => {
       {/* Range */}
       {spec && (
         <div className="flex flex-wrap items-center gap-2 mb-4">
+          {story?.options.length > 1 && (
+            <select
+              aria-label={`${story.title} comparison`}
+              value={activePresetId}
+              onChange={(e) => applyPreset(story.options.find((p) => p.id === e.target.value))}
+              className={SELECT_CLASS}
+            >
+              {story.options.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </select>
+          )}
           <select
             aria-label="Time range"
             value={activeRange ?? ''}
@@ -342,7 +354,7 @@ const CompareExplorer = (props) => {
       </details> : <>
         <h3 className="text-sm font-medium mt-6 mb-2">How it changed over time</h3>
         {queueNote && <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">{queueNote}</p>}
-        <CompareGraph series={chartSeries} isLoading={isLoading} onZoom={onZoom} />
+        <CompareGraph series={chartSeries} legend={false} isLoading={isLoading} onZoom={onZoom} />
       </>)}
 
       {!isLoading && !lifetime && result?.facts?.series?.length > 0 && <Method rows={result.facts.series} display={display} />}
@@ -588,43 +600,38 @@ const ManualBuilder = (props) => {
 
 // --- Facts ------------------------------------------------------------------
 
-const FactsTable = ({ facts }) => (
-  <div className="mt-6 overflow-x-auto">
+const FactsTable = ({ facts }) => {
+  const withP90 = hasP90(facts.series);
+  return <div className="mt-6 overflow-x-auto">
     <table className="w-full text-sm">
       <thead>
         <tr className="text-left text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
           <th className="py-2 pr-4 font-medium">Series</th>
           <th className="py-2 pr-4 font-medium">Typical value</th>
-          <th className="py-2 pr-4 font-medium">Min</th>
-          <th className="py-2 pr-4 font-medium">Max</th>
-          <th className="py-2 pr-4 font-medium">p10–p90</th>
-          <th className="py-2 pr-4 font-medium">Trend</th>
+          {withP90 && <th className="py-2 pr-4 font-medium">p90</th>}
+          <th className="py-2 pr-4 font-medium">Lowest point</th>
+          <th className="py-2 pr-4 font-medium">Highest point</th>
           <th className="py-2 font-medium">Chart points</th>
         </tr>
       </thead>
       <tbody>
         {(highlights(facts)?.ranked ?? facts.series.map((s, index) => ({ ...s, index }))).map((s) => (
           <tr key={s.label} className="border-b border-gray-100 dark:border-gray-800">
-            <td className="py-2 pr-4"><span className="inline-block w-3 h-3 rounded-xs mr-2" style={{ backgroundColor: compareColor(s.label, s.index) }} /><CompareTooltip label={s.sourceId}>{s.label}</CompareTooltip></td>
+            <td className="py-2 pr-4"><span className={`compare-swatch inline-block mr-2 ${colorRepeats(s.label, s.index) ? 'dashed' : ''}`} style={{ backgroundColor: compareColor(s.label, s.index) }} /><CompareTooltip label={s.sourceId}>{s.label}</CompareTooltip></td>
             <td className="py-2 pr-4"><Value value={s.typical} unit={s.unit} /></td>
+            {withP90 && <td className="py-2 pr-4"><Value value={s.readingsP90} unit={s.unit} /></td>}
             <td className="py-2 pr-4"><Value value={s.min} unit={s.unit} /></td>
             <td className="py-2 pr-4"><Value value={s.max} unit={s.unit} /></td>
-            <td className="py-2 pr-4">
-              <Value value={s.p10} unit={s.unit} /> – <Value value={s.p90} unit={s.unit} />
-            </td>
-            <td className="py-2 pr-4">
-              {s.trendPercent === null ? '—' : `${s.trendPercent > 0 ? '+' : ''}${s.trendPercent}%`}
-            </td>
             <td className="py-2">{s.buckets}</td>
           </tr>
         ))}
       </tbody>
     </table>
     <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-      Each chart point summarizes readings over a period of time. “Typical value” is the median of those displayed values, not the median of individual runs.
+      Each point in the chart is the {facts.series.some((s) => s.comparisonKey.includes(':avg:')) ? 'average' : 'median'} of the readings in that period. The typical value is the middle one of those points{withP90 && ', and p90 is worked out from the readings themselves'}.
     </p>
-  </div>
-);
+  </div>;
+};
 
 function Value({ value, unit }) {
   return <CompareTooltip label={rawValue(value,unit)}>{formatValue(value,unit)}</CompareTooltip>;
@@ -633,7 +640,7 @@ function ExperimentFields({ fields }) {
   const workloadKeys=new Set(['operation','payload','access','backend','cache','probes']);
   const preparationKeys=new Set(['warmup','connection','network','requests']);
   const groups=fields.some(d=>workloadKeys.has(d.key)||preparationKeys.has(d.key))
-    ? [['Measured operation',fields.filter(d=>workloadKeys.has(d.key))],['Preparation',fields.filter(d=>preparationKeys.has(d.key))],['Configuration',fields.filter(d=>!workloadKeys.has(d.key)&&!preparationKeys.has(d.key))]]
+    ? [['What is measured',fields.filter(d=>workloadKeys.has(d.key))],['How it is asked',fields.filter(d=>preparationKeys.has(d.key))],['Settings',fields.filter(d=>!workloadKeys.has(d.key)&&!preparationKeys.has(d.key))]]
     : [['',fields]];
   return <>{groups.filter(([,rows])=>rows.length).map(([group,rows])=><div key={group} className="mt-2">
     {group && <p className="font-semibold mb-1">{group}</p>}
@@ -647,23 +654,26 @@ function ExperimentFields({ fields }) {
 const ranked = (rows) => rows.map((s, index) => ({ ...s, index })).sort((a, b) =>
   (a.typical === null) - (b.typical === null) || (a.typical - b.typical) * (a.direction === 'lower' ? 1 : -1));
 
+const hasP90 = (rows) => rows.some((s) => s.readingsP90 != null);
+
 function Results({ result, display }) {
   const facts = result.facts?.series ?? [];
   if (!facts.length) return <p className="my-5 text-sm">No reports in this window.</p>;
   const rows = ranked(facts), longest = Math.max(...rows.map((s) => s.typical ?? 0)) || 1;
   const better = { lower: 'lower is better', higher: 'higher is better' }[rows[0].direction];
-  const alike = new Set(rows.map((s) => s.comparisonKey)).size === 1;
+  const alike = new Set(rows.map((s) => s.comparisonKey)).size === 1, withP90 = hasP90(rows);
   return <table className="bar-table compare-results my-4">
     <thead><tr>
       <th scope="col">Source</th>
-      <th scope="col" className="bar-cell">Typical value{better && `, ${better}`}</th>
+      <th scope="col" className="bar-cell">Typical{better && `, ${better}`}</th>
+      {withP90 && <th scope="col">p90</th>}
     </tr></thead>
     <tbody>{rows.map((s) => {
       const line = result.series.findIndex((l) => l.sourceId === s.sourceId && l.label === s.label);
-      const color = compareColor(s.label, line < 0 ? s.index : line), name = display.sources[s.index].label;
+      const place = line < 0 ? s.index : line, color = compareColor(s.label, place), name = display.sources[s.index].label;
       return <tr key={`${s.sourceId}:${s.index}`} data-source-id={s.sourceId}>
         <th scope="row"><div className="bar-name">
-          <span className="compare-swatch" style={{ backgroundColor: color }} />
+          <span className={`compare-swatch ${colorRepeats(s.label, place) ? 'dashed' : ''}`} style={{ backgroundColor: color }} />
           {s.experiment ? <a href={`/perf/${s.sourceId}/`} title={s.label}>{name}</a> : <CompareTooltip label={`${s.label} — ${s.sourceId}`}>{name}</CompareTooltip>}
           {limitedBenchmarkHistory(s) && <small>Limited history</small>}
         </div></th>
@@ -671,9 +681,13 @@ function Results({ result, display }) {
           <span className="bar">{s.typical > 0 && <span style={{ width: `${(s.typical / longest) * 100}%`, '--bar': color }} />}</span>
           <strong><Value value={s.typical} unit={s.unit} /></strong>
         </div></td>
+        {withP90 && <td><Value value={s.readingsP90} unit={s.unit} /></td>}
       </tr>;
     })}</tbody>
-    {!alike && <caption>These aren't measured alike, so read the order as a guide rather than a ranking.</caption>}
+    {(withP90 || !alike) && <caption>
+      {withP90 && 'p90: 9 out of 10 took this long or less. '}
+      {!alike && "These aren't measured alike, so read the order as a guide rather than a ranking."}
+    </caption>}
   </table>;
 }
 

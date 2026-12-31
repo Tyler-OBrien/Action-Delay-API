@@ -204,3 +204,7 @@ export function compareColor(label, index = 0) {
   if (REGION_COLORS[code]) return REGION_COLORS[code];
   return COMPARE_COLORS[index % COMPARE_COLORS.length];
 }
+
+/** The colors have started over, so this line is dashed to tell it from the first one with its color. Regions have fixed colors. */
+export const colorRepeats = (label, index = 0) =>
+  index >= COMPARE_COLORS.length && compareColor(label, 0) === COMPARE_COLORS[0] && compareColor(label, 1) === COMPARE_COLORS[1];

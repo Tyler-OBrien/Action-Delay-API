@@ -51,6 +51,42 @@ export function useLogScale(series: PlottedSeries[]): boolean {
   return seriesSpread(series) > LOG_SPREAD_THRESHOLD;
 }
 
+export interface Tick { value: number; text: string }
+
+const MS_STEPS: [number, string][] = [[3600000, 'h'], [60000, 'min'], [1000, 's'], [1, 'ms']];
+const KB_STEPS: [number, string][] = [[1024 * 1024, 'GiB'], [1024, 'MiB'], [1, 'KiB']];
+
+/** The unit an axis up to `max` is written in, and how much of it is 1. */
+function axisUnit(max: number, unit?: string): [number, string] {
+  const fits = ([size]: [number, string]) => max >= size;
+  if (unit === 'ms') return MS_STEPS.find(fits) ?? [1, 'ms'];
+  if (unit === 'kb') return KB_STEPS.find(fits) ?? [1, 'KiB'];
+  if (unit === 'kbps') { const [size, name] = KB_STEPS.find(fits) ?? [1, 'KiB']; return [size, `${name}/s`]; }
+  return [1, (UNIT_SUFFIX[unit ?? ''] ?? '').trim()];
+}
+const tick = (value: number, size: number, name: string): Tick =>
+  ({ value, text: value === 0 ? '0' : `${(value / size).toLocaleString('en-US', { maximumFractionDigits: 3 })} ${name}`.trim() });
+
+/** Round values from 0 to just past `max`, in at most `count` steps. `whole` is for things that can't be halved. */
+export function roundTicks(max: number, unit: string | undefined, count: number, whole = false): Tick[] {
+  const [size, name] = axisUnit(max, unit);
+  const top = max > 0 ? max / size : 1, rough = top / count, power = 10 ** Math.floor(Math.log10(rough));
+  let step = [1, 2, 2.5, 5, 10].map((n) => n * power).find((n) => n >= rough * (1 - 1e-9))!;
+  if (whole) step = Math.max(1, Math.ceil(step));
+  // The small part is for steps like 0.1, which don't add up exactly.
+  const steps = Math.max(1, Math.ceil(top / step - 1e-9));
+  return Array.from({ length: steps + 1 }, (_, i) => tick(Number((i * step).toPrecision(12)) * size, size, name));
+}
+
+/** For a log axis, where 0 doesn't exist: 10 ms, 100 ms, 1 s, 10 s, 1 min and so on, with values between when that leaves too few. */
+export function logTicks(min: number, max: number, unit?: string): Tick[] {
+  const minutes = [1, 10, 60, 600].map((n) => n * 60000);
+  const tens = unit === 'ms' ? [1, 10, 100, 1000, 10000, ...minutes] : Array.from({ length: 13 }, (_, i) => 10 ** (i - 3));
+  const between = tens.flatMap((n) => (unit === 'ms' && n >= 10000 ? (n === 10000 ? [n, n * 3] : [n, n * 2, n * 5]) : [n, n * 2, n * 5]));
+  const inside = (list: number[]) => list.filter((n) => n >= min / 1.3 && n <= max * 1.3);
+  return (inside(tens).length > 2 ? inside(tens) : inside(between)).map((n) => tick(n, ...axisUnit(n, unit)));
+}
+
 export function formatMs(ms: number): string {
   if (typeof ms !== "number" || !Number.isFinite(ms)) return String(ms);
   if (ms < 1000) return ms.toFixed(0) + " ms";

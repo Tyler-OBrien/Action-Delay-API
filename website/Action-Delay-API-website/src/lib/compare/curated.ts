@@ -60,8 +60,8 @@ export const CURATED: CuratedSet[] = [
     group: "Server Benchmarks",
     label: "CI build runners",
     description:
-      "The machines behind Pages, Workers Builds, GitHub Actions, Blacksmith and Cloudflare Containers. " +
-      "Compare CPU scores, disk performance and startup timing across build environments.",
+      "The machines behind Pages, Workers Builds, GitHub Actions, Blacksmith and Cloudflare Containers: " +
+      "their processors, disks and how long they take to start.",
     family: "yabs",
     dimension: "source",
     // No workersbuildsfree: its builds fail, so it has sent nothing since before July 2026.
@@ -76,16 +76,16 @@ export const CURATED: CuratedSet[] = [
       { metric: "disk", op: "median", label: "Disk size" },
       { metric: "speedrw", op: "median", label: "4 KiB random read/write throughput" },
       { metric: "iorw", op: "median", label: "4 KiB random read/write IOPS" },
-      { metric: "startdelay", op: "median", label: "Trigger to benchmark-script start" },
+      { metric: "startdelay", op: "median", label: "Time until the build starts" },
     ],
     days: 180,
   },
   {
     id: "ws-hibernation",
     group: "WebSocket",
-    label: "Hibernation vs standard",
+    label: "WebSockets: hibernation or standard",
     description:
-      "Recorded ping for hibernating and standard Durable Object WebSockets in western and eastern Europe. This measures neither billing cost nor isolated wake-up latency.",
+      "Ping of hibernating and standard Durable Object WebSockets in Western and Eastern Europe. It isn't the time an object takes to wake up.",
     family: "websocketMonitoringMinute",
     dimension: "source",
     filters: { location: ["AMS"] },
@@ -101,9 +101,9 @@ export const CURATED: CuratedSet[] = [
   {
     id: "ws-free-vs-paid",
     group: "WebSocket",
-    label: "Free vs paid",
+    label: "WebSockets: free or paid",
     description:
-      "How does Durable Object WebSocket ping compare between free and paid plans?",
+      "Ping of Durable Object WebSockets on the free and the paid plan.",
     family: "websocketMonitoringMinute",
     dimension: "source",
     filters: { location: ["AMS"] },
@@ -135,7 +135,7 @@ export const CURATED: CuratedSet[] = [
   {
     id: "ws-cdn-vs-direct",
     group: "WebSocket",
-    label: "CDN vs direct",
+    label: "WebSockets: CDN or direct",
     description:
       "Round trip from Amsterdam to the same origin, through each CDN and straight to it. The gap to the direct line is what each path adds.",
     family: "websocketMonitoringMinute",
@@ -151,7 +151,7 @@ export const CURATED: CuratedSet[] = [
   {
     id: "ws-by-location",
     group: "WebSocket",
-    label: "Cloudflare by location",
+    label: "WebSockets: Cloudflare by location",
     description: "Round trip through Cloudflare from each monitoring location.",
     family: "websocketMonitoringMinute",
     dimension: "location",
@@ -164,15 +164,15 @@ export const CURATED: CuratedSet[] = [
   {
     id: "ws-reliability",
     group: "WebSocket",
-    label: "Reliability",
-    description: "Lost pings, failed connections and ended connections per path, averaged per minute across every monitoring location.",
+    label: "WebSockets: reliability",
+    description: "Pings that got no answer and connections that ended on a typical day, at each monitoring location. A location keeps three connections open on every path.",
     family: "websocketMonitoringMinute",
     dimension: "source",
     values: WS_PATHS,
     metrics: [
-      { metric: "pingslost", op: "avg", label: "Lost pings" },
-      { metric: "connectfailures", op: "avg", label: "Failed connections" },
-      { metric: "sessionsended", op: "avg", label: "Connections ended" },
+      // Failed connections are left out: nearly always 0, except when one location had a bad day.
+      { metric: "pingslost", op: "avg", label: "Lost pings per day" },
+      { metric: "sessionsended", op: "avg", label: "Connections ended per day" },
     ],
     days: 30,
   },
