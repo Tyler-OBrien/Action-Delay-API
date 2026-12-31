@@ -7,6 +7,8 @@ interface Env {
 
 interface Message {
 	id: string;
+	/** Counts from 1. Core sends a message again when nothing arrived for ten minutes. */
+	attempt: number;
 }
 
 export default {
@@ -14,11 +16,12 @@ export default {
 		if (!env.API_KEY || request.headers.get('apikey') !== env.API_KEY) return new Response('Bad Human', { status: 403 });
 		const url = new URL(request.url);
 		const id = url.searchParams.get('id');
+		const attempt = Number(url.searchParams.get('attempt')) || 1;
 		if (request.method !== 'POST' || url.pathname !== '/send' || !id) return new Response('Not found', { status: 404 });
 
 		const sentAt = Date.now();
 		try {
-			await env.QUEUE.send({ id });
+			await env.QUEUE.send({ id, attempt });
 		} catch (error) {
 			return Response.json({ error: `Queue did not take the message: ${error}` }, { status: 502 });
 		}
@@ -28,7 +31,7 @@ export default {
 
 	async queue(batch, env) {
 		const receivedAt = Date.now();
-		for (const { body, attempts } of batch.messages) await report(env, body.id, receivedAt, attempts);
+		for (const { body, attempts } of batch.messages) await report(env, body.id, receivedAt, Math.max(attempts, body.attempt ?? 1));
 	},
 } satisfies ExportedHandler<Env, Message>;
 

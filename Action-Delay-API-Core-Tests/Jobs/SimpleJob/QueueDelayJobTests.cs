@@ -22,24 +22,25 @@ public class QueueDelayJobTests : IDisposable
     private readonly Mock<IQueueTestBroker> _broker = new();
     private readonly Mock<IClickHouseService> _clickHouse = new();
     private readonly List<string> _sentIds = [];
+    private readonly List<int> _attempts = [];
 
     public QueueDelayJobTests() => _context = new ActionDelayDatabaseContext(_database);
 
     /// <summary>Doesn't wait. Before each look at the database, <paramref name="beforeLook"/> plays the REST API.</summary>
-    private class InstantJob(IQueueTestBroker broker, IOptions<LocalConfig> config, IClickHouseService clickHouse, ActionDelayDatabaseContext context, TimeSpan? resendAfter, Func<int, Task> beforeLook)
+    private class InstantJob(IQueueTestBroker broker, IOptions<LocalConfig> config, IClickHouseService clickHouse, ActionDelayDatabaseContext context, TimeSpan resendAfter, Func<int, Task> beforeLook)
         : QueueJob(broker, config, Mock.Of<ILogger<QueueJob>>(), Mock.Of<IQueue>(), clickHouse, context, StaticLocationProvider.From(config))
     {
         private int _waits;
-        protected override TimeSpan? ResendAfter => resendAfter;
+        protected override TimeSpan ResendAfter => resendAfter;
 
         // The first wait is the one before sending
         protected override Task Wait(TimeSpan time) => _waits++ == 0 ? Task.CompletedTask : beforeLook(_waits - 1);
     }
 
     private InstantJob Job(Func<int, Task> beforeLook, TimeSpan? resendAfter = null) =>
-        new(_broker.Object, Options.Create(new LocalConfig { QueueDelayJob = new QueueConfig { Endpoint = "https://queue.test", API_Key = "key" } }), _clickHouse.Object, _context, resendAfter, beforeLook);
+        new(_broker.Object, Options.Create(new LocalConfig { QueueDelayJob = new QueueConfig { Endpoint = "https://queue.test", API_Key = "key" } }), _clickHouse.Object, _context, resendAfter ?? TimeSpan.FromMinutes(10), beforeLook);
 
-    private void Sends() => _broker.Setup(b => b.SendMessage("https://queue.test", "key", Capture.In(_sentIds), It.IsAny<CancellationToken>()))
+    private void Sends() => _broker.Setup(b => b.SendMessage("https://queue.test", "key", Capture.In(_sentIds), Capture.In(_attempts), It.IsAny<CancellationToken>()))
         .ReturnsAsync(Result.Ok(new SentQueueMessage(1_000, 42)));
 
     /// <summary>What the REST API's saveArrivals does, on a connection of its own.</summary>
@@ -73,7 +74,7 @@ public class QueueDelayJobTests : IDisposable
     [Fact]
     public async Task AQueueThatRefusesTheMessageIsAnApiError()
     {
-        _broker.Setup(b => b.SendMessage(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        _broker.Setup(b => b.SendMessage(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result.Fail<SentQueueMessage>(new CustomAPIError("refused", 502, "HTTP 502", "", 10)));
 
         await Assert.ThrowsAsync<CustomAPIError>(() => Job(_ => Task.CompletedTask).BaseRun());
@@ -90,7 +91,7 @@ public class QueueDelayJobTests : IDisposable
             Job(look => look == 2 ? Arrives("703000 2") : Task.CompletedTask, resendAfter: TimeSpan.Zero).BaseRun());
 
         Assert.Equal("Errored", (await Saved()).CurrentRunStatus);
-        Assert.Equal(2, _sentIds.Count);
+        Assert.Equal([1, 2], _attempts);
         Assert.Equal(_sentIds[0], _sentIds[1]);
     }
 

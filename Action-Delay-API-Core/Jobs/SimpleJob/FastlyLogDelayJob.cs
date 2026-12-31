@@ -26,9 +26,6 @@ namespace Action_Delay_API_Core.Jobs.SimpleJob
 
         public override int TargetExecutionSecond => 27;
 
-        // Fastly doesn't promise to deliver every line. Without this, a lost one would keep the job waiting for good.
-        protected override TimeSpan? ResendAfter => TimeSpan.FromMinutes(10);
-
         protected override Models.Local.QueueDelayJob? Settings => _config.FastlyLogDelayJob;
 
         protected override Task<Result<SentQueueMessage>> Send(string id, int attempt) =>

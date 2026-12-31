@@ -19,8 +19,8 @@ namespace Action_Delay_API_Core.Broker.QueueTest
             _logger = logger;
         }
 
-        public Task<Result<SentQueueMessage>> SendMessage(string endpoint, string apiKey, string id, CancellationToken token) =>
-            Ask(HttpMethod.Post, $"{endpoint}/send?id={Uri.EscapeDataString(id)}", apiKey, "Sending a queue message",
+        public Task<Result<SentQueueMessage>> SendMessage(string endpoint, string apiKey, string id, int attempt, CancellationToken token) =>
+            Ask(HttpMethod.Post, $"{endpoint}/send?id={Uri.EscapeDataString(id)}&attempt={attempt}", apiKey, "Sending a queue message",
                 async response => (await response.Content.ReadFromJsonAsync<SentQueueMessage>(token))!, token);
 
         public Task<Result<SentQueueMessage>> RequestPage(string endpoint, string apiKey, string id, int attempt, CancellationToken token)

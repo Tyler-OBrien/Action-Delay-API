@@ -17,11 +17,13 @@ async function answer({ headers, rawPath, queryStringParameters, requestContext 
 	if (allowed.length !== key.length || !timingSafeEqual(key, allowed)) return json(403, { error: 'Bad Human' });
 
 	const id = queryStringParameters?.id;
+	// Counts from 1. Core sends a message again when nothing arrived for ten minutes.
+	const attempt = Number(queryStringParameters?.attempt) || 1;
 	if (`${requestContext.http.method} ${rawPath}` !== 'POST /send' || !id) return json(404, { error: 'Not found' });
 
 	const sentAt = Date.now();
 	try {
-		await sqs.send(new SendMessageCommand({ QueueUrl, MessageBody: JSON.stringify({ id }) }));
+		await sqs.send(new SendMessageCommand({ QueueUrl, MessageBody: JSON.stringify({ id, attempt }) }));
 	} catch (error) {
 		console.error(error);
 		return json(502, { error: `Queue did not take the message: ${error.name}` });
@@ -30,8 +32,10 @@ async function answer({ headers, rawPath, queryStringParameters, requestContext 
 }
 
 async function receive(records, receivedAt) {
-	for (const { body, attributes } of records)
-		await report({ job: 'awsqueue', id: JSON.parse(body).id, receivedAt, attempt: Number(attributes.ApproximateReceiveCount) });
+	for (const { body, attributes } of records) {
+		const { id, attempt = 1 } = JSON.parse(body);
+		await report({ job: 'awsqueue', id, receivedAt, attempt: Math.max(Number(attributes.ApproximateReceiveCount), attempt) });
+	}
 }
 
 /**

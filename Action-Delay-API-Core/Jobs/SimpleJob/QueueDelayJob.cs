@@ -14,7 +14,8 @@ namespace Action_Delay_API_Core.Jobs.SimpleJob
     /// Sends one message to a Cloudflare queue and waits until its consumer has seen it. The consumer, the Worker in
     /// <c>scripts/queue-delay</c>, reports to our REST API (<c>/v2/externaljob/Arrivals</c>), which notes the time in this
     /// job's row of the JobData table. The Worker takes both times, so neither the report nor our looking adds to the delay.
-    /// A message that never arrives stays a run in progress.
+    /// What hasn't arrived after ten minutes is sent once more, in case it or its report got lost. The run goes on until
+    /// something arrives, and only the first message counts as a measurement.
     /// </summary>
     public class QueueDelayJob : BaseJob
     {
@@ -35,11 +36,11 @@ namespace Action_Delay_API_Core.Jobs.SimpleJob
 
         protected virtual Models.Local.QueueDelayJob? Settings => _config.QueueDelayJob;
 
-        /// <summary>For a service that may lose what we send: how long to wait before sending it once more. Null never does.</summary>
-        protected virtual TimeSpan? ResendAfter => null;
+        /// <summary>How long to wait before sending it once more. Without this, a lost message or report would keep the job waiting for good.</summary>
+        protected virtual TimeSpan ResendAfter => TimeSpan.FromMinutes(10);
 
         protected virtual Task<Result<SentQueueMessage>> Send(string id, int attempt) =>
-            _broker.SendMessage(Settings!.Endpoint, Settings.API_Key, id, CancellationToken.None);
+            _broker.SendMessage(Settings!.Endpoint, Settings.API_Key, id, attempt, CancellationToken.None);
 
         public override async Task RunAction()
         {
