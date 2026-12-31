@@ -221,7 +221,7 @@ namespace Action_Delay_API_Core.Models.Local
     }
 
 
-    public class DownloadS3Job
+    public class DownloadS3Job : PerfJobGeneric
     {
         public string Name { get; set; }
 
@@ -251,7 +251,7 @@ namespace Action_Delay_API_Core.Models.Local
         public bool DisableSplay { get; set; }
     }
 
-    public class UploadS3Job
+    public class UploadS3Job : PerfJobGeneric
     {
         public string Name { get; set; }
 

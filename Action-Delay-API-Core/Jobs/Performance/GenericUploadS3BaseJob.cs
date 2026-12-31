@@ -64,7 +64,8 @@ namespace Action_Delay_API_Core.Jobs.Performance
             _logger.LogInformation($"Trying to find job {Name} in dbContext {_dbContext.ContextId}");
             var stored = await StoredRows.Load(_dbContext, JobType);
 
-            var getDownloadTasks = _config.PerfConfig!.S3Jobs;
+            var startedUtc = DateTime.UtcNow;
+            var getDownloadTasks = _config.PerfConfig!.S3Jobs.Where(job => job.IsDue(startedUtc)).ToList();
 
             var schedule = new PerfSplaySchedule(_config.PerfConfig!, RunLocations, DateTime.UtcNow);
 

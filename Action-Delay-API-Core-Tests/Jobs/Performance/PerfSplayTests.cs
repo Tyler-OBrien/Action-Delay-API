@@ -108,6 +108,19 @@ public class PerfSplayTests
     }
 
     [Fact]
+    public void S3TestsCanHaveAStartSecondToo()
+    {
+        var config = Config();
+        config.S3DownloadJobs[0].StartSecond = 10;
+        config.S3Jobs[0].StartSecond = 30;
+
+        var offsets = PerfSplay.BuildOffsets(config, Locations);
+
+        Assert.Equal(new[] { 10d, 11 }, offsets.Where(offset => offset.Key.job == "s3-download").Select(offset => offset.Value.TotalSeconds).Order());
+        Assert.Equal(new[] { 30d }, offsets.Where(offset => offset.Key.job == "s3-upload").Select(offset => offset.Value.TotalSeconds));
+    }
+
+    [Fact]
     public void OffsetsAreDeterministic()
     {
         Assert.Equal(PerfSplay.BuildOffsets(Config(), Locations), PerfSplay.BuildOffsets(Config(), Locations));

@@ -48,9 +48,9 @@ namespace Action_Delay_API_Core.Jobs.Performance
             }
 
             foreach (var job in config.BasicDownloadJobList ?? new()) Add(KindDownload, job.Name, job.DisableSplay, job.AllowedEdgeLocations, true, job.CountOfRequests ?? 1, job.StartSecond);
-            foreach (var job in config.S3DownloadJobs ?? new()) Add(KindS3Download, job.Name, job.DisableSplay, job.AllowedEdgeLocations, false, 1);
+            foreach (var job in config.S3DownloadJobs ?? new()) Add(KindS3Download, job.Name, job.DisableSplay, job.AllowedEdgeLocations, false, 1, job.StartSecond);
             foreach (var job in config.UploadJobs ?? new()) Add(KindUpload, job.Name, job.DisableSplay, job.AllowedEdgeLocations, false, 1, job.StartSecond);
-            foreach (var job in config.S3Jobs ?? new()) Add(KindS3Upload, job.Name, job.DisableSplay, job.AllowedEdgeLocations, false, 1);
+            foreach (var job in config.S3Jobs ?? new()) Add(KindS3Upload, job.Name, job.DisableSplay, job.AllowedEdgeLocations, false, 1, job.StartSecond);
 
             // Consecutive series are different locations, so no location gets its probes bunched together.
             series.Sort((a, b) =>
