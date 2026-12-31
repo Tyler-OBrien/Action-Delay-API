@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +29,9 @@ const (
 	pingEvery      = 15 * time.Second // .NET's defaults, which the website's client expects
 	silentFor      = 30 * time.Second // the client pings every 15 seconds
 	writeTimeout   = 10 * time.Second
+
+	maxVisitors   = 1000 // on this server; nginx in front needs two of its connections for each
+	maxPerAddress = 50   // an office or a mobile network can share one address
 )
 
 // Hub keeps the visitors and the groups they are in.
@@ -36,6 +40,10 @@ type Hub struct {
 
 	mu     sync.RWMutex
 	groups map[string]map[*visitor]struct{}
+
+	placesMu  sync.Mutex
+	taken     int
+	byAddress map[string]int
 
 	// Close first asks the visitors to leave, by closing the channel, and then ends the context.
 	closing chan struct{}
@@ -50,11 +58,12 @@ type Hub struct {
 // NewHub returns a Hub and registers its metrics.
 func NewHub(cache *names.Cache, metrics prometheus.Registerer) *Hub {
 	h := &Hub{
-		names:    cache,
-		groups:   map[string]map[*visitor]struct{}{},
-		closing:  make(chan struct{}),
-		visitors: prometheus.NewGauge(prometheus.GaugeOpts{Name: "adp_api_live_visitors", Help: "Visitors connected to the live updates."}),
-		slow:     prometheus.NewCounter(prometheus.CounterOpts{Name: "adp_api_live_slow_visitors_total", Help: "Visitors disconnected because they read too slowly."}),
+		names:     cache,
+		groups:    map[string]map[*visitor]struct{}{},
+		byAddress: map[string]int{},
+		closing:   make(chan struct{}),
+		visitors:  prometheus.NewGauge(prometheus.GaugeOpts{Name: "adp_api_live_visitors", Help: "Visitors connected to the live updates."}),
+		slow:      prometheus.NewCounter(prometheus.CounterOpts{Name: "adp_api_live_slow_visitors_total", Help: "Visitors disconnected because they read too slowly."}),
 	}
 	h.ctx, h.stop = context.WithCancel(context.Background())
 	metrics.MustRegister(h.visitors, h.slow)
@@ -84,6 +93,13 @@ func (h *Hub) Connect(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Connection ID required", http.StatusBadRequest) // as .NET says it
 		return
 	}
+	address := visitorAddress(r)
+	if !h.enter(address) {
+		w.Header().Set("Retry-After", "60")
+		http.Error(w, "Too many connections", http.StatusServiceUnavailable)
+		return
+	}
+	defer h.exit(address)
 	// Everything here is public and read-only, so any website may connect.
 	connection, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
@@ -113,6 +129,48 @@ func (h *Hub) Connect(w http.ResponseWriter, r *http.Request) {
 	v.read(ctx, connection)
 	stop()
 	<-written
+}
+
+// visitorAddress is who Cloudflare says is connecting. An IPv6 visitor has at least a /64 to pick
+// addresses from, so that counts as one. It is empty for those who come through another CDN: they
+// share its addresses, so only the limit for everyone together holds for them.
+func visitorAddress(r *http.Request) string {
+	address, err := netip.ParseAddr(r.Header.Get("CF-Connecting-IP"))
+	if err != nil {
+		return ""
+	}
+	if address = address.Unmap(); address.Is6() {
+		network, _ := address.WithZone("").Prefix(64)
+		return network.String()
+	}
+	return address.String()
+}
+
+// enter takes a place, and says whether there was one. A connection without an address only counts
+// towards the total.
+func (h *Hub) enter(address string) bool {
+	h.placesMu.Lock()
+	defer h.placesMu.Unlock()
+	if h.taken >= maxVisitors || (address != "" && h.byAddress[address] >= maxPerAddress) {
+		return false
+	}
+	h.taken++
+	if address != "" {
+		h.byAddress[address]++
+	}
+	return true
+}
+
+func (h *Hub) exit(address string) {
+	h.placesMu.Lock()
+	defer h.placesMu.Unlock()
+	h.taken--
+	if address == "" {
+		return
+	}
+	if h.byAddress[address]--; h.byAddress[address] == 0 {
+		delete(h.byAddress, address)
+	}
 }
 
 func (v *visitor) shakeHands(ctx context.Context, connection *websocket.Conn) bool {

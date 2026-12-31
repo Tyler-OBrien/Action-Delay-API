@@ -240,3 +240,57 @@ func TestDecodeArguments(t *testing.T) {
 		assert.Equal(t, test.text, text, name)
 	}
 }
+
+func TestVisitorAddress(t *testing.T) {
+	for header, want := range map[string]string{
+		"192.0.2.1":           "192.0.2.1",
+		"::ffff:192.0.2.1":    "192.0.2.1",
+		"2001:db8:1:2:3::4":   "2001:db8:1:2::/64",
+		"2001:db8:1:2:ffff::": "2001:db8:1:2::/64",
+		"fe80::1%eth0":        "fe80::/64",
+		"":                    "",
+		"unknown":             "",
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.Header.Set("CF-Connecting-IP", header)
+		r.Header.Set("X-Real-IP", "198.51.100.1") // another CDN's server, which many visitors share
+		assert.Equal(t, want, visitorAddress(r), header)
+	}
+}
+
+// One address can't take every place, and a place is free again when its visitor leaves.
+func TestPlaces(t *testing.T) {
+	hub, url := start(t)
+	dial := func(address string) (*websocket.Conn, int) {
+		connection, response, err := websocket.Dial(t.Context(), url, &websocket.DialOptions{HTTPHeader: http.Header{"CF-Connecting-IP": {address}}})
+		if err != nil {
+			return nil, response.StatusCode
+		}
+		t.Cleanup(func() { _ = connection.CloseNow() })
+		return connection, response.StatusCode
+	}
+	var first *websocket.Conn
+	for i := range maxPerAddress {
+		connection, status := dial("192.0.2.1")
+		require.Equal(t, http.StatusSwitchingProtocols, status)
+		if i == 0 {
+			first = connection
+		}
+	}
+	_, status := dial("192.0.2.1")
+	assert.Equal(t, http.StatusServiceUnavailable, status)
+	_, status = dial("192.0.2.2")
+	assert.Equal(t, http.StatusSwitchingProtocols, status, "another address has its own places")
+
+	require.NoError(t, first.CloseNow())
+	require.Eventually(t, func() bool {
+		_, status := dial("192.0.2.1")
+		return status == http.StatusSwitchingProtocols
+	}, 5*time.Second, 20*time.Millisecond)
+
+	hub.placesMu.Lock()
+	hub.taken = maxVisitors
+	hub.placesMu.Unlock()
+	_, status = dial("192.0.2.3")
+	assert.Equal(t, http.StatusServiceUnavailable, status, "the server is full")
+}
