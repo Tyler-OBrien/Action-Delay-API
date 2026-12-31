@@ -45,6 +45,7 @@ namespace Action_Delay_API_Core.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating local colo data db");
+                _context.ChangeTracker.Clear(); // rows that can't be saved would also stop the next steps' saves
             }
             try
             {
@@ -54,6 +55,7 @@ namespace Action_Delay_API_Core.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating local metal data db");
+                _context.ChangeTracker.Clear();
             }
             // One snapshot for the whole reconcile, so the enabled and disabled passes below can't
             // disagree and leave a location missing from LocationData entirely.

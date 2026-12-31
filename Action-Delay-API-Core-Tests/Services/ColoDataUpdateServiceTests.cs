@@ -81,4 +81,31 @@ public class ColoDataUpdateServiceTests : IDisposable
         var row = await _context.LocationData.AsNoTracking().SingleAsync(l => l.LocationName == "LAX");
         Assert.False(row.Enabled);
     }
+
+    [Fact]
+    public async Task Run_NewDataCenterWithoutARegion_IsSaved()
+    {
+        _coloBrokerMock.Setup(b => b.GetColoData(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result.Ok(new ColoApiData { Results = [new Colo { Id = 9001, Iata = "NEW" }, new Colo { Id = 9002, Iata = "ODD", CfRegionLb = "unknown" }] }));
+
+        await Build().Run();
+
+        Assert.Equal(["", ""], await _context.ColoData.AsNoTracking().Select(colo => colo.FriendlyRegionName).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Run_DataCentersThatCannotBeSaved_DoNotStopTheLocations()
+    {
+        Seed("EZE", enabled: false, DateTime.UtcNow);
+        _coloBrokerMock.Setup(b => b.GetColoData(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                _context.ColoData.Add(new ColoData { ColoId = 1 }); // no code and no name, so every save fails
+                return Result.Ok(new ColoApiData { Results = [] });
+            });
+
+        await Build(new Location { Name = "EZE" }).Run();
+
+        Assert.True((await _context.LocationData.AsNoTracking().SingleAsync()).Enabled);
+    }
 }

@@ -20,7 +20,7 @@ namespace Action_Delay_API_Core.Models.Database.Postgres
         public ColoData(Colo apiData)
         {
             this.ColoId = apiData.Id;
-            this.IATA = apiData.Iata;
+            this.IATA = apiData.Iata ?? string.Empty;
             this.FriendlyName = apiData.NiceName ?? string.Empty;
             this.Country = apiData.Country ?? string.Empty;
             this.Latitude = apiData.Lat ?? 0;
@@ -33,7 +33,7 @@ namespace Action_Delay_API_Core.Models.Database.Postgres
         public void Update(Colo apiData)
         {
             this.ColoId = apiData.Id;
-            this.IATA = apiData.Iata;
+            this.IATA = apiData.Iata ?? string.Empty;
             this.FriendlyName = apiData.NiceName ?? string.Empty;
             this.Country = apiData.Country ?? string.Empty;
             this.Latitude = apiData.Lat ?? 0;
@@ -92,7 +92,7 @@ namespace Action_Delay_API_Core.Models.Database.Postgres
 
                     // Default case
                     default:
-                        this.FriendlyRegionName = CfRegionDo;
+                        this.FriendlyRegionName = CfRegionDo ?? "";
                         break;
                 }
             }
@@ -107,7 +107,7 @@ namespace Action_Delay_API_Core.Models.Database.Postgres
 
         public string FriendlyName { get; set; }
 
-        public string FriendlyRegionName { get; set; }
+        public string FriendlyRegionName { get; set; } = ""; // a new data center can have no region yet
 
         public string Country { get; set; }
 
