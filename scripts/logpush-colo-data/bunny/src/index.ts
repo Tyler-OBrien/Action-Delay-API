@@ -29,6 +29,9 @@ export interface ADPE extends WorkerEntrypoint {
 }
 
 
+/** How far ahead of this Worker's clock a log line's time may be. */
+const MAX_AHEAD_MS = 60_000;
+
 export default {
   async fetch(
     request: Request,
@@ -270,6 +273,11 @@ export default {
       // Both are needed later on: leave out a line without them and keep the rest of the batch
       if (typeof parsedEvent?.RemoteIp !== "string" || typeof parsedEvent?.ServerZone !== "string") {
         console.log(`Skipping an event without RemoteIp or ServerZone`)
+        continue;
+      }
+      // The newest time is kept, so one from the future would stand until it has passed. Zones are codes such as DE or NY1.
+      if (new Date(parsedEvent.Timestamp).getTime() > Date.now() + MAX_AHEAD_MS || !/^\w{1,8}$/.test(parsedEvent.ServerZone)) {
+        console.log(`Skipping an event with a time in the future or an unknown kind of zone`)
         continue;
       }
       // Trying to support most types. Most logpush events just have "Timestamp". Workers Logpush has "EventTimestampMs". HTTP has "Timestamp". Access Requests use CreatedAt. ZT Gateway Events use Datetime.
@@ -533,7 +541,7 @@ async function pushMetadata(DB: D1Database, zone: string, latestEdgeEnd: Date, o
     try {
       if (lastUpdate != null) {
         var tryParseState = new Date(lastUpdate.Value);
-        if (tryParseState > latestEdgeEnd) {
+        if (tryParseState > latestEdgeEnd && tryParseState.getTime() <= Date.now() + MAX_AHEAD_MS) {
           console.log(`pushMetadata returning because latest Edge Update from here is ${latestEdgeEnd}, but DB says it is ${lastUpdate.Value}. Zone ${zone},  Lag: ${(new Date().getTime() - latestEdgeEnd.getTime()) / 1000}, Oldest Event: ${(new Date().getTime() - oldestEventDate.getTime()) / 1000}`)
           return;
         }
