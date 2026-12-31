@@ -128,7 +128,7 @@ func (p *Proxy) Query(ctx context.Context, asked gql.Question) (_ []byte, err er
 			slog.Int("status", resp.StatusCode),
 			slog.String("exception_code", excCode),
 			slog.String("ch_query_id", qid),
-			slog.String("sql", asked.SQL),
+			slog.String("sql", trim(asked.SQL, 4000)),
 			slog.String("ch_error", trim(string(body), 2000)),
 			slog.Float64("total_ms", msSince(start)))...)
 		// The query id is safe to expose and is what an operator needs to find
