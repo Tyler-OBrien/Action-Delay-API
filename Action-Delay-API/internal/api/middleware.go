@@ -33,7 +33,7 @@ var tracer = otel.Tracer("action-delay-api/api")
 // panics into answers. Nothing about the visitor is recorded.
 func (s *Server) observe(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
-		start, route, method := time.Now(), c.Path(), c.Request().Method
+		start, route, method := time.Now(), c.Path(), knownMethod(c.Request().Method)
 		response, err := echo.UnwrapResponse(c.Response())
 		if err != nil {
 			return err
@@ -77,6 +77,15 @@ func (s *Server) observe(next echo.HandlerFunc) echo.HandlerFunc {
 		s.duration.WithLabelValues(route, method, strconv.Itoa(status)).Observe(time.Since(start).Seconds())
 		return nil
 	}
+}
+
+// knownMethod keeps the metrics to a fixed number of series: a visitor can send any word as method.
+func knownMethod(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions:
+		return method
+	}
+	return "other"
 }
 
 // isHealthCheck also finds the ones of Cloudflare's load balancer, which ask for a normal address

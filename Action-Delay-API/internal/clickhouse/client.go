@@ -26,6 +26,9 @@ import (
 const (
 	timeout       = 60 * time.Second
 	maxAnswerSize = 64 << 20
+
+	// nginx waits this many seconds for an answer. Without it ClickHouse would work on for nobody.
+	maxQuerySeconds = "20"
 )
 
 var tracer = otel.Tracer("action-delay-api/clickhouse")
@@ -52,6 +55,7 @@ func query[T any](ctx context.Context, c *Client, name, sql string, values param
 	arguments := url.Values{
 		"default_format":          {"JSONEachRow"},
 		"date_time_output_format": {"iso"}, // 2026-12-26T22:15:00Z, which time.Time reads
+		"max_execution_time":      {maxQuerySeconds},
 	}
 	for key, value := range values {
 		arguments.Set("param_"+key, literal(value))

@@ -276,3 +276,17 @@ func TestVisitorLeft(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, families[0].String(), `value:"499"`)
 }
+
+// A visitor can send any word as method, and each label value stays in memory.
+func TestMadeUpMethods(t *testing.T) {
+	metrics := prometheus.NewRegistry()
+	s := &Server{Names: names.Fixed(nil, nil), Roster: roster.New(nil), Hub: live.NewHub(names.Fixed(nil, nil), prometheus.NewRegistry())}
+	e := s.Handler(metrics)
+	for _, method := range []string{"FOO", "BAR", "BAZ"} {
+		e.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(method, "/v2/jobs", nil))
+	}
+	families, err := metrics.Gather()
+	require.NoError(t, err)
+	require.Len(t, families[0].Metric, 1)
+	assert.Contains(t, families[0].String(), `value:"other"`)
+}

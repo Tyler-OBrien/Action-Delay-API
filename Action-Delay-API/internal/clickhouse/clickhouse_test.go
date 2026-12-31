@@ -38,6 +38,14 @@ func newFake(t *testing.T, status int, answer string) *fake {
 	return f
 }
 
+// Without a limit ClickHouse works on after the visitor has left.
+func TestTimeLimit(t *testing.T) {
+	f := newFake(t, http.StatusOK, "")
+	_, err := f.ColumnTypes(t.Context(), "cron")
+	require.NoError(t, err)
+	assert.Equal(t, maxQuerySeconds, f.arguments.Get("max_execution_time"))
+}
+
 var now = time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 
 func ago(d time.Duration, points int) Range {
