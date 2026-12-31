@@ -266,47 +266,8 @@ public abstract class BaseJob
         return InsertTrackedError(context, clickhouseApiError, firstService, logger);
     }
 
-    public static async Task InsertTrackedError(ActionDelayDatabaseContext context, IClickhouseError error, string firstService, ILogger logger)
-    {
-        try
-        {
-
-            var tryGetError = await context.JobErrors.AnyAsync(existingError =>
-                existingError.ErrorHash == error.ErrorHash );
-            if (tryGetError == false)
-            {
-                var newError = new JobError()
-                {
-                    ErrorDescription = error.ErrorDescription,
-                    ErrorHash = error.ErrorHash,
-                    ErrorType = error.ErrorType,
-                    FirstSeen = DateTime.UtcNow,
-                    FirstService = firstService
-                };
-                context.JobErrors.Add(newError);
-
-                try
-                {
-                    foreach (var entry in context.ChangeTracker.Entries()
-                                 .Where(e => e.State == EntityState.Modified))
-                    {
-                        entry.Property("LastEditDate").CurrentValue = DateTime.UtcNow;
-                        entry.Property("LastEditDate").IsModified = true;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    SentrySdk.CaptureException(ex);
-                }
-
-                await context.SaveChangesAsync();
-            }
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "{jobName}: Error inserting run failure into db", firstService);
-        }
-    }
+    public static Task InsertTrackedError(ActionDelayDatabaseContext context, IClickhouseError error, string firstService, ILogger logger) =>
+        InsertTrackedErrors(context, [error], firstService, logger);
 
     public static async Task InsertTrackedErrors(ActionDelayDatabaseContext context, IEnumerable<IClickhouseError> errors, string firstService, ILogger logger)
     {
@@ -322,7 +283,7 @@ public abstract class BaseJob
             {
                 var newError = new JobError()
                 {
-                    ErrorDescription = error.ErrorDescription,
+                    ErrorDescription = error.ErrorDescription?.Replace("\0", ""), // Postgres takes no NUL characters
                     ErrorHash = error.ErrorHash,
                     ErrorType = error.ErrorType,
                     FirstSeen = DateTime.UtcNow,
@@ -356,6 +317,9 @@ public abstract class BaseJob
         catch (Exception ex)
         {
             logger.LogError(ex, "{jobName}: Error inserting run failure into db", firstService);
+            // The caller saves the run's result with the same context, which would try these rows again
+            foreach (var entry in context.ChangeTracker.Entries<JobError>().ToList())
+                entry.State = EntityState.Detached;
         }
     }
 

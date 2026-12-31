@@ -88,6 +88,32 @@ public class BaseJobTests : IDisposable
     }
 
     [Fact]
+    public async Task AnErrorThatCannotBeSavedDoesNotStopTheResult()
+    {
+        _context.JobData.Add(new JobData { InternalJobName = "test-job", JobName = "Test Job", JobType = "Test", JobDescription = "Test", CurrentRunStatus = "Pending" });
+        await _context.SaveChangesAsync();
+        var broken = new ClickhouseAPIError { ErrorHash = "1", ErrorType = null!, ErrorDescription = "the type is missing" };
+
+        await BaseJob.InsertTrackedError(_context, broken, "Test", _loggerMock.Object);
+        (await _context.JobData.SingleAsync()).CurrentRunStatus = "Errored";
+        await _context.SaveChangesAsync();
+
+        Assert.Empty(await _context.JobErrors.AsNoTracking().ToListAsync());
+        Assert.Equal("Errored", (await _context.JobData.AsNoTracking().SingleAsync()).CurrentRunStatus);
+    }
+
+    [Fact]
+    public async Task ErrorsAreKeptOnceAndWithoutNulCharacters()
+    {
+        ClickhouseAPIError Error(string hash) => new() { ErrorHash = hash, ErrorType = "500", ErrorDescription = "bad\0answer" };
+
+        await BaseJob.InsertTrackedErrors(_context, [Error("1"), Error("1"), Error("2")], "Test", _loggerMock.Object);
+        await BaseJob.InsertTrackedError(_context, Error("2"), "Test", _loggerMock.Object);
+
+        Assert.Equal(["badanswer", "badanswer"], await _context.JobErrors.AsNoTracking().Select(error => error.ErrorDescription).ToListAsync());
+    }
+
+    [Fact]
     public async Task BaseRun_Success_CreatesJobData()
     {
         // Arrange
