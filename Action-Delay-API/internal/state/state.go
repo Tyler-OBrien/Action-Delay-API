@@ -96,7 +96,7 @@ func (c Collector) locations(ctx context.Context, ch chan<- prometheus.Metric) e
 		if !l.Enabled || health == nil {
 			continue
 		}
-		value, known := map[string]float64{"ok": 1, "degraded": 0.5}[health.Health]
+		value, known := map[string]float64{"ok": 1, "degraded": 0.5, "restarting": 0.5}[health.Health]
 		if !known {
 			value = 0
 		}
