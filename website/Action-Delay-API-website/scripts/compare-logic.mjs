@@ -422,6 +422,10 @@ assert.equal(yabs.metrics.find(m=>m.id==='geekbenchmulti').label,'Geekbench 6 mu
 assert.equal(yabs.dimensions.find(d=>d.id==='colo').label,'Ingestion location');
 assert(benchmarkMetricNote('startdelay').includes('commit subject'));
 assert(benchmarkMetricNote('startdelay').includes('Nonzero aggregates'));
+const {changeNote,BUNNY_DB_WARM_FROM}=await import('../src/lib/compare/experiments.ts');
+assert(changeNote(['cloudflare-d1-enam-worker','bunny-database-enam-script'],BUNNY_DB_WARM_FROM-1).includes('include connecting to the database'));
+assert.equal(changeNote(['bunny-database-enam-script'],BUNNY_DB_WARM_FROM),'','Nothing to explain once the chart starts after the change');
+assert.equal(changeNote(['cloudflare-d1-enam-worker'],0),'');
 const {buildQueueNote}=await import('../src/lib/compare/benchmarks.ts');
 assert(buildQueueNote('startdelay',['pages','workersbuilds'],'2026-07-01T00:00:00Z','2026-12-31T00:00:00Z').includes('our own previous build'));
 assert.equal(buildQueueNote('startdelay',['pages'],'2026-07-01T00:00:00Z','2026-12-31T00:00:00Z'),'');

@@ -376,6 +376,8 @@ at `adp-proxy/dist/adp-proxy-linux-amd64`; deploy the updated `config.yaml` with
 - **Counts per day** (`perDay` in `catalog.ts`): lost pings and ended connections are too rare for the usual points of an hour or two, where the typical
   value was 0.00 for everyone. `gql.ts` asks for at most one point a day and shows the average minute times 1,440, so a day at one location.
   A range under three days has no complete day in it and keeps short points. Failed connections have no menu entry: nearly always 0.
+- **Changed measurements**: `changeNote` (`experiments.ts`) puts a line above the chart, and on the test's own page, while the range reaches back before the change.
+  Bunny Database is the first: until 31 December 2026 its warm-up only reached the script, not the database.
 - **Every database · US East** and **Writing 10 kB on Cloudflare** are `descriptive`: same locations, but different queries or products, so no ranking.
 - **Tigris** has no fixed place, so each of its comparisons names the one or two locations where it and the other buckets are both measured.
 - Detailed statistics no longer has the change from the first to the last point: two single points say nothing about a trend.

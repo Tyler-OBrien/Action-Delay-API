@@ -99,7 +99,7 @@ add('cloudflare-durableobjects-uncached-10kb','Cloudflare','Durable Objects','kv
 for (const region of ['enam','wnam','weur','eeur','apac','oc']) add(`cloudflare-d1-${region}-worker`,'Cloudflare','D1','sql','Simple query',{
   variant:region.toUpperCase(),access:'Worker binding',probes:region === 'eeur' ? PROBES.eeur.filter(p=>p!=='txl') : PROBES[region],backend:`Database in ${region.toUpperCase()}`,warmup:'The same query just before',note:'Response size is not inferred from the job description.',
 });
-add('bunny-database-enam-script','Bunny','Database','sql','Query',{probes:PROBES.enam,access:'Edge script → database',backend:'ENAM per config naming; exact placement unverified',warmup:'Separate prewarm endpoint',note:'Query equivalence requires verification.'});
+add('bunny-database-enam-script','Bunny','Database','sql','Query',{probes:PROBES.enam,access:'Edge script → database',backend:'Database in Atlanta',warmup:'The same query just before',note:'The same query as on D1.'});
 for (const cold of [false,true]) add(`cloudflare-d1-read-replicas${cold ? '-coldstart' : ''}`,'Cloudflare','D1','sql','Replica query',{
   variant:cold ? 'Connection prewarm only' : 'Database prewarm',probes:cold ? PROBES.replicas : null,access:'Worker binding',backend:'ENAM primary; first-unconstrained replica session',warmup:cold ? 'Connection prewarm only; no database prewarm' : 'Database query prewarm',note:'No guarantee that individual requests encounter a cold database.',
 });
@@ -140,6 +140,13 @@ add('neon-functions-uncached-hello-world','Neon','Functions','applications','Hel
 add('railway-cdn-cached-static','Railway','CDN','assets','Static file',{payloadBytes:100,access:'CDN',cache:'Cached by the CDN',backend:'Edge cache',note:'Runs every 10 minutes.'});
 export const EXPERIMENTS: ReadonlyMap<string, Experiment> = new Map(entries.map(e=>[e.id,e]));
 export const experiment = (id: string) => EXPERIMENTS.get(id);
+/** When Bunny's warm-up became a real query. Before, it only reached the script, so every time includes connecting to the database. */
+export const BUNNY_DB_WARM_FROM = Date.parse('2026-12-31T03:05:00Z');
+/** What to know about older times in a chart that starts at `from`. Empty when there is nothing. */
+export function changeNote(ids: string[], from: number): string {
+  if (!ids.includes('bunny-database-enam-script') || from >= BUNNY_DB_WARM_FROM) return '';
+  return `Until 31 December 2026, 03:05 UTC, Bunny Database's times include connecting to the database, because our warm-up didn't reach it. Since then they are shorter.`;
+}
 export function experimentLabel(e: Experiment) {
   return [e.provider,e.service,e.operation,e.payloadBytes ? (e.payloadBytes === 1000000 ? '1 MB' : e.payloadBytes === 10000 ? '10 kB' : `${e.payloadBytes.toLocaleString('en-US')} B`) : e.payloadNote,
     e.plan ? `${e.plan} zone` : '', e.cache !== 'Not established' ? e.cache : '',

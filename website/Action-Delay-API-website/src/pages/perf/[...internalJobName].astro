@@ -18,6 +18,7 @@ import { placeTimesToday } from '../../lib/placesServer';
 import { sameTest } from '../../lib/sameTest';
 import JobTimeOfDay from '../../components/insights/JobTimeOfDay.jsx';
 import StoppedNotice from '../../components/StoppedNotice.astro';
+import { changeNote } from '../../lib/compare/experiments';
 import { performanceLabel } from '../../lib/compare/labels';
 import { isStopped } from '../../lib/stopped';
 import { SITES } from '../../data/sites';
@@ -52,6 +53,8 @@ const name = performanceLabel(job.internalJobName);
 const [provider, service, ...facts] = name.split(' · ');
 const heading = !service || service.startsWith(provider) ? service ?? provider : `${provider} ${service}`;
 const success = successOf(places ?? []);
+// The charts here go back up to a year
+const note = changeNote([job.internalJobName], Date.now() - 365 * 864e5);
 ---
 
 <BaseLayout title={name} description={withLatestMedian(job?.jobDescription, history)} structured={jobStructured({ name: "Performance", path: "/perf/" }, { ...job, jobName: name }, Astro.url.pathname)}>
@@ -61,6 +64,7 @@ const success = successOf(places ?? []);
 			<Hero title={heading} align="start">
 				{facts.length > 0 && <ul class="facts">{facts.map((fact) => <li>{fact}</li>)}</ul>}
 				<p>{job.jobDescription} <span class="text-gray text-sm inline-block break-all">{job.internalJobName}</span></p>
+				{note && <p class="text-gray text-sm">{note}</p>}
 			</Hero>
 			{stopped ? <StoppedNotice job={job} noun="test" /> : <JobDetailHeader job={job} stats={medians} type="perf" successRate={success && success.share * 100} showRangeSelector />}
 		</header>
