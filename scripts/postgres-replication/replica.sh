@@ -68,9 +68,15 @@ refill() {
   [ -n "$from" ] || { echo "Say which source: replica.sh refill 'host=... user=... dbname=postgres passfile=...'"; exit 1; }
   tables=$(published_tables "$from") && [ -n "$tables" ] || { echo "The source does not answer or publishes nothing; nothing was changed."; exit 1; }
   stop_following
-  sql -c "truncate $(printf '"%s"\n' $tables | paste -sd, -)"
+  # Switched off at first: this reserves the source's slot, so a refusal comes before anything is emptied.
   # Never print the connection string: it could hold a password.
-  sql -c "create subscription $SUBSCRIPTION connection '${from//\'/\'\'}' publication adp" 2> /dev/null
+  sql -c "create subscription $SUBSCRIPTION connection '${from//\'/\'\'}' publication adp with (enabled = false)" 2> /dev/null || {
+    echo "Could not subscribe. Nothing was emptied, but this server follows nobody now, so its copy gets old."
+    echo "Look for an old slot at the source (select * from pg_replication_slots), then: replica.sh refill 'host=...'"
+    exit 1
+  }
+  sql -c "truncate $(printf '"%s"\n' $tables | paste -sd, -)"
+  sql -c "alter subscription $SUBSCRIPTION enable"
   until [ "$(sql -c "select count(*) from pg_subscription_rel where srsubstate <> 'r'")" = 0 ]; do
     [ $((SECONDS - start)) -lt 300 ] || { echo "Not finished after 5 minutes; the Postgres log says why. It keeps trying."; exit 1; }
     sleep 0.5
