@@ -31,3 +31,9 @@ export function benchmarkMetricNote(metric:string):string {
   if(['freq','ram','disk'].includes(metric)) return 'Values reported by the test environment.';
   return '';
 }
+// Builds of one Worker started running one at a time, and ours came too often until they were spread out on 30 December.
+const QUEUED_FROM = Date.parse('2026-11-13T00:00:00Z'), QUEUED_TO = Date.parse('2026-12-30T23:00:00Z');
+export function buildQueueNote(metric:string, sources:string[], from:string, to:string):string {
+  if(metric!=='startdelay' || !sources.includes('workersbuilds') || Date.parse(to)<=QUEUED_FROM || Date.parse(from)>=QUEUED_TO) return '';
+  return 'From mid-November to 30 December 2026, paid Workers Builds times include waiting for our own previous build to finish.';
+}

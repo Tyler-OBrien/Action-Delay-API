@@ -184,6 +184,8 @@ explorer following the address.
 `benchmarks.ts` records owner-supplied CI configurations and reporting schedules:
 paid Pages/Workers Builds and GitHub Actions every 30 minutes, free Workers Builds
 every two hours, Blacksmith every six hours, and Containers every 30 minutes.
+Free Workers Builds is not in the CI set: its builds fail and it has sent no results
+since before July 2026. Its name and settings stay, so old links still work.
 GitHub uses public-repository `ubuntu-latest`; Blacksmith uses
 `blacksmith-4vcpu-ubuntu-2404`; Containers use `standard-2` with 1 vCPU, 6,144 MiB
 RAM and 12,000 MB disk. GitHub Actions has no observed hardware example.
@@ -200,7 +202,10 @@ IOPS now uses its own unit and is available in the CI metric selector.
 Startup is labelled Trigger to benchmark-script start: ingestion subtracts a
 commit-subject timestamp from the script's start timestamp. Zero-valued chart
 points are omitted because missing timing also produces zero. Nonzero historical
-aggregates can still include zeros; the display explains this limitation.
+aggregates can still include zeros; the display explains this limitation. Above
+the chart, a line says that paid Workers Builds waited for our own previous build from
+mid-November to 30 December 2026: builds of one Worker run one at a time, and ours came
+too often. It only shows when the chart covers that period.
 YABS colo means ingestion location, not runner location. Performance experiment
 fields are grouped into measured operation, preparation and configuration.
 

@@ -64,7 +64,8 @@ export const CURATED: CuratedSet[] = [
       "Compare CPU scores, disk performance and startup timing across build environments.",
     family: "yabs",
     dimension: "source",
-    values: ["pages", "workersbuilds", "workersbuildsfree", "githubactions", "blacksmith", "cfcontainers"],
+    // No workersbuildsfree: its builds fail, so it has sent nothing since before July 2026.
+    values: ["pages", "workersbuilds", "githubactions", "blacksmith", "cfcontainers"],
     metrics: [
       { metric: "geekbenchmulti", op: "median", label: "Geekbench 6 multi-core" },
       { metric: "geekbenchsingle", op: "median", label: "Geekbench 6 single-core" },

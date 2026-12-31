@@ -2,7 +2,7 @@ import './compare.css';
 import '../displays/bars.css';
 import CompareTooltip from './CompareTooltip';
 import { AI_COMPARE_ENABLED } from '../../lib/compare/featureFlags';
-import { BENCHMARK_METHOD } from '../../lib/compare/benchmarks';
+import { BENCHMARK_METHOD, buildQueueNote } from '../../lib/compare/benchmarks';
 import { parseView, serializeView } from '../../lib/compare/urlState';
 import { comparisonPresentation, limitedBenchmarkHistory } from '../../lib/compare/presentation';
 import { isLifetime } from '../../lib/compare/lifetime';
@@ -253,6 +253,7 @@ const CompareExplorer = (props) => {
   const topic = topics.find(t => t.id === activePreset?.topic);
   const lifetime = isLifetime(spec);
   const benchmarkView=spec?.series?.every(s=>s.family==='yabs');
+  const queueNote=benchmarkView && result ? buildQueueNote(spec.series[0]?.metric,(result.series??[]).map(s=>s.sourceId),spec.from,spec.to) : '';
   const display = useMemo(() => comparisonPresentation(result?.facts?.series ?? []), [result]);
   // The chart's legend gets the table's short names; the full ones are under "How each was tested".
   const chartSeries = useMemo(() => {
@@ -340,6 +341,7 @@ const CompareExplorer = (props) => {
         {historyOpen && <CompareGraph series={result?.series ?? []} lifetime isLoading={isLoading} onZoom={onZoom} />}
       </details> : <>
         <h3 className="text-sm font-medium mt-6 mb-2">How it changed over time</h3>
+        {queueNote && <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">{queueNote}</p>}
         <CompareGraph series={chartSeries} isLoading={isLoading} onZoom={onZoom} />
       </>)}
 

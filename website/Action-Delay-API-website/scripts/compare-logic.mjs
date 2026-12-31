@@ -327,6 +327,10 @@ assert(ciSet.spec.series[0].filters.source.includes('blacksmith'));
 assert.equal(sourceLabel('yabs','blacksmith'),'Blacksmith');
 const ciWithout=buildCuratedPresets(new Map([['yabs',new Set(['pages','githubactions'])]])).find(p=>p.id==='yabs-ci-runners');
 assert(ciWithout && !ciWithout.spec.series[0].filters.source.includes('blacksmith'));
+// The free Workers Builds runner sends nothing, so it stays out of the set even if old rows are found, and keeps its name for old links.
+const ciFree=buildCuratedPresets(new Map([['yabs',new Set(['workersbuilds','workersbuildsfree'])]])).find(p=>p.id==='yabs-ci-runners');
+assert(!ciFree?.spec.series[0].filters.source.includes('workersbuildsfree'));
+assert.equal(sourceLabel('yabs','workersbuildsfree'),'Cloudflare · Workers Builds · Free');
 const {limitedBenchmarkHistory}=await import('../src/lib/compare/presentation.ts');
 assert(limitedBenchmarkHistory({comparisonKey:'yabs:geekbenchmulti:median:hardware-benchmark',buckets:3}));
 for(const buckets of [0,5,100]) assert(!limitedBenchmarkHistory({comparisonKey:'yabs:test',buckets}));
@@ -370,6 +374,12 @@ assert.equal(yabs.metrics.find(m=>m.id==='geekbenchmulti').label,'Geekbench 6 mu
 assert.equal(yabs.dimensions.find(d=>d.id==='colo').label,'Ingestion location');
 assert(benchmarkMetricNote('startdelay').includes('commit subject'));
 assert(benchmarkMetricNote('startdelay').includes('Nonzero aggregates'));
+const {buildQueueNote}=await import('../src/lib/compare/benchmarks.ts');
+assert(buildQueueNote('startdelay',['pages','workersbuilds'],'2026-07-01T00:00:00Z','2026-12-31T00:00:00Z').includes('our own previous build'));
+assert.equal(buildQueueNote('startdelay',['pages'],'2026-07-01T00:00:00Z','2026-12-31T00:00:00Z'),'');
+assert.equal(buildQueueNote('geekbenchmulti',['workersbuilds'],'2026-07-01T00:00:00Z','2026-12-31T00:00:00Z'),'');
+assert.equal(buildQueueNote('startdelay',['workersbuilds'],'2026-10-01T00:00:00Z','2026-11-13T00:00:00Z'),'');
+assert.equal(buildQueueNote('startdelay',['workersbuilds'],'2026-12-30T23:00:00Z','2027-01-06T00:00:00Z'),'');
 assert(benchmarkMetricNote('geekbenchmulti').includes('Geekbench 6'));
 assert(BENCHMARK_METHOD.join(' ').includes('disables iperf'));
 const ciPresentation=comparisonPresentation(['pages','githubactions','blacksmith','cfcontainers'].map(sourceId=>({sourceId,label:sourceLabel('yabs',sourceId),...measurement('yabs','geekbenchmulti','median',sourceId)})));
