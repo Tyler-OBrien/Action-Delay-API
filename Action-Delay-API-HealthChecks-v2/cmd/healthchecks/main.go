@@ -115,7 +115,18 @@ func main() {
 		alerter: alert.New(alert.NewSlack(), cfg, log.With("component", "alert")),
 		nats:    natsClient,
 		state:   roster.NewState(),
+		workers: make(chan edge.WorkerState, 256),
 		log:     log.With("component", "cycle"),
+	}
+
+	if err := natsClient.OnWorkerState(func(message edge.WorkerState) {
+		select {
+		case cycle.workers <- message:
+		default: // only when far more arrive than there are workers
+			log.Warn("dropped a worker's message", "location", message.Location)
+		}
+	}); err != nil {
+		fatal("failed to listen for the workers' messages", "err", err)
 	}
 
 	done := make(chan struct{})

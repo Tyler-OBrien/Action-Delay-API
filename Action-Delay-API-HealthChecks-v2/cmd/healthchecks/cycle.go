@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"action-delay-api-healthchecks/v2/internal/config"
+	"action-delay-api-healthchecks/v2/internal/edge"
 	"action-delay-api-healthchecks/v2/internal/probe"
 	"action-delay-api-healthchecks/v2/internal/roster"
 )
@@ -35,6 +36,7 @@ type cycler struct {
 	stateFile *roster.StateFile
 	alerter   alertEmitter
 	nats      connectionChecker
+	workers   chan edge.WorkerState // what workers say about themselves
 	log       *slog.Logger
 
 	state           *roster.State
@@ -69,6 +71,37 @@ func (c *cycler) run(ctx context.Context) {
 			return
 		case <-ticker.C:
 			c.once(ctx)
+		case message := <-c.workers:
+			c.hear(message)
+		}
+	}
+}
+
+// hear acts on a worker's message at once, because it may be offline before the next cycle. Between
+// cycles nothing else touches the state.
+func (c *cycler) hear(message edge.WorkerState) {
+	log := c.log.With("location", message.Location)
+	switch message.State {
+	case edge.WorkerLeaving:
+		state, refused := c.evaluator.Announce(c.state, message.Location)
+		if state == nil {
+			log.Warn("a worker says it goes offline, but that doesn't count", "reason", refused)
+			return
+		}
+		log.Info("a worker goes offline soon, off the roster until it is back", "atMost", roster.RestartWindow.String())
+		c.state = state
+		c.store.Publish(c.store.Current().WithRestarting(state, time.Now()))
+	case edge.WorkerStarted:
+		state := c.evaluator.Started(c.state, message.Location)
+		if state == nil {
+			return // not after an announcement
+		}
+		log.Info("a worker is back after its restart, on the roster again once its checks succeed")
+		c.state = state
+	}
+	if !c.state.BreakOpenActive {
+		if err := c.stateFile.Save(c.state); err != nil {
+			c.log.Error("failed to persist roster state", "path", c.stateFile.Path(), "err", err)
 		}
 	}
 }

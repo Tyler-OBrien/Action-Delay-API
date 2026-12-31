@@ -5,12 +5,15 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"action-delay-api-healthchecks/v2/internal/config"
+	"action-delay-api-healthchecks/v2/internal/edge"
 	"action-delay-api-healthchecks/v2/internal/roster"
 )
 
@@ -90,4 +93,32 @@ func TestDeliver_PendingAgeIsMeasuredFromTheFirstFailure(t *testing.T) {
 	c.deliver(context.Background(), []roster.Transition{down("CDG")})
 
 	assert.Equal(t, first, c.pendingAt)
+}
+
+func TestHear_TakesALocationOffTheRosterBeforeTheNextCycle(t *testing.T) {
+	cfg := &config.Config{LocationName: "PDX", Locations: []config.Location{{Name: "LAX"}, {Name: "CDG"}}}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	c := newCycler(&fakeEmitter{})
+	c.evaluator, c.state = roster.NewEvaluator(cfg, nil), roster.NewState()
+	c.state.SavedAtUtc = time.Now() // as after a cycle
+	c.store = roster.NewStore(roster.BuildFromConfig(cfg, time.Now(), roster.StatusHealthy, ""))
+	c.stateFile = roster.NewStateFile(filepath.Join(t.TempDir(), "state.json"), time.Hour, log)
+
+	c.hear(edge.WorkerState{Location: "nobody", State: edge.WorkerLeaving})
+	c.hear(edge.WorkerState{Location: "LAX", State: edge.WorkerStarted})
+	assert.Equal(t, 2, c.store.Current().EnabledCount)
+	assert.Nil(t, c.stateFile.Load(), "nothing to keep")
+
+	c.hear(edge.WorkerState{Location: "LAX", State: edge.WorkerLeaving})
+	assert.True(t, c.store.Lean(false).Locations[0].Disabled)
+	assert.False(t, c.store.Lean(false).Locations[1].Disabled)
+
+	saved, ok := c.stateFile.Load().Get("LAX")
+	require.True(t, ok)
+	require.NotNil(t, saved.Restart, "a restart of this service in between doesn't forget it")
+	assert.False(t, saved.Restart.Gone)
+
+	c.hear(edge.WorkerState{Location: "LAX", State: edge.WorkerStarted})
+	saved, _ = c.stateFile.Load().Get("LAX")
+	assert.True(t, saved.Restart.Gone)
 }

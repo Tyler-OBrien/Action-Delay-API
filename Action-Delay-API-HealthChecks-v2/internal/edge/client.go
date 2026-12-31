@@ -81,6 +81,26 @@ func (c *Client) IsConnected() bool {
 	return c.conn.IsConnected()
 }
 
+// What a worker says about itself, on WORKER.<location>.
+const (
+	WorkerLeaving = "leaving" // it goes offline soon
+	WorkerStarted = "started" // it has just started
+)
+
+// WorkerState is one such message. Location is the name in the location's NATS subjects.
+type WorkerState struct{ Location, State string }
+
+// OnWorkerState calls handle for each message a worker sends about itself. NATS calls it one at a
+// time, so it must not block.
+func (c *Client) OnWorkerState(handle func(WorkerState)) error {
+	_, err := c.conn.Subscribe("WORKER.*", func(message *nats.Msg) {
+		if state := string(message.Data); state == WorkerLeaving || state == WorkerStarted {
+			handle(WorkerState{Location: strings.TrimPrefix(message.Subject, "WORKER."), State: state})
+		}
+	})
+	return err
+}
+
 // Close drains and shuts down the connection.
 func (c *Client) Close() {
 	if err := c.conn.Drain(); err != nil {

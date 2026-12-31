@@ -118,8 +118,10 @@ func (e *Evaluator) Evaluate(previous *State, probes []LocationProbe, natsConnec
 		probesByName[key] = probe
 
 		state := candidate.getOrAdd(probe.Location.Name)
-		e.applyFamily(&state.IPv4, probe.IPv4, now)
-		e.applyFamily(&state.IPv6, probe.IPv6, now)
+		state.noteProbe(probe, now)
+		restarting := state.restarting(now)
+		e.applyFamily(&state.IPv4, probe.IPv4, now, restarting)
+		e.applyFamily(&state.IPv6, probe.IPv6, now, restarting)
 
 		// Decide from the debounced state, not the raw probe - that is what hysteresis is for.
 		disabled, advertised := Decide(probe.Location, familyVerdict(probe.IPv4, state.IPv4), familyVerdict(probe.IPv6, state.IPv6))
@@ -127,8 +129,9 @@ func (e *Evaluator) Evaluate(previous *State, probes []LocationProbe, natsConnec
 	}
 
 	wouldDisable := 0
-	for _, v := range verdicts {
-		if v.disabled {
+	for key, v := range verdicts {
+		// A planned absence says nothing about whether the fault is ours.
+		if v.disabled && !candidate.Locations[key].restarting(now) {
 			wouldDisable++
 		}
 	}
@@ -150,7 +153,7 @@ func (e *Evaluator) Evaluate(previous *State, probes []LocationProbe, natsConnec
 	candidate.BreakOpenLastAlertUtc = nil
 
 	entries := make([]LocationEntry, 0, len(e.cfg.Locations))
-	var downNames, pinnedNames []string
+	var downNames, pinnedNames, restartingNames []string
 
 	for _, location := range e.cfg.Locations {
 		entry := entryFromConfig(location)
@@ -166,6 +169,10 @@ func (e *Evaluator) Evaluate(previous *State, probes []LocationProbe, natsConnec
 
 		state := candidate.getOrAdd(location.Name)
 		probe := probesByName[key]
+		restarting := state.restarting(now)
+		if restarting {
+			v.disabled = true
+		}
 
 		changed := state.Disabled != v.disabled || !sameNetType(state.AdvertisedNetType, v.advertised)
 		previousSince := state.SinceUtc
@@ -190,6 +197,9 @@ func (e *Evaluator) Evaluate(previous *State, probes []LocationProbe, natsConnec
 		expected := expectedCanonical(location)
 
 		switch {
+		case restarting:
+			// Announced, so nobody has to be told. If it isn't back when the window ends, the usual
+			// alert follows.
 		case state.AlertedState != canonical:
 			if transition := buildTransition(location, state, canonical, expected, probe, duration); transition != nil && !suppressAlerts {
 				transitions = append(transitions, *transition)
@@ -221,7 +231,10 @@ func (e *Evaluator) Evaluate(previous *State, probes []LocationProbe, natsConnec
 			IPv6:              familyDiagnostics(probe.IPv6, state.IPv6),
 		}
 
-		if v.disabled {
+		if restarting {
+			entry.Diagnostics.Health = HealthRestarting
+			restartingNames = append(restartingNames, location.Name)
+		} else if v.disabled {
 			downNames = append(downNames, location.Name)
 		} else if canonical != expected {
 			// Narrowed by health. A location pinned by config is running as intended and is
@@ -238,12 +251,15 @@ func (e *Evaluator) Evaluate(previous *State, probes []LocationProbe, natsConnec
 	candidate.Prune(e.cfg.Locations)
 	candidate.SavedAtUtc = now
 
-	degraded := len(downNames) > 0 || len(pinnedNames) > 0
+	degraded := len(downNames) > 0 || len(pinnedNames) > 0 || len(restartingNames) > 0
 
 	status, reason := StatusHealthy, ""
 	if degraded {
 		status = StatusDegraded
 		reason = fmt.Sprintf("%d location(s) removed, %d pinned to a single family.", len(downNames), len(pinnedNames))
+		if len(restartingNames) > 0 {
+			reason = fmt.Sprintf("%d location(s) removed, %d restarting, %d pinned to a single family.", len(downNames), len(restartingNames), len(pinnedNames))
+		}
 	}
 
 	enabled := 0
@@ -324,7 +340,10 @@ func (e *Evaluator) brokenOpen(previous *State, now time.Time, reason string, wo
 // Up starts true and needs FailuresToDisable consecutive failures to fall; recovery needs
 // SuccessesToEnable, deliberately more, because re-admitting a flapping location is the more
 // expensive direction for Core.
-func (e *Evaluator) applyFamily(state *FamilyState, probe *FamilyProbe, now time.Time) {
+//
+// While a location restarts, failures are counted but don't take the family down: when it is back it
+// is used again at once, and when it isn't back in time it is down at once.
+func (e *Evaluator) applyFamily(state *FamilyState, probe *FamilyProbe, now time.Time, restarting bool) {
 	if probe == nil {
 		return
 	}
@@ -343,7 +362,7 @@ func (e *Evaluator) applyFamily(state *FamilyState, probe *FamilyProbe, now time
 
 	state.ConsecutiveSuccess = 0
 	state.ConsecutiveFailures++
-	if state.Up && state.ConsecutiveFailures >= e.cfg.Roster.FailuresToDisable {
+	if state.Up && !restarting && state.ConsecutiveFailures >= e.cfg.Roster.FailuresToDisable {
 		state.Up = false
 	}
 }

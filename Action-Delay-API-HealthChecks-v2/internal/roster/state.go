@@ -84,6 +84,8 @@ type LocationState struct {
 	// makes a location broken through the cold-start quiet window alert as soon as we may
 	// speak, rather than staying silent for a full interval.
 	LastAlertUtc *time.Time `json:"LastAlertUtc,omitempty"`
+	// Restart is the last time its worker said it would go offline, if it ever did.
+	Restart *Restart `json:"Restart,omitempty"`
 }
 
 func (l *LocationState) clone() *LocationState {
@@ -95,6 +97,10 @@ func (l *LocationState) clone() *LocationState {
 	if l.AdvertisedNetType != nil {
 		net := *l.AdvertisedNetType
 		out.AdvertisedNetType = &net
+	}
+	if l.Restart != nil {
+		restart := *l.Restart
+		out.Restart = &restart
 	}
 	return &out
 }

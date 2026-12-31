@@ -68,12 +68,14 @@ const (
 	HealthOk       = "ok"
 	HealthDegraded = "degraded"
 	HealthDown     = "down"
+	// HealthRestarting is a location that is off the roster because its worker said it would go offline.
+	HealthRestarting = "restarting"
 )
 
 // Diagnostics explains why a location looks the way it does, for a human curling the endpoint
 // and for the status page.
 type Diagnostics struct {
-	// Health is the verdict a consumer wants: ok, degraded, or down.
+	// Health is the verdict a consumer wants: ok, degraded, down or restarting.
 	//
 	// Derived here because the distinction that matters - a location pinned to one family by
 	// config is running as intended, one narrowed by health is not - is easy to get wrong, and
