@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Action_Delay_API_Core.Extensions;
 using Action_Delay_API_Core.Models.Errors;
 
 namespace Action_Delay_API_Core.Broker.Google
@@ -135,7 +136,7 @@ namespace Action_Delay_API_Core.Broker.Google
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogCritical($"Google token exchange failed: HTTP {(int)response.StatusCode} - {body}");
-                throw new CustomAPIError($"Google token exchange failed: HTTP {(int)response.StatusCode} - {body}");
+                throw new CustomAPIError($"Google token exchange failed: HTTP {(int)response.StatusCode}{ShortReason(body)}");
             }
 
             TokenResponse? parsed;
@@ -145,12 +146,30 @@ namespace Action_Delay_API_Core.Broker.Google
             }
             catch (Exception ex)
             {
-                throw new CustomAPIError($"Could not parse Google token response: {ex.Message} - {body}");
+                throw new CustomAPIError($"Could not parse Google token response: {ex.Message}");
             }
 
             if (parsed == null || string.IsNullOrEmpty(parsed.AccessToken))
-                throw new CustomAPIError($"Google token exchange returned no access_token: {body}");
+                throw new CustomAPIError("Google token exchange returned no access_token");
             return (parsed.AccessToken, parsed.ExpiresIn);
+        }
+
+        /// <summary>
+        /// Google's own words for a refusal, such as " - invalid_grant: Invalid JWT Signature.". Errors are
+        /// public, so the rest of the answer stays out.
+        /// </summary>
+        private static string ShortReason(string body)
+        {
+            try
+            {
+                var refusal = JsonSerializer.Deserialize<TokenRefusal>(body);
+                var reason = string.Join(": ", new[] { refusal?.Error, refusal?.Description }.Where(part => !string.IsNullOrWhiteSpace(part)));
+                return reason == "" ? "" : $" - {reason.Truncate(200)}";
+            }
+            catch (JsonException)
+            {
+                return "";
+            }
         }
 
         private static string Base64UrlEncode(byte[] bytes) =>
@@ -177,6 +196,12 @@ namespace Action_Delay_API_Core.Broker.Google
         {
             [JsonPropertyName("access_token")] public string? AccessToken { get; set; }
             [JsonPropertyName("expires_in")] public int ExpiresIn { get; set; }
+        }
+
+        private class TokenRefusal
+        {
+            [JsonPropertyName("error")] public string? Error { get; set; }
+            [JsonPropertyName("error_description")] public string? Description { get; set; }
         }
     }
 }

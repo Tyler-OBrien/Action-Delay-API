@@ -79,6 +79,11 @@ namespace Action_Delay_API_Core.Services
 
         public static byte[] EmbeddedZstdDict;
 
+        // Unpacked, and far more than any answer needs. A larger one counts as unreadable.
+        private const int MaxReplySize = 16 * 1024 * 1024;
+
+        public static Span<byte> UnpackReply(Decompressor decompressor, ReadOnlySpan<byte> reply) => decompressor.Unwrap(reply, MaxReplySize);
+
 
 
 
@@ -359,7 +364,7 @@ namespace Action_Delay_API_Core.Services
                         {
                             getDecomp = GetDecompressor();
 
-                            var decompressed = getDecomp.Unwrap(tryGetMessage.Data.Span);
+                            var decompressed = UnpackReply(getDecomp, tryGetMessage.Data.Span);
                             var stringData = Encoding.UTF8.GetString(decompressed);
 
 
