@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/nats-io/nats.go"
@@ -48,16 +50,30 @@ func NewClient(cfg config.NATSConfig, log *slog.Logger) (*Client, error) {
 			log.Warn("NATS disconnected", "err", err)
 		}),
 		nats.ReconnectHandler(func(c *nats.Conn) {
-			log.Info("NATS reconnected", "url", c.ConnectedUrl())
+			log.Info("NATS reconnected", "url", withoutLogin(c.ConnectedUrl()))
 		}),
 	)
 	if err != nil {
 		codec.close()
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) { // it repeats the address
+			err = errors.New("nats.url is not a valid address")
+		}
 		return nil, fmt.Errorf("connect to NATS: %w", err)
 	}
 
-	log.Info("NATS client started", "url", cfg.URL, "compression", cfg.Compression, "dictBytes", len(zstdDict))
+	log.Info("NATS client started", "url", withoutLogin(cfg.URL), "compression", cfg.Compression, "dictBytes", len(zstdDict))
 	return &Client{conn: conn, codec: codec, compression: cfg.Compression, log: log}, nil
+}
+
+// withoutLogin is a NATS address, or a list of them, without the user, password or token in front
+// of the host. URL.Redacted would leave a token in, because it stands where the user does.
+func withoutLogin(addresses string) string {
+	list := strings.Split(addresses, ",")
+	for i, address := range list {
+		list[i] = address[strings.LastIndex(address, "@")+1:]
+	}
+	return strings.Join(list, ",")
 }
 
 // IsConnected is the cheapest early signal that a fleet-wide failure is local to this host.
