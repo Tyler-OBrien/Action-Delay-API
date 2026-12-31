@@ -388,7 +388,7 @@ type httpAttempt struct {
 	body     []byte         // nil when the body was drained without buffering
 	tooLarge bool
 	bytes    int64         // body bytes read (Public only)
-	bodyCut  string        // why reading stopped before the end: "size" or "time" (Public only)
+	bodyCut  string        // why reading stopped before the end: "size", "time" or "error" (Public only)
 	elapsed  time.Duration // request sent until body read, DNS included
 	dns      time.Duration
 	timings  httpPhaseTimings
@@ -571,7 +571,7 @@ func (s *HTTPService) doAttempt(ctx context.Context, req *models.HTTPRequest, bo
 		case err != nil && ctx.Err() != nil:
 			a.bodyCut = "time" // the status and headers are still an answer, e.g. for an event stream
 		case err != nil:
-			return nil, err
+			a.bodyCut = "error" // it broke off; what was read still has to be counted
 		}
 	} else if wantsBody || wantsBodyHash || (wantsBodyOnError && !isSuccess) {
 		body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodySize+1))
