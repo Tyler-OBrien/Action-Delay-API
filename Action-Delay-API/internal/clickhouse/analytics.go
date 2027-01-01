@@ -170,7 +170,7 @@ func (c *Client) Analytics(ctx context.Context, jobType string, jobs, locations 
 		sql += " AND location_name IN {locations:Array(String)}"
 		values["locations"] = locations
 	}
-	points, err := query[Point](ctx, c, "analytics", sql+" GROUP BY timePeriod ORDER BY timePeriod", values)
+	points, err := read[Point](ctx, c, "analytics", sql+" GROUP BY timePeriod ORDER BY timePeriod", values)
 	return points, width.minutes, err
 }
 
@@ -190,7 +190,7 @@ func (c *Client) Errors(ctx context.Context, jobType string, jobs []string, r Ra
 	if len(jobs) == 0 {
 		return []ErrorPoint{}, width.minutes, nil
 	}
-	points, err := query[ErrorPoint](ctx, c, "errors", "SELECT job_name AS jobName, error_hash AS errorHash, count() AS count, "+
+	points, err := read[ErrorPoint](ctx, c, "errors", "SELECT job_name AS jobName, error_hash AS errorHash, count() AS count, "+
 		width.from("api_errors"+familyOf(jobType).suffix)+
 		" AND job_name IN {jobs:Array(String)} GROUP BY timePeriod, jobName, errorHash ORDER BY timePeriod, jobName, errorHash",
 		params{"start": r.Start, "end": r.End, "jobs": jobs})
@@ -214,7 +214,7 @@ func (c *Client) Successes(ctx context.Context, jobType, job string, leaveOutOur
 		condition = " AND outcome NOT IN ('job_error', 'probe_degraded')"
 	}
 	// Always from the single runs: the views only hold the good ones.
-	points, err := query[SuccessPoint](ctx, c, "successes", fmt.Sprintf(
+	points, err := read[SuccessPoint](ctx, c, "successes", fmt.Sprintf(
 		"SELECT toStartOfInterval(run_time, INTERVAL %d MINUTE) AS timePeriod, countIf(run_status = {succeeded:String}) AS successCount, count() AS totalCount"+
 			" FROM job_runs%s WHERE run_time > {start:DateTime} AND run_time < {end:DateTime} AND job_name = {job:String}%s"+
 			" GROUP BY timePeriod ORDER BY timePeriod", width.minutes, runs.suffix, condition),
@@ -247,7 +247,7 @@ func (c *Client) AnswerRegions(ctx context.Context, job string, locations []stri
 			width.view = map[string]string{halfHour: "_mv_30_mins", halfDay: "_mv_12_hours"}[width.view]
 		}
 		from := strings.Replace(width.from(table), " WHERE ", " INNER JOIN colo_data_from_pg AS colo ON location_id = toString(colo.ColoId) WHERE ", 1)
-		return query[RegionPoint](ctx, c, "answer regions", "SELECT colo.FriendlyRegionName AS region, "+count+" AS eventCount, "+from+
+		return read[RegionPoint](ctx, c, "answer regions", "SELECT colo.FriendlyRegionName AS region, "+count+" AS eventCount, "+from+
 			" AND job_name = {job:String} AND location_name IN {locations:Array(String)} GROUP BY timePeriod, region ORDER BY timePeriod, region",
 			params{"start": r.Start, "end": r.End, "job": job, "locations": locations})
 	}
@@ -271,7 +271,7 @@ type ColoPoint struct {
 // Colos returns the latency per data center for a "Perf" job and location.
 func (c *Client) Colos(ctx context.Context, job, location string, r Range) ([]ColoPoint, int, error) {
 	minutes := max(5, int(math.Ceil(r.End.Sub(r.Start).Minutes()/float64(r.MaxPoints)))) // the view is per 5 minutes
-	points, err := query[ColoPoint](ctx, c, "colos", fmt.Sprintf(
+	points, err := read[ColoPoint](ctx, c, "colos", fmt.Sprintf(
 		"SELECT toUInt32OrZero(location_id) AS coloId, toStartOfInterval(time_bucket, INTERVAL %d MINUTE) AS timePeriod, sum(run_count) AS runCount,"+
 			" toUInt64(round(quantileMerge(0.5)(median_latency))) AS medianLatency, intDivOrZero(sum(sum_latency), runCount) AS avgLatency"+
 			" FROM job_runs_locations_perf_colo_5m WHERE time_bucket > {start:DateTime} AND time_bucket < {end:DateTime}"+
@@ -283,7 +283,7 @@ func (c *Client) Colos(ctx context.Context, job, location string, r Range) ([]Co
 
 // RunsLastDay counts the checks made from all locations in the last 24 hours.
 func (c *Client) RunsLastDay(ctx context.Context) (delay, perf uint64, err error) {
-	rows, err := query[struct{ Delay, Perf uint64 }](ctx, c, "runs last day",
+	rows, err := read[struct{ Delay, Perf uint64 }](ctx, c, "runs last day",
 		"SELECT (SELECT count() FROM job_runs_locations WHERE run_time >= now() - INTERVAL 1 DAY) AS delay,"+
 			" (SELECT count() FROM job_runs_locations_perf WHERE run_time >= now() - INTERVAL 1 DAY) AS perf", nil)
 	if err != nil {
@@ -329,7 +329,7 @@ func (c *Client) Quick(ctx context.Context, jobType string, jobs []string) ([]Qu
 		return "SELECT job_name, '" + period + "' AS period, " + medianOf(column) + " AS median_run_length FROM job_runs" + runs.suffix + view +
 			" WHERE job_name IN {jobs:Array(String)} AND average_time > now() - INTERVAL " + days + " DAY GROUP BY job_name UNION ALL "
 	}
-	rows, err := query[Quick](ctx, c, "quick analytics",
+	rows, err := read[Quick](ctx, c, "quick analytics",
 		median(quickPeriods[0], halfHour, "1")+median(quickPeriods[1], halfDay, "30")+median(quickPeriods[2], halfDay, "90")+
 			"SELECT * FROM (SELECT job_name, formatDateTime(run_time, '%F %T'), toFloat64("+column+") FROM job_runs"+runs.suffix+
 			" WHERE job_name IN {jobs:Array(String)} AND run_status = {succeeded:String} AND run_time > now() - INTERVAL 1 DAY"+
@@ -377,7 +377,7 @@ type WorkerRun struct {
 
 // WorkerRuns returns the good runs of the "worker" job in the last three hours.
 func (c *Client) WorkerRuns(ctx context.Context) ([]WorkerRun, error) {
-	return query[WorkerRun](ctx, c, "worker runs",
+	return read[WorkerRun](ctx, c, "worker runs",
 		"SELECT toUnixTimestamp(job_runs.run_time) * 1000 AS run_time, toString(run_time) AS t, run_length AS workers_deploy_lag, 'true' AS deployed"+
 			" FROM job_runs WHERE job_runs.run_time >= now() - INTERVAL 3 HOUR AND job_name = 'worker' AND run_status = 'Deployed' ORDER BY run_time", nil)
 }

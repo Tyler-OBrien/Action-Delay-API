@@ -28,14 +28,9 @@ const (
 	maxAnswerSize = 64 << 20
 
 	// nginx waits this many seconds for an answer. Without it ClickHouse would work on for nobody.
+	// How much memory a question may take belongs to the login, see scripts/clickhouse/logins.sql.
 	maxQuerySeconds = "20"
-
-	maxQueries = 16 // at once, for all visitors
-	queryWait  = 5 * time.Second
 )
-
-// ErrBusy is the answer when too many visitors ask at once.
-var ErrBusy = errors.New("too many questions to ClickHouse at once")
 
 var tracer = otel.Tracer("action-delay-api/clickhouse")
 
@@ -43,31 +38,17 @@ var tracer = otel.Tracer("action-delay-api/clickhouse")
 type Client struct {
 	settings connstr.ClickHouse
 	http     *http.Client
-	places   chan struct{} // one for each question that is running
 }
 
 // New returns a Client. It doesn't connect.
 func New(settings connstr.ClickHouse) *Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxIdleConnsPerHost = 16
-	return &Client{settings: settings, http: &http.Client{Transport: transport, Timeout: timeout}, places: make(chan struct{}, maxQueries)}
+	return &Client{settings: settings, http: &http.Client{Transport: transport, Timeout: timeout}}
 }
 
 // params are the values of a query's {name:Type} placeholders.
 type params map[string]any
-
-// query is read for what visitors ask: only maxQueries of those run at once.
-func query[T any](ctx context.Context, c *Client, name, sql string, values params) ([]T, error) {
-	select {
-	case c.places <- struct{}{}:
-		defer func() { <-c.places }()
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-time.After(queryWait):
-		return nil, fmt.Errorf("%s: %w", name, ErrBusy)
-	}
-	return read[T](ctx, c, name, sql, values)
-}
 
 // read runs a SELECT and decodes each row into a T by its json tags. The result is never nil, so
 // that no rows become "[]" in an answer.

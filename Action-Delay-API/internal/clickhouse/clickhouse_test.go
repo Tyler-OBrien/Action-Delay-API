@@ -1,14 +1,12 @@
 package clickhouse
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -48,22 +46,6 @@ func TestTimeLimit(t *testing.T) {
 	assert.Equal(t, maxQuerySeconds, f.arguments.Get("max_execution_time"))
 	assert.Equal(t, "2", f.arguments.Get("readonly"), "without it ClickHouse ignores the next one")
 	assert.Equal(t, "1", f.arguments.Get("cancel_http_readonly_queries_on_client_close"))
-}
-
-func TestQuestionsWaitForAPlace(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		c := New(connstr.ClickHouse{})
-		for range maxQueries {
-			c.places <- struct{}{}
-		}
-		_, err := c.WorkerRuns(t.Context())
-		assert.ErrorIs(t, err, ErrBusy)
-		gone, leave := context.WithCancel(t.Context())
-		leave()
-		_, err = c.WorkerRuns(gone)
-		assert.ErrorIs(t, err, context.Canceled)
-		assert.Len(t, c.places, maxQueries, "a refused question gives no place back")
-	})
 }
 
 var now = time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)

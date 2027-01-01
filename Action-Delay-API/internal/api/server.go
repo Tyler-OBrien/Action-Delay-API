@@ -185,8 +185,6 @@ func fail(c *echo.Context, err error) {
 	var answer *apiError
 	switch {
 	case errors.As(err, &answer):
-	case errors.Is(err, clickhouse.ErrBusy):
-		answer = errBusy
 	case echo.StatusCode(err) == http.StatusNotFound:
 		answer = newError(http.StatusNotFound, "path_not_found", fmt.Sprintf("Path not found: (%s: %s)", r.Method, r.URL.Path))
 	case echo.StatusCode(err) == http.StatusMethodNotAllowed:
