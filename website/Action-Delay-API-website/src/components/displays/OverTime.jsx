@@ -3,7 +3,7 @@ import Plotly from 'plotly.js-basic-dist-min';
 import { REGION_NAMES, REGION_ORDER } from '../../lib/compare/catalog';
 import { cronLate, formatDuration } from '../../lib/duration';
 import { useFailures } from '../../lib/failures';
-import { INSIGHT_SOURCES, queryCompare, specWindow, useSharedRange } from '../../lib/jobInsights';
+import { INSIGHT_SOURCES, jobWindow, queryCompare, useSharedRange } from '../../lib/jobInsights';
 import { DEFAULT_RANGE, isCustom, rangeWords, setSharedRange } from '../../lib/timeRange';
 import { axis, baseLayout, isDarkMode, REGION_COLORS } from '../graph/chartTheme';
 import './displays.css';
@@ -40,10 +40,12 @@ const top = (points) => Math.max(0, ...points.map((p) => p.y).filter(Number.isFi
  */
 export default function OverTime({ jobName, kind = 'job', regions = {} }) {
   const range = useSharedRange();
-  const failures = useFailures(jobName);
+  const failures = useFailures(jobName, kind);
   const plot = useRef(null);
   const [view, setView] = useState('all');
   const [data, setData] = useState(null);
+  /** The dates on the axis: { from, to }. */
+  const [dates, setDates] = useState(null);
   const [failed, setFailed] = useState(false);
   /** Lines switched off or on by hand, by label. */
   const [chosen, setChosen] = useState({});
@@ -61,9 +63,11 @@ export default function OverTime({ jobName, kind = 'job', regions = {} }) {
     setFailed(false);
     const wanted = lines(view, kind, jobName, regions);
     // A cron run is a second early or late at random, so shorter steps would only show that.
-    queryCompare({ ...specWindow(range), maxPoints: cron ? 24 : 120, series: wanted.map((l) => l.series) })
-      .then((series) => {
+    jobWindow(range, kind, jobName)
+      .then(async (asked) => [asked, await queryCompare({ ...asked, maxPoints: cron ? 24 : 120, series: wanted.map((l) => l.series) })])
+      .then(([asked, series]) => {
         if (!alive) return;
+        setDates(asked);
         setData(wanted.map((l, i) => ({ ...l, points: ((series.find((s) => s.label === l.series.label) ?? series[i])?.points ?? []).map((p) => (cron && p.y != null ? { ...p, y: cronLate(p.y) } : p)) })).filter((l) => l.points.length));
       })
       .catch((error) => { console.warn('over time:', error.message); if (alive) setFailed(true); });
@@ -93,7 +97,7 @@ export default function OverTime({ jobName, kind = 'job', regions = {} }) {
       type: 'bar', yaxis: 'y2', name: NOUNS[kind].failures, marker: { color: isDark ? '#f87171' : '#dc2626' },
       hovertemplate: '%{customdata}<extra></extra>',
     });
-    const { from, to } = specWindow(range);
+    const { from, to } = dates;
     const base = baseLayout(isDark);
     Plotly.react(node, traces, {
       ...base,

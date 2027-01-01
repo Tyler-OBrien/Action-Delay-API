@@ -9,6 +9,7 @@ const SHOWN = 6;
 const two = (n) => String(n).padStart(2, '0');
 function clock(ms) {
   const d = new Date(ms), time = `${two(d.getHours())}:${two(d.getMinutes())}`;
+  if (Date.now() - ms > 300 * 86_400_000) return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${time}`;
 }
 
@@ -17,7 +18,7 @@ function clock(ms) {
  * @param {{ jobName: string, kind: import('../../lib/places').JobKind, initial?: import('../../lib/places').PlaceTime[] | null }} props
  */
 export default function Failures({ jobName, kind, initial = null }) {
-  const failures = useFailures(jobName);
+  const failures = useFailures(jobName, kind);
   const { places } = usePlaces(kind === 'job' ? null : jobName, kind, initial);
   const range = rangeWords(useSharedRange());
   const success = successOf(places ?? []);

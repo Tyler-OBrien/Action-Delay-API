@@ -1,7 +1,7 @@
 // A job's failed runs or requests over the range chosen on the page, for the chart and the list on job pages.
 
 import { useEffect, useState } from 'preact/hooks';
-import { specWindow, useSharedRange } from './jobInsights';
+import { jobWindow, useSharedRange, type InsightKind } from './jobInsights';
 import { API_URL } from './provider';
 
 export interface Failure { text: string; /** As the API has it. */ raw: string; count: number; last: number }
@@ -47,7 +47,7 @@ export function countFailures(points: { timePeriod: string; error: string; count
 const requests = new Map<string, Promise<Failures>>();
 
 /** Undefined while loading, null when it couldn't be read. */
-export function useFailures(jobName: string): Failures | null | undefined {
+export function useFailures(jobName: string, kind: InsightKind): Failures | null | undefined {
   const range = useSharedRange();
   const [failures, setFailures] = useState<Failures | null | undefined>(undefined);
   useEffect(() => {
@@ -56,14 +56,14 @@ export function useFailures(jobName: string): Failures | null | undefined {
     const key = `${jobName} ${JSON.stringify(range)}`;
     let request = requests.get(key);
     if (!request) {
-      const { from, to } = specWindow(range);
-      request = fetch(`${API_URL}/v2/jobs/${encodeURIComponent(jobName)}/erroranalytics?StartDateTime=${from}&EndDateTime=${to}&Metrics=AvgRunLength`)
+      request = jobWindow(range, kind, jobName)
+        .then(({ from, to }) => fetch(`${API_URL}/v2/jobs/${encodeURIComponent(jobName)}/erroranalytics?StartDateTime=${from}&EndDateTime=${to}&Metrics=AvgRunLength`))
         .then(async (r) => (r.ok ? countFailures((await r.json()).data?.points ?? []) : Promise.reject(new Error(`HTTP ${r.status}`))));
       request.catch(() => requests.delete(key));
       requests.set(key, request);
     }
     request.then((f) => { if (alive) setFailures(f); }).catch(() => { if (alive) setFailures(null); });
     return () => { alive = false; };
-  }, [jobName, range]);
+  }, [jobName, kind, range]);
   return failures;
 }

@@ -3,6 +3,7 @@ import { cronLate, cronRun, jobDuration } from '../src/lib/duration.ts';
 import { countFailures, failureText } from '../src/lib/failures.ts';
 import { HEIGHT, mapX, mapY, roundTimes, timeScale, viewOf, WIDTH } from '../src/lib/flatMap.ts';
 import { percent, placesByRegion, successOf, swarm, within } from '../src/lib/places.ts';
+import { jobWindow } from '../src/lib/jobInsights.ts';
 import { groupOf } from '../src/lib/sameTest.ts';
 
 // Half and nine in ten, as the headline words it.
@@ -62,4 +63,20 @@ assert.equal(cronRun(59_187), 'On time');
 assert.equal(cronRun(68_000), 'Delayed by 8.00 s');
 assert.equal(cronRun(undefined), '—');
 assert.equal(cronLate(52_000), 0);
+// "All data" begins with the job's own data, asked once. Every other range is what it says.
+{
+  const asked = [], realFetch = globalThis.fetch, started = Date.UTC(2026, 11, 24);
+  globalThis.fetch = async (_url, { body }) => { asked.push(JSON.parse(body).spec); return Response.json({ series: [{ points: asked.at(-1).series[0].filters.jobName[0] === 'new' ? [] : [{ x: started, y: 5 }] }] }); };
+  assert.equal((await jobWindow({ preset: 'all' }, 'job', 'awsdns')).from, new Date(started).toISOString());
+  await jobWindow({ preset: 'all' }, 'job', 'awsdns');
+  assert.equal(asked.length, 1);
+  assert(asked[0].maxPoints <= 5000 && (Date.parse(asked[0].to) - Date.parse(asked[0].from)) / asked[0].maxPoints <= 86_400_000, 'not one point a day');
+  assert.equal((await jobWindow({ from: 1.7e12, to: 1.71e12 }, 'job', 'awsdns')).from, new Date(1.7e12).toISOString());
+  const week = await jobWindow({ preset: '7d' }, 'job', 'awsdns');
+  assert.equal(Date.parse(week.to) - Date.parse(week.from), 7 * 86_400_000);
+  assert.equal(asked.length, 1);
+  assert(Date.now() - Date.parse((await jobWindow({ preset: 'all' }, 'job', 'new')).from) < 2 * 86_400_000, 'a job from today gets a day');
+  globalThis.fetch = realFetch;
+}
+
 console.log('Job page logic checks passed.');
