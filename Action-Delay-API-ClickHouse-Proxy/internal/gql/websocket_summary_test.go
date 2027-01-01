@@ -39,7 +39,7 @@ func TestWebsocketSummaryLimitsAndEmpty(t *testing.T) {
 	if len(fe.sql) != 0 {
 		t.Fatal("empty filter must not scan")
 	}
-	if result := run(t, s, `{ websocketMonitoringSummary(from:"2020-01-01T00:00:00Z", to:"2026-09-01T00:00:00Z") { count } }`); len(result.Errors) == 0 {
+	if result := run(t, s, `{ websocketMonitoringSummary(from:"2010-01-01T00:00:00Z", to:"2026-09-01T00:00:00Z") { count } }`); len(result.Errors) == 0 {
 		t.Fatal("unbounded range accepted")
 	}
 	roots := []string{}

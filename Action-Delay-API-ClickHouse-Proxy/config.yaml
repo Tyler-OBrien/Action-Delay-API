@@ -45,7 +45,7 @@ graphql:
   enabled: true
   path: /api/internal/graphql
   maxPoints: 5000 # ceiling on the per-query maxPoints argument
-  maxSpanDays: 400 # widest queryable range
+  maxSpanDays: 3650 # widest queryable range; wide ones read few rows, from the 12-hour tables
   # Row cap for generated queries. Separate from passthroughRowLimit on purpose:
   # that one may be set to 0 for transparent proxying, which must not silently
   # unbound this public endpoint.

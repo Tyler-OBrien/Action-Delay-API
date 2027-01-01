@@ -43,7 +43,7 @@ curl https://delay.cloudflare.chaika.me/api/internal/graphql -H 'content-type: a
 - `intervalMinutes` says how wide a point is, `table` which table answered, and `tier` which kind of table that width belongs to.
 - `table(name: "cron", …)` returns plain rows of the few tables listed under `genericTables`.
 
-Limits, all in `config.yaml`: 10 fields per request, 400 days, 5,000 points per series, 50,000 rows, 30 seconds, 64 KB of
+Limits, all in `config.yaml`: 10 fields per request, 10 years, 5,000 points per series, 50,000 rows, 30 seconds, 64 KB of
 query. They are what keeps a public address without a login affordable, so think twice before raising one.
 
 Each question has its own limits, 5 seconds and 100 MB, and waits for no other. 99 of 100 need less than 80 MB. Only the few that need
