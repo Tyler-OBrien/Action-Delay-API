@@ -1,0 +1,15 @@
+<!-- ClickHouse answers only programs on the same server. Only its numbers for the monitoring are also open on
+     the server's Tailscale address, which goes in below. ClickHouse doesn't start without that address,
+     so it has to start after tailscaled. The ports need a restart. -->
+<clickhouse>
+    <listen_host remove="remove"/>
+    <listen_host>127.0.0.1</listen_host>
+    <listen_host>::1</listen_host>
+    <protocols>
+        <numbers>
+            <type>prometheus</type>
+            <host>100.64.0.1</host>
+            <port>9363</port>
+        </numbers>
+    </protocols>
+</clickhouse>

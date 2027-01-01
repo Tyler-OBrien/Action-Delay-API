@@ -14,15 +14,15 @@ import (
 	"adp-proxy/internal/gql"
 )
 
-// createUser runs deploy/clickhouse-user.sql, so the tests sign in as the servers do.
+// createUser makes the logins of scripts/clickhouse/logins.sql, so the tests sign in as the servers do.
 func createUser(t *testing.T, client *http.Client, base string) {
 	t.Helper()
-	b, err := os.ReadFile("../../deploy/clickhouse-user.sql")
+	b, err := os.ReadFile("../../../scripts/clickhouse/logins.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Docker's port forwarding makes the tests come from another address.
-	sql := strings.NewReplacer("<password>", "for-the-tests", " HOST LOCAL", "").Replace(string(b))
+	sql := strings.NewReplacer("<adp_proxy>", "for-the-tests", " HOST LOCAL", "").Replace(string(b))
 	for _, stmt := range strings.Split(sql, ";\n") {
 		if strings.TrimSpace(stmt) != "" {
 			chExec(t, client, base, stmt)
