@@ -1,0 +1,18 @@
+<clickhouse>
+    <!--
+        On each main server as /etc/clickhouse-server/config.d/zz_compression.xml. Needs a restart.
+
+        Without it, ClickHouse takes ZSTD(3) only for pieces of 100 MB and more, and LZ4 for the others. On our tables
+        ZSTD(3) needs about half the space of LZ4.
+
+        On top of it, since 26.12 a merge also tries codecs made for the column's type and keeps the smallest result
+        (enable_adaptive_codec_selection). It leaves out columns with a codec of their own, so only give a column one
+        if it is measurably better.
+    -->
+    <compression replace="replace">
+        <case>
+            <method>zstd</method>
+            <level>3</level>
+        </case>
+    </compression>
+</clickhouse>
