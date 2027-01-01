@@ -844,6 +844,7 @@ func TestPages(t *testing.T) {
 			assert.Contains(t, w.Header().Get("Content-Security-Policy"), "script-src 'self' https://api.tobrien.me;")
 			assert.Contains(t, w.Header().Get("Content-Security-Policy"), "connect-src 'self' https://api.tobrien.me;")
 			assert.Equal(t, 1, strings.Count(body, `data-before-send="probeStatistics"`), "the statistics may not get what was checked")
+			assert.Regexp(t, `statistics\.js" defer></script>\s*<script defer src="https://api\.tobrien\.me/`, body, "with async it could start before its filter is there")
 			assert.NotRegexp(t, `<script>|<style>| style="| on[a-z]+="`, body, "the policy would block it")
 			for _, m := range loads.FindAllStringSubmatch(body, -1) {
 				if strings.HasPrefix(m[1], "https://api.tobrien.me/") {
