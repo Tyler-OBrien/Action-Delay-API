@@ -133,7 +133,10 @@ const families = FAMILIES.map((f) => ({
 				curated={curated}
 				limits={{ maxRootFields: LIMITS.maxRootFields }}
 				client:only="preact"
-			/>
+			>
+				{/* About as tall as the first comparison, so that the list below doesn't move when it appears */}
+				<div slot="fallback" class="surface" style="min-height: 95rem" aria-busy="true"></div>
+			</CompareExplorer>
 
 			<PerfIndex jobs={perfJobs} typical={typical} comparisons={resolveDiscovery(presets, curated)} presets={presets} curated={curated} />
 		</main>

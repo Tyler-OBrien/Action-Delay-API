@@ -86,7 +86,7 @@ const CompareExplorer = (props) => {
   // highlight whenever a preset was refined rather than replaced.
   const [activePresetId, setActivePresetId] = useState(initial.presetId);
   const [result, setResult] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(Boolean(initial?.spec));
   const [error, setError] = useState(null);
   const [narration, setNarration] = useState(null);
   const [narrating, setNarrating] = useState(false);
@@ -261,6 +261,7 @@ const CompareExplorer = (props) => {
   const sourceIds=(result?.series??[]).map(s=>s.sourceId);
   const chartNote=!result ? '' : benchmarkView ? buildQueueNote(spec.series[0]?.metric,sourceIds,spec.from,spec.to) : changeNote(sourceIds,Date.parse(spec.from));
   const display = useMemo(() => comparisonPresentation(result?.facts?.series ?? []), [result]);
+  const sourceCount = (spec?.series ?? []).reduce((n, s) => n + (s.filters?.jobName?.length || 1), 0);
   // The chart gets the table's short names; the full ones are under "How each was tested".
   const chartSeries = useMemo(() => {
     const short = new Map((result?.facts?.series ?? []).map((s, i) => [`${s.sourceId}|${s.label}`, display.sources[i].label]));
@@ -285,7 +286,7 @@ const CompareExplorer = (props) => {
         <p className="text-xs uppercase tracking-wide text-blue-600 dark:text-blue-400 mb-2">{topic?.label ?? 'Your comparison'}</p>
         <h2 id="performance-view-title" tabIndex={-1} className="text-2xl font-semibold">{title}</h2>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">{activePreset?.description}</p>
-        {context && <details className="mt-1 text-xs text-gray-500 dark:text-gray-400"><summary className="cursor-pointer">About these measurements</summary><p className="mt-1">{context}</p></details>}
+        {(context || isLoading) && <details className={`mt-1 text-xs text-gray-500 dark:text-gray-400 ${context ? '' : 'invisible'}`}><summary className="cursor-pointer">About these measurements</summary><p className="mt-1">{context}</p></details>}
       </div>
       {/* Range */}
       {spec && (
@@ -350,7 +351,8 @@ const CompareExplorer = (props) => {
         </div>
       ))}
 
-      {isLoading && <p role="status" className="py-6 text-gray-500">Loading comparison…</p>}
+      {/* As tall as the table that comes: a heading, a note and a row per source */}
+      {isLoading && <p role="status" className="mb-4 py-6 text-gray-500" style={{ minHeight: lifetime ? undefined : `${4 + 2.35 * sourceCount}rem` }}>Loading comparison…</p>}
       {!isLoading && result && (lifetime ? <LifetimeResults result={result} /> : <Results result={result} display={display} />)}
       {lifetime && spec && <ConnectionEndings key={JSON.stringify(spec)} spec={spec} chartSeries={result?.series ?? []} />}
       {spec && (lifetime ? <details open={historyOpen} className="mt-5 border-t border-gray-200 dark:border-gray-700 pt-4" onToggle={e => setHistoryOpen(e.currentTarget.open)}>
