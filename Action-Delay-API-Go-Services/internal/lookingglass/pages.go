@@ -49,10 +49,10 @@ func (s *Service) addPages(e *echo.Echo, o Options) error {
 	if err != nil {
 		return err
 	}
-	assets := map[string]string{"style.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "favicon.svg": "image/svg+xml", "land.svg": "image/svg+xml"}
+	assets := map[string]string{"style.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "statistics.js": "text/javascript; charset=utf-8", "favicon.svg": "image/svg+xml", "land.svg": "image/svg+xml"}
 	bodies := map[string][]byte{}
 	hash := sha256.New()
-	for _, name := range []string{"app.js", "favicon.svg", "land.svg", "style.css"} {
+	for _, name := range []string{"app.js", "favicon.svg", "land.svg", "statistics.js", "style.css"} {
 		body, err := fs.ReadFile(files, name)
 		if err != nil {
 			return err

@@ -841,9 +841,14 @@ func TestPages(t *testing.T) {
 			w := call(site, "GET", path, "")
 			require.Equal(t, 200, w.Code, path)
 			body := w.Body.String()
-			assert.Contains(t, w.Header().Get("Content-Security-Policy"), "script-src 'self'")
+			assert.Contains(t, w.Header().Get("Content-Security-Policy"), "script-src 'self' https://api.tobrien.me;")
+			assert.Contains(t, w.Header().Get("Content-Security-Policy"), "connect-src 'self' https://api.tobrien.me;")
+			assert.Equal(t, 1, strings.Count(body, `data-before-send="probeStatistics"`), "the statistics may not get what was checked")
 			assert.NotRegexp(t, `<script>|<style>| style="| on[a-z]+="`, body, "the policy would block it")
 			for _, m := range loads.FindAllStringSubmatch(body, -1) {
+				if strings.HasPrefix(m[1], "https://api.tobrien.me/") {
+					continue // the statistics, which the policy allows
+				}
 				assert.True(t, strings.HasPrefix(m[1], "/assets/"), "%s loads %s", path, m[1])
 				assert.NotContains(t, m[1], "?", "the zone's cache ignores the query")
 				asset := call(site, "GET", m[1], "")

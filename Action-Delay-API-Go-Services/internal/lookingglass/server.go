@@ -90,7 +90,8 @@ func protect(next echo.HandlerFunc) echo.HandlerFunc {
 		h := c.Response().Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "+
+		// api.tobrien.me is Umami, the page statistics: its script and where that reports to.
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self' https://api.tobrien.me; style-src 'self'; img-src 'self'; connect-src 'self' https://api.tobrien.me; "+
 			"base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		defer func() {
 			if r := recover(); r != nil {

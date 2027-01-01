@@ -15,7 +15,9 @@
 <link rel="icon" href="/assets/{{.Version}}/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/{{.Version}}/style.css">
 {{if eq .Name "home"}}<script src="/assets/{{.Version}}/app.js" defer></script>
-{{end}}</head>
+{{end}}<script src="/assets/{{.Version}}/statistics.js" defer></script>
+<script async src="https://api.tobrien.me/script-3.5.1.js" data-website-id="bd3ba865-40d5-4e6e-8ed1-ca0e75ef44b5" data-domains="probe.chaika.me" data-before-send="probeStatistics" data-exclude-search="true" data-exclude-hash="true" integrity="sha256-jF4XUgrFRmcVhAtTLoYfB4E/Ltpic60aOq7b/eaO76M=" crossorigin="anonymous"></script>
+</head>
 <body>
 <header class="site">
 <a class="brand" href="/"><img src="/assets/{{.Version}}/favicon.svg" alt="" width="28" height="28">Probe</a>
