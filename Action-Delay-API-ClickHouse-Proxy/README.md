@@ -40,7 +40,7 @@ curl https://delay.cloudflare.chaika.me/api/internal/graphql -H 'content-type: a
 - Dimensions (`jobName`, `locationName`, …) are both filters and columns. **A dimension you select splits the result by it. One
   you only filter on is merged**, which is how to get one median for a whole region.
 - Metrics are named operation + metric: `medianRunLength`, `p90ResponseLatency`, `maxFreq`.
-- `tier` and `intervalMinutes` say which table answered and how wide a point is.
+- `intervalMinutes` says how wide a point is, `table` which table answered, and `tier` which kind of table that width belongs to.
 - `table(name: "cron", …)` returns plain rows of the few tables listed under `genericTables`.
 
 Limits, all in `config.yaml`: 10 fields per request, 400 days, 5,000 points per series, 50,000 rows, 30 seconds, 64 KB of
@@ -85,6 +85,7 @@ Secrets are environment variables, see [`deploy/adp-proxy.env.example`](deploy/a
   dimensions: [job_name]
 ```
 
+- A small table needs no prepared ones. With `m30: {}` and `h12: {}` its rows are counted at the same widths as the others'.
 - `deployedFilter` is the `run_status` the prepared tables were built with. Empty means all rows.
 - A dimension that is missing from a prepared table's `ORDER BY` belongs in `rawOnlyDimensions` too. ClickHouse merges such rows
   together, and the answer would look fine but be wrong.

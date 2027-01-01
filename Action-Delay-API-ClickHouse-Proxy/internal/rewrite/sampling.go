@@ -42,7 +42,7 @@ func RawOnlyChoice(spanMin, maxPoints int) TierChoice {
 // never be finer than the tier's own bucket size.
 func ResolveTier(fam *config.Family, choice TierChoice) (table, timeCol string, intervalMin int) {
 	gran := 1
-	if choice.TierID == "raw" {
+	if !fam.Prepared(choice.TierID) {
 		table, timeCol = fam.Raw.Table, fam.Raw.TimeCol
 	} else {
 		t := fam.Tiers[choice.TierID]

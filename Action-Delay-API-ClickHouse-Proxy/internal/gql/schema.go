@@ -296,7 +296,7 @@ func (s *Schema) buildFamily(fam *config.Family, res *Resolver) (*familyPlan, *g
 		Fields: graphql.Fields{
 			"tier": &graphql.Field{
 				Type:        graphql.NewNonNull(graphql.String),
-				Description: "Which tier answered: `raw`, or a materialized-view tier such as `m30` / `h12`.",
+				Description: "The tier this width belongs to: `raw`, or a prepared one such as `m30` / `h12`. `table` is what was read.",
 			},
 			"intervalMinutes": &graphql.Field{
 				Type:        graphql.NewNonNull(graphql.Int),

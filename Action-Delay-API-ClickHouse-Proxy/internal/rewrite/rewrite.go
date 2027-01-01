@@ -80,6 +80,9 @@ func New(cfg *config.Config) *Rewriter {
 		}
 		r.tableTo[f.Raw.Table] = tableRef{family: f, tierID: "raw"}
 		for id, t := range f.Tiers {
+			if t.Table == "" {
+				continue
+			}
 			r.tableTo[t.Table] = tableRef{family: f, tierID: id}
 		}
 		idx := &familyIndex{
@@ -456,7 +459,7 @@ func (r *Rewriter) transform(sq *parser.SelectQuery, maxPoints int, forceTier st
 			choice = r.forcedChoice(forceTier, spanMin, maxPoints)
 		}
 	}
-	tgtAgg := choice.TierID != "raw"
+	tgtAgg := fam.Prepared(choice.TierID)
 
 	// MV eligibility guard: a Deployed-only MV cannot serve a raw query that
 	// isn't exactly Deployed-scoped. Fall back to the raw table instead.

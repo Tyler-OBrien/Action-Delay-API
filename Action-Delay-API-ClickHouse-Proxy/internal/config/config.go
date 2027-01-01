@@ -97,7 +97,8 @@ type LadderEntry struct {
 	Tier    string `yaml:"tier"` // tier id: "raw" or a key in Family.Tiers
 }
 
-// Tier describes a materialized-view rollup table.
+// Tier describes a materialized-view rollup table. Without a table the raw rows answer at that
+// tier's widths: for small tables, which need no rollup.
 type Tier struct {
 	Table          string `yaml:"table"`
 	TimeCol        string `yaml:"timeCol"`
@@ -342,8 +343,8 @@ func (c *Config) validate() error {
 			}
 		}
 		for id, t := range f.Tiers {
-			if t.Table == "" || t.TimeCol == "" || t.GranularityMin <= 0 {
-				return fmt.Errorf("family %q tier %q: table, timeCol, granularityMin required", f.Name, id)
+			if t != (Tier{}) && (t.Table == "" || t.TimeCol == "" || t.GranularityMin <= 0) {
+				return fmt.Errorf("family %q tier %q: needs table, timeCol and granularityMin, or none of them to count the raw rows", f.Name, id)
 			}
 		}
 		// Every ladder tier id (other than raw) must resolve for every family.
@@ -384,11 +385,18 @@ func (c *Config) validate() error {
 	return nil
 }
 
+// Prepared says whether a rollup table answers at this tier, and not the raw rows.
+func (f *Family) Prepared(tier string) bool {
+	return f.Tiers[tier].Table != ""
+}
+
 // tierTables lists a family's tier tables in a stable order.
 func tierTables(tiers map[string]Tier) []string {
 	out := make([]string, 0, len(tiers))
 	for _, t := range tiers {
-		out = append(out, t.Table)
+		if t.Table != "" {
+			out = append(out, t.Table)
+		}
 	}
 	slices.Sort(out)
 	return out

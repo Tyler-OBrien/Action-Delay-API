@@ -51,3 +51,14 @@ func TestQuantileFunctionIsOneOfTwo(t *testing.T) {
 		}
 	}
 }
+
+// A tier either has a whole prepared table, or none: then the raw rows are counted.
+func TestTierIsWholeOrEmpty(t *testing.T) {
+	whole := "m30: { table: api_errors_mv, timeCol: average_time, granularityMin: 30 }"
+	for tier, good := range map[string]bool{"m30: {}": true, whole: true, "m30: { table: api_errors_mv }": false, "m30: { timeCol: average_time }": false} {
+		_, err := load(t, func(s string) string { return strings.Replace(s, "\n      m30: {}", "\n      "+tier, 1) })
+		if (err == nil) != good {
+			t.Errorf("%s: got %v", tier, err)
+		}
+	}
+}

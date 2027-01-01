@@ -54,7 +54,7 @@ func TestPluralFoldSkipsStringLiterals(t *testing.T) {
 // answered from an MV — AggregatingMergeTree collapses its distinct values. The
 // rewriter must fall back to raw, exactly as the GraphQL resolver does.
 func TestRawOnlyDimensionForcesRawTier(t *testing.T) {
-	r := New(testCfg(t))
+	r := New(withErrorTables(testCfg(t)))
 	const bounds = `run_time >= toDateTime(1743465600) AND run_time <= toDateTime(1751241600)`
 
 	grouped := r.Rewrite(`SELECT toStartOfInterval(run_time, INTERVAL 1 HOUR) AS t, error_hash, count() AS c ` +
@@ -152,7 +152,7 @@ func TestQuantileLevelsComeFromConfig(t *testing.T) {
 		t.Errorf("AST and SQL renderers disagree:\n ast: %s\n sql: %s", got, want)
 	}
 
-	// The two kinds of states can't be read as each other. The error tables still hold the old one.
+	// The two kinds of states can't be read as each other. Without a kind it is the old one.
 	for i := range cfg.Families {
 		if cfg.Families[i].Name == "apiErrors" {
 			if got := QuantileMergeSQL(&cfg.Families[i], "q", 0.99); got != "quantilesMerge(0.5, 0.9, 0.99)(q)[3]" {
@@ -165,7 +165,7 @@ func TestQuantileLevelsComeFromConfig(t *testing.T) {
 // "99 of 100" was taken for a median: on a short range the panel then showed the
 // median under the other's name.
 func TestRewriterKeepsTheLevelOfAQuantile(t *testing.T) {
-	r := New(testCfg(t))
+	r := New(withErrorTables(testCfg(t)))
 	ask := func(expr, table, from string) Result {
 		return r.Rewrite("SELECT job_name, toStartOfInterval(average_time, INTERVAL 1 HOUR) AS t, " + expr + " AS slow FROM " + table +
 			" WHERE average_time >= toDateTime(" + from + ") AND average_time <= toDateTime(1751338800) GROUP BY job_name, t")

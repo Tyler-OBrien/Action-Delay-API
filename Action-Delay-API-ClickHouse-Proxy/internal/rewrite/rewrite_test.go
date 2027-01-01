@@ -21,6 +21,19 @@ func testCfg(t *testing.T) *config.Config {
 	return c
 }
 
+// withErrorTables gives the errors prepared tables, which ours no longer have.
+func withErrorTables(c *config.Config) *config.Config {
+	for i := range c.Families {
+		if c.Families[i].Name == "apiErrors" {
+			c.Families[i].Tiers = map[string]config.Tier{
+				"m30": {Table: "api_errors_mv_30_mins", TimeCol: "average_time", GranularityMin: 30},
+				"h12": {Table: "api_errors_mv_12_hours", TimeCol: "average_time", GranularityMin: 720},
+			}
+		}
+	}
+	return c
+}
+
 // want describes the expected decision for one fixture. SQL is asserted via the
 // paired .out.sql golden file (only when changed is true).
 type want struct {

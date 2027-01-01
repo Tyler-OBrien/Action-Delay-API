@@ -111,8 +111,7 @@ intervalLadder:
   - { minutes: 43200, tier: h12 }
 
 # Families map a raw table + its MV tiers + metric/column equivalences.
-# quantileFunction is the kind of percentiles the prepared tables hold. The error
-# tables are small and still hold the default, quantiles.
+# quantileFunction is the kind of percentiles the prepared tables hold.
 # The tables are defined in Action-Delay-API-Core/Models/Database/Clickhouse/.
 families:
   - name: workersDelay
@@ -229,11 +228,15 @@ families:
         quantile: quan_response_latency
     dimensions: [job_name, location_name]
 
+  # Errors are few, so the single ones are counted at every width and there are no prepared
+  # tables: `m30: {}` keeps the widths and tier names the website knows. Charts by error_hash have
+  # a width of their own and tier raw. The names of the prepared columns below only decide which
+  # fields there are.
   - name: apiErrors
     raw: { table: api_errors, timeCol: run_time, deployedFilter: "" }
     tiers:
-      m30: { table: api_errors_mv_30_mins, timeCol: average_time, granularityMin: 30 }
-      h12: { table: api_errors_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+      m30: {}
+      h12: {}
     metrics:
       errors:
         count: error_count
@@ -244,39 +247,28 @@ families:
         avg: avg_response_latency
         quantile: quan_response_latency
     dimensions: [job_name, error_hash]
-    # The MVs group by error_hash but omit it from ORDER BY, so
-    # AggregatingMergeTree collapses distinct hashes within a (job, bucket) into
-    # one row. Querying it must stay on the raw table.
     rawOnlyDimensions: [error_hash]
 
   - name: apiErrorsAi
     raw: { table: api_errors_ai, timeCol: run_time, deployedFilter: "" }
     tiers:
-      m30: { table: api_errors_ai_mv_30_mins, timeCol: average_time, granularityMin: 30 }
-      h12: { table: api_errors_ai_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+      m30: {}
+      h12: {}
     metrics:
       errors:
         count: error_count
-    # location_name is in the MVs' ORDER BY (job_name, location_name,
-    # average_time), so the rollups answer it correctly.
     dimensions: [job_name, location_name, error_hash]
-    # The MVs group by error_hash but omit it from ORDER BY, so
-    # AggregatingMergeTree collapses distinct hashes within a (job, bucket) into
-    # one row. Querying it must stay on the raw table.
     rawOnlyDimensions: [error_hash]
 
   - name: apiErrorsPerf
     raw: { table: api_errors_perf, timeCol: run_time, deployedFilter: "" }
     tiers:
-      m30: { table: api_errors_perf_mv_30_mins, timeCol: average_time, granularityMin: 30 }
-      h12: { table: api_errors_perf_mv_12_hours, timeCol: average_time, granularityMin: 720 }
+      m30: {}
+      h12: {}
     metrics:
       errors:
         count: error_count
     dimensions: [job_name, location_name, error_hash]
-    # The MVs group by error_hash but omit it from ORDER BY, so
-    # AggregatingMergeTree collapses distinct hashes within a (job, bucket) into
-    # one row. Querying it must stay on the raw table.
     rawOnlyDimensions: [error_hash]
 
   # --- GraphQL-only views over columns the rollups don't carry ----------------

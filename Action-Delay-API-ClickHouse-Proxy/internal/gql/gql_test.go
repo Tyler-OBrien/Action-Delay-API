@@ -209,10 +209,11 @@ func TestGeneratedSQL(t *testing.T) {
 			want:     []string{"job_name IN ('worker', 'dns')", "location_name IN ('EWR')"},
 		},
 		{
-			name:     "count metric merges the count state",
+			name:     "errors are counted one by one, at the widths of the ladder",
 			query:    `{ apiErrors(from:"2025-04-01T00:00:00Z", to:"2025-06-30T00:00:00Z") { tier points { time countErrors } } }`,
 			wantTier: "m30",
-			want:     []string{"countMerge(error_count)", "FROM `api_errors_mv_30_mins`"},
+			want:     []string{"count()", "FROM `api_errors`", "INTERVAL 360 MINUTE"},
+			absent:   []string{"Merge("},
 		},
 		{
 			// Only the selected fields should reach the SELECT list.

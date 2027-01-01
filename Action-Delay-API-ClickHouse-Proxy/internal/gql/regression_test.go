@@ -127,8 +127,8 @@ func TestErrorHashForcesRawTier(t *testing.T) {
 	}{
 		{"selected", `{ apiErrors(` + wide + `) { tier table points { time errorHash countErrors } } }`, "raw", "api_errors"},
 		{"filtered only", `{ apiErrors(` + wide + `, errorHash:["h1"]) { tier table points { time countErrors } } }`, "raw", "api_errors"},
-		{"untouched still rolls up", `{ apiErrors(` + wide + `) { tier table points { time countErrors } } }`, "m30", "api_errors_mv_30_mins"},
-		{"other dim still rolls up", `{ apiErrors(` + wide + `) { tier table points { time jobName countErrors } } }`, "m30", "api_errors_mv_30_mins"},
+		{"untouched keeps the ladder", `{ apiErrors(` + wide + `) { tier table points { time countErrors } } }`, "m30", "api_errors"},
+		{"other dim keeps the ladder", `{ apiErrors(` + wide + `) { tier table points { time jobName countErrors } } }`, "m30", "api_errors"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -143,10 +143,9 @@ func TestErrorHashForcesRawTier(t *testing.T) {
 			if !strings.Contains(fe.last(), "FROM `"+tc.wantTable+"`") {
 				t.Errorf("SQL hit the wrong table: %s", fe.last())
 			}
-			// The raw tier must compute count() rather than merging a state that
-			// only exists on the rollup.
-			if tc.wantTier == "raw" && strings.Contains(fe.last(), "countMerge") {
-				t.Errorf("raw tier used a merge combinator: %s", fe.last())
+			// Single errors are counted, there is no state to merge.
+			if strings.Contains(fe.last(), "countMerge") {
+				t.Errorf("single errors can't be merged: %s", fe.last())
 			}
 		})
 	}

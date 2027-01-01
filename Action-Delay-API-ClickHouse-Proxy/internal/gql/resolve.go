@@ -91,7 +91,7 @@ func (r *Resolver) resolveFamily(p graphql.ResolveParams, plan *familyPlan) (any
 		}
 		intervalMin = 1440
 	}
-	agg := choice.TierID != "raw"
+	agg := plan.fam.Prepared(choice.TierID)
 
 	// An explicitly empty filter list matches nothing, so the result is known
 	// without asking ClickHouse. Skipping the round trip also avoids the raw
