@@ -172,8 +172,6 @@ func setupSchema(t *testing.T, client *http.Client, base string) {
 	drops := []string{
 		"DROP TABLE IF EXISTS job_runs_30m",
 		"DROP TABLE IF EXISTS job_runs_12h",
-		"DROP TABLE IF EXISTS api_errors_mv_30_mins",
-		"DROP TABLE IF EXISTS api_errors_mv_12_hours",
 		"DROP TABLE IF EXISTS job_runs",
 		"DROP TABLE IF EXISTS api_errors",
 		"DROP TABLE IF EXISTS cron",
