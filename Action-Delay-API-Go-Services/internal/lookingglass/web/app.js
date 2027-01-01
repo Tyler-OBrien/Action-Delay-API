@@ -238,6 +238,8 @@ form.addEventListener('submit', (event) => {
 	event.preventDefault();
 	const request = readForm();
 	if (!request.locations.length) return say('Choose at least one place');
+	const from = field('from').value;
+	window.umami?.track('Check', { type: request.type, places: from === 'choose' ? `${request.locations.length} chosen` : from }); // not what is checked
 	start(request).catch(() => {}); // it is on the page already
 });
 
@@ -593,8 +595,12 @@ async function copy(button, text) {
 	}
 	setTimeout(() => { button.textContent = label; }, 1500);
 }
-$('#copy-link').addEventListener('click', (event) => copy(event.currentTarget, current.url));
+$('#copy-link').addEventListener('click', (event) => {
+	window.umami?.track('Copy link');
+	copy(event.currentTarget, current.url);
+});
 $('#copy-curl').addEventListener('click', (event) => {
+	window.umami?.track('Copy curl');
 	const { type, target, method, record, resolver, packets, ipVersion, locations: from } = current;
 	const body = JSON.stringify({ type, target, method, record, resolver, packets, ipVersion: ipVersion || undefined, locations: from });
 	// The target may have come from somebody else's link, so it must not be able to end the quotes
