@@ -40,7 +40,7 @@ func TestExecutorQueryParams(t *testing.T) {
 	p := newTestExecutor(t, up.URL)
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	if _, err := p.Query(ctx, gql.Question{SQL: "SELECT 1", MaxRows: 4242, Read: io.ReadAll}); err != nil {
+	if _, err := p.Query(ctx, gql.Question{SQL: "SELECT 1", Tier: "30m", MaxRows: 4242, Read: io.ReadAll}); err != nil {
 		t.Fatalf("query: %v", err)
 	}
 
@@ -53,6 +53,7 @@ func TestExecutorQueryParams(t *testing.T) {
 		"result_overflow_mode=throw",
 		"max_rows_to_group_by=4242",
 		"group_by_overflow_mode=throw",
+		"max_block_size=2048",
 		// The handler's deadline aborts our side; ClickHouse keeps executing
 		// unless it is told to stop, so a disconnected client could otherwise
 		// leave work running.
