@@ -343,7 +343,7 @@ export function pointField(family: FamilyDef, metricId: string, op: Op): string 
 export const LIMITS = {
   maxRootFields: 10,
   maxPoints: 5000,
-  maxSpanDays: 400,
+  maxSpanDays: 3650,
 } as const;
 
 /** Regions, in the order the rest of the site presents them (locations.astro). */

@@ -12,7 +12,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** The same "All data" floor the graphs already use. */
-export const ALL_DATA_START = new Date(2023, 8).getTime();
+export const ALL_DATA_START = new Date(2023, 7).getTime();
 
 export const RANGE_PRESETS = [
   { key: '30m', label: 'Last 30 minutes', ms: 30 * MINUTE },

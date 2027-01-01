@@ -319,7 +319,7 @@ const SmartGraph = (props) => {
 
 async function fetchData(endpoint, start, end, displayOption) {
   const datetimeNow = new Date(Date.now());
-  const startParam = start ? new Date(start).toISOString() : new Date(2023, 8).toISOString();
+  const startParam = start ? new Date(start).toISOString() : new Date(2023, 7).toISOString();
   let endParam = end ? new Date(end).toISOString() : datetimeNow.toISOString();
 
   if (new Date(end) > datetimeNow) {

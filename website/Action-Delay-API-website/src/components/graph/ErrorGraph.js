@@ -69,7 +69,7 @@ const PlotlyChart = ({ data, timeRange, customRange, label, height, onZoom }) =>
 
     const endDate = customRange?.max ?? Date.now();
     const startDate = customRange?.min ??
-      (timeRange === Number.MAX_VALUE ? new Date(2023, 8).getTime() : endDate - timeRange);
+      (timeRange === Number.MAX_VALUE ? new Date(2023, 7).getTime() : endDate - timeRange);
 
 
     const plotlyData = data.map((series, index) => {
@@ -209,7 +209,7 @@ const ErrorGraph = ({ endpoint = 'api/errors', label = 'Error Graph', fullscreen
     try {
       const endDateFetch = customRange?.max ?? Date.now();
       const startDateFetch = customRange?.min ??
-        (timeRange === Number.MAX_VALUE ? new Date(2023, 8).getTime() : endDateFetch - timeRange);
+        (timeRange === Number.MAX_VALUE ? new Date(2023, 7).getTime() : endDateFetch - timeRange);
 
       const response = await fetch(
         `${API_URL}/${endpoint}?` +
