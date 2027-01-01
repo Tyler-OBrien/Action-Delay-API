@@ -52,7 +52,7 @@ own. ClickHouse, see also
 [adp-proxy](../../Action-Delay-API-ClickHouse-Proxy/README.md#sql-for-grafana):
 
 ```sql
-CREATE USER grafana IDENTIFIED WITH sha256_password BY '<password>' HOST LOCAL SETTINGS readonly = 2;
+CREATE USER grafana IDENTIFIED WITH sha256_password BY '<password>' HOST LOCAL SETTINGS readonly = 2, max_memory_usage = 1500000000;
 GRANT SELECT ON default.* TO grafana;
 ```
 

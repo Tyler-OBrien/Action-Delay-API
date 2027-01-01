@@ -51,7 +51,7 @@ query. They are what keeps a public address without a login affordable, so think
 Point Grafana's ClickHouse data source at `127.0.0.1:8124` (HTTP) instead of ClickHouse, with a user that can only read:
 
 ```sql
-CREATE USER grafana IDENTIFIED WITH sha256_password BY '<password>' HOST LOCAL SETTINGS readonly = 2;
+CREATE USER grafana IDENTIFIED WITH sha256_password BY '<password>' HOST LOCAL SETTINGS readonly = 2, max_memory_usage = 1500000000;
 GRANT SELECT ON default.* TO grafana;
 ```
 
