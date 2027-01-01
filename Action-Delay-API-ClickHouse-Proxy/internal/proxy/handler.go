@@ -65,9 +65,8 @@ func New(cfg *config.Config, rw *rewrite.Rewriter, o *obs.Obs) (*Proxy, error) {
 		rw:       rw,
 		o:        o,
 		upstream: u,
-		small: line{places: make(chan struct{}, cfg.GraphQL.SmallAtOnce), seconds: cfg.GraphQL.SmallSeconds,
-			memory: cfg.GraphQL.SmallMemory, hasLargerLine: true},
-		large: line{places: make(chan struct{}, cfg.GraphQL.LargeAtOnce)},
+		small:    line{seconds: cfg.GraphQL.SmallSeconds, memory: cfg.GraphQL.SmallMemory, hasLargerLine: true},
+		large:    line{places: make(chan struct{}, cfg.GraphQL.LargeAtOnce)},
 		client: &http.Client{
 			Timeout: 5 * time.Minute,
 			Transport: &http.Transport{

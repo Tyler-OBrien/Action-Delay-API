@@ -43,13 +43,13 @@ type GraphQL struct {
 	// Without it maxRootFields multiplies MaxRows, and every row is held in memory
 	// until the answer is written.
 	MaxRequestRows int `yaml:"maxRequestRows"`
-	// MaxHeldBytes caps what ClickHouse answered to all requests that are running
-	// now. Decoded, an answer takes about 14 times its size in memory. A number of
-	// requests wouldn't do: visitors come in bursts of many small ones.
-	MaxHeldBytes int64 `yaml:"maxHeldBytes"`
-	// SmallAtOnce and LargeAtOnce are how many questions ClickHouse works on at a time; the others
-	// wait. One that needs more than SmallSeconds or SmallMemory bytes is large, see proxy/line.go.
-	SmallAtOnce  int   `yaml:"smallAtOnce"`
+	// MaxHeldBytes caps what the large answers of all requests that are running now take
+	// together: each request's bytes beyond LargeAnswerBytes. Decoded, an answer takes about
+	// 14 times its size in memory.
+	MaxHeldBytes     int64 `yaml:"maxHeldBytes"`
+	LargeAnswerBytes int64 `yaml:"largeAnswerBytes"`
+	// A question that needs more than SmallSeconds or SmallMemory bytes is a large one. ClickHouse
+	// works on LargeAtOnce of those at a time, and the others wait, see proxy/line.go.
 	SmallSeconds int   `yaml:"smallSeconds"`
 	SmallMemory  int64 `yaml:"smallMemory"`
 	LargeAtOnce  int   `yaml:"largeAtOnce"`
@@ -260,20 +260,20 @@ func (c *Config) applyDefaults() {
 	if g.MaxRequestRows <= 0 {
 		g.MaxRequestRows = g.MaxRows
 	}
-	if g.SmallAtOnce <= 0 {
-		g.SmallAtOnce = 8
-	}
 	if g.SmallSeconds <= 0 {
-		g.SmallSeconds = 2
+		g.SmallSeconds = 5
 	}
 	if g.SmallMemory <= 0 {
-		g.SmallMemory = 200_000_000
+		g.SmallMemory = 100_000_000
 	}
 	if g.LargeAtOnce <= 0 {
 		g.LargeAtOnce = 2
 	}
 	if g.MaxHeldBytes <= 0 {
 		g.MaxHeldBytes = 20_000_000
+	}
+	if g.LargeAnswerBytes <= 0 {
+		g.LargeAnswerBytes = 1_000_000
 	}
 	if g.MaxAnswerBytes <= 0 {
 		g.MaxAnswerBytes = 8_000_000

@@ -20,34 +20,37 @@ func refuse(w http.ResponseWriter, code string) {
 	w.WriteHeader(http.StatusInternalServerError)
 }
 
-func TestLineLetsOnlyAFewThrough(t *testing.T) {
-	var now, most atomic.Int32
+// Many questions at once all run at once.
+func TestSmallQuestionsNeverWait(t *testing.T) {
+	const many = 50
+	var now atomic.Int32
+	all := make(chan struct{})
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		n := now.Add(1)
-		defer now.Add(-1)
-		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+		if now.Add(1) == many {
+			close(all)
 		}
-		time.Sleep(10 * time.Millisecond)
-		_, _ = w.Write([]byte(`{"data":[]}`))
+		select {
+		case <-all:
+			_, _ = w.Write([]byte(`{"data":[]}`))
+		case <-time.After(10 * time.Second):
+			refuse(w, "0")
+		}
 	}))
 	defer up.Close()
 	p := newTestExecutor(t, up.URL)
 
-	var all sync.WaitGroup
-	for range 30 {
-		all.Go(func() {
+	var group sync.WaitGroup
+	for range many {
+		group.Go(func() {
 			if _, err := p.Query(t.Context(), gql.Question{Read: io.ReadAll}); err != nil {
-				t.Errorf("a question that only had to wait: %v", err)
+				t.Errorf("not all at once: %v", err)
 			}
 		})
 	}
-	all.Wait()
-	if want := int32(p.cfg.GraphQL.SmallAtOnce); most.Load() != want {
-		t.Errorf("%d questions at once, want %d", most.Load(), want)
-	}
+	group.Wait()
 }
 
-// Large questions, more than there are places of either kind, must not keep a small one waiting.
+// Large questions, more than there are places, must not keep a small one waiting.
 func TestLargeQuestionsGoToTheirOwnLine(t *testing.T) {
 	for _, code := range []string{codeMemory, codeTimeout} {
 		release, now, most := make(chan struct{}), atomic.Int32{}, atomic.Int32{}
@@ -69,7 +72,7 @@ func TestLargeQuestionsGoToTheirOwnLine(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 
 		var all sync.WaitGroup
-		for range 2 * p.cfg.GraphQL.SmallAtOnce {
+		for range 8 * p.cfg.GraphQL.LargeAtOnce {
 			all.Go(func() {
 				if _, err := p.Query(ctx, gql.Question{SQL: "large", Read: io.ReadAll}); err != nil {
 					t.Errorf("code %s, a large question: %v", code, err)
@@ -96,14 +99,41 @@ func TestLargeQuestionsGoToTheirOwnLine(t *testing.T) {
 }
 
 func TestWaitingEndsWithTheRequest(t *testing.T) {
-	p := newTestExecutor(t, "http://127.0.0.1:1") // nobody answers there
-	for range cap(p.small.places) {
-		p.small.places <- struct{}{}
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { refuse(w, codeMemory) }))
+	defer up.Close()
+	p := newTestExecutor(t, up.URL)
+	for range cap(p.large.places) {
+		p.large.places <- struct{}{}
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
 	if _, err := p.Query(ctx, gql.Question{Read: io.ReadAll}); !errors.Is(err, gql.ErrBusy) {
 		t.Errorf("got %v, want %v", err, gql.ErrBusy)
+	}
+}
+
+// While ClickHouse has no memory left, a question is asked again, for as long as the visitor waits.
+func TestAsksAgainWhenClickHouseIsFull(t *testing.T) {
+	var asked, full atomic.Int32
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if asked.Add(1) <= full.Load() {
+			refuse(w, codeMemory)
+			_, _ = w.Write([]byte("Code: 241. DB::Exception: (total) memory limit exceeded: would use 4.50 GiB"))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	defer up.Close()
+	p := newTestExecutor(t, up.URL)
+	full.Store(2)
+	if _, err := p.Query(t.Context(), gql.Question{Read: io.ReadAll}); err != nil || asked.Load() != 3 {
+		t.Errorf("full twice: got %v after %d tries, want an answer after 3", err, asked.Load())
+	}
+	full.Store(1000)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := p.Query(ctx, gql.Question{Read: io.ReadAll}); !errors.Is(err, gql.ErrBusy) {
+		t.Errorf("always full: got %v, want %v", err, gql.ErrBusy)
 	}
 }
 

@@ -222,7 +222,8 @@ type usage struct {
 	visitor  context.Context // ends when the visitor leaves or the time is over
 	rowsLeft int
 	mine     int64
-	held     *atomic.Int64
+	free     int64         // of these, this many count only for this request
+	held     *atomic.Int64 // the rest counts for all requests together
 	maxHeld  int64
 }
 
@@ -237,8 +238,9 @@ func (u *usage) read(body io.Reader, most int64) ([]byte, error) {
 		err = ErrTooLarge
 	}
 	if err != nil {
-		u.held.Add(before - u.mine)
+		shared := u.shared()
 		u.mine = before
+		u.held.Add(u.shared() - shared)
 		return nil, err
 	}
 	return raw, nil
@@ -259,15 +261,19 @@ func (c counted) Read(p []byte) (int, error) {
 
 // hold counts bytes, and says whether there was room for them.
 func (u *usage) hold(bytes int) bool {
-	if u.held.Add(int64(bytes)) > u.maxHeld {
-		u.held.Add(-int64(bytes))
+	before := u.shared()
+	u.mine += int64(bytes)
+	if more := u.shared() - before; more > 0 && u.held.Add(more) > u.maxHeld {
+		u.held.Add(-more)
+		u.mine -= int64(bytes)
 		return false
 	}
-	u.mine += int64(bytes)
 	return true
 }
 
-func (u *usage) release() { u.held.Add(-u.mine) }
+func (u *usage) shared() int64 { return max(0, u.mine-u.free) }
+
+func (u *usage) release() { u.held.Add(-u.shared()) }
 
 // ---- argument handling ----
 

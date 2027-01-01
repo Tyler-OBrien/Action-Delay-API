@@ -46,19 +46,17 @@ curl https://delay.cloudflare.chaika.me/api/internal/graphql -H 'content-type: a
 Limits, all in `config.yaml`: 10 fields per request, 400 days, 5,000 points per series, 50,000 rows, 30 seconds, 64 KB of
 query. They are what keeps a public address without a login affordable, so think twice before raising one.
 
-So that many large charts at once can't use up ClickHouse's memory, questions wait in two lines. Each one first runs as a small one:
-8 at once, with at most 2 seconds and 200 MB. If ClickHouse ends it because it needs more, usually within 0.1 s, it runs again as a
-large one, 2 at once. Small ones never wait for large ones. This is only for GraphQL, not for Grafana's SQL. The log has `wait_ms` and
-`memory_bytes` for each question.
+Each question has its own limits, 5 seconds and 100 MB, and waits for no other. 99 of 100 need less than 80 MB. Only the few that need
+more share something, so that many large charts at once can't use up ClickHouse's memory: ClickHouse ends such a question, usually
+within 0.1 s, and then it runs again as a large one, 2 at once, with the limits of this service's login. In the same way, only answers
+over 1 MB count towards `maxHeldBytes`, and only query texts over 8 KB wait to be checked. If ClickHouse has no memory left all the
+same, small ones wait in that line too, and are asked again until their 30 seconds are over. This is for GraphQL, not for Grafana's SQL.
+The log has `wait_ms` and `memory_bytes` for each question.
 
 ## SQL for Grafana
 
-Point Grafana's ClickHouse data source at `127.0.0.1:8124` (HTTP) instead of ClickHouse, with a user that can only read:
-
-```sql
-CREATE USER grafana IDENTIFIED WITH sha256_password BY '<password>' HOST LOCAL SETTINGS readonly = 2, max_memory_usage = 1500000000;
-GRANT SELECT ON default.* TO grafana;
-```
+Point Grafana's ClickHouse data source at `127.0.0.1:8124` (HTTP) instead of ClickHouse, with the login `grafana` from
+`scripts/clickhouse/logins.sql`, which can only read.
 
 Dashboards need no changes: a `SELECT` that groups one of the known tables by time gets the right width and table, and
 anything else is forwarded untouched.
@@ -116,7 +114,7 @@ Needs Go, and Docker for the last kind of test.
 ```sh
 make run        # against a ClickHouse on localhost:8123, with CH_PASSWORD set
 make check      # format, vet, lint, tests with the race detector
-make test-e2e   # against a real ClickHouse in Docker, with the user from deploy/clickhouse-user.sql
+make test-e2e   # against a real ClickHouse in Docker, with the logins from scripts/clickhouse/logins.sql
 make golden     # write the expected SQL again after a change to the rewriter, then read the diff
 ```
 
@@ -133,16 +131,16 @@ make build-linux
 ssh server mkdir -p /opt/adp-proxy
 scp bin/adp-proxy config.yaml server:/opt/adp-proxy/
 scp deploy/adp-proxy.service server:/etc/systemd/system/
-scp deploy/clickhouse-user.sql server:/root/
+scp ../scripts/clickhouse/logins.sql server:/root/
 ```
 
-Then on the server, once, as root. This makes the user that can only read, with a new password that isn't shown:
+Then on the server, once, as root. This makes the login that can only read, with a new password that isn't shown:
 
 ```sh
 umask 077
 P=$(openssl rand -hex 24)
 echo "CH_PASSWORD=$P" > /opt/adp-proxy/adp-proxy.env
-sed "s/<password>/$P/" /root/clickhouse-user.sql | clickhouse-client --multiquery
+sed -n "/adp_proxy/,/GRANT/p" /root/logins.sql | sed "s/<adp_proxy>/$P/" | clickhouse-client --multiquery
 systemctl daemon-reload && systemctl enable --now adp-proxy
 ```
 

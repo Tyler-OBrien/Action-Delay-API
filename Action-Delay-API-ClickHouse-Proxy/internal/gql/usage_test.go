@@ -51,13 +51,19 @@ func TestHeldBytes(t *testing.T) {
 	fe.body = threeRows
 	one := int64(len(threeRows))
 
-	cfg.GraphQL.MaxHeldBytes = 2*one - 1
+	cfg.GraphQL.LargeAnswerBytes = 2 * one
+	cfg.GraphQL.MaxHeldBytes = 1
+	if rec := postQuery(t, e, twoFields); strings.Contains(rec.Body.String(), "errors") {
+		t.Fatalf("a request without large answers was refused: %s", rec.Body.String())
+	}
+	cfg.GraphQL.LargeAnswerBytes = 10
+	cfg.GraphQL.MaxHeldBytes = 2*one - 11
 	for range 3 {
 		if rec := postQuery(t, e, twoFields); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "try again") {
 			t.Fatalf("two answers fit although only one should: %s", rec.Body.String())
 		}
 	}
-	cfg.GraphQL.MaxHeldBytes = 2 * one
+	cfg.GraphQL.MaxHeldBytes = 2*one - 10
 	for range 3 {
 		if rec := postQuery(t, e, twoFields); strings.Contains(rec.Body.String(), "errors") {
 			t.Fatalf("refused although the earlier requests are over: %s", rec.Body.String())
@@ -76,6 +82,17 @@ func TestHeldBytesAreShared(t *testing.T) {
 	}
 	b.release()
 	a.release()
+	// What is free for each request counts for nobody else, also when there is no more room.
+	a, b, c := &usage{held: &held, maxHeld: 10, free: 5}, &usage{held: &held, maxHeld: 10, free: 5}, &usage{held: &held, maxHeld: 10, free: 5}
+	if !a.hold(5) || !a.hold(10) || !b.hold(5) || b.hold(1) || !c.hold(4) {
+		t.Error("only what goes beyond the free part should count for all")
+	}
+	if held.Load() != 10 {
+		t.Errorf("%d bytes held, want the 10 that the first request has beyond its free part", held.Load())
+	}
+	a.release()
+	b.release()
+	c.release()
 	if held.Load() != 0 {
 		t.Errorf("%d bytes still held", held.Load())
 	}

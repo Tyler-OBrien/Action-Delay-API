@@ -215,7 +215,7 @@ func TestExpensiveDocuments(t *testing.T) {
 	}
 }
 
-func TestChecksWaitForAPlace(t *testing.T) {
+func TestLongChecksWaitForAPlace(t *testing.T) {
 	cfg := testCfg(t)
 	h := NewHandler(&Schema{}, &cfg.GraphQL)
 	for range maxChecks {
@@ -223,7 +223,10 @@ func TestChecksWaitForAPlace(t *testing.T) {
 	}
 	gone, leave := context.WithCancel(t.Context())
 	leave()
-	if _, _, err := h.check(gone, "{ __typename }"); !errors.Is(err, errManyChecks) {
-		t.Errorf("got %v, want errManyChecks", err)
+	if _, _, err := h.check(gone, "{ __typename }"+strings.Repeat(" ", longQuery)); !errors.Is(err, errManyChecks) {
+		t.Errorf("a long query: got %v, want errManyChecks", err)
+	}
+	if _, _, err := h.check(t.Context(), "{"); err == nil || errors.Is(err, errManyChecks) {
+		t.Errorf("a short query: got %v, want it checked although all places are taken", err)
 	}
 }

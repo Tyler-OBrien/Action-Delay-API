@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -52,7 +53,7 @@ func (p *Proxy) ask(ctx context.Context, asked gql.Question, in line, waited tim
 	defer func() {
 		// GraphQL answers 200 whatever happens, so the request has to be marked too.
 		// A visitor who left is not an error.
-		if err != nil && !errors.Is(err, errLarge) && !errors.Is(ctx.Err(), context.Canceled) {
+		if err != nil && !errors.Is(err, errLarge) && !errors.Is(err, errFull) && !errors.Is(ctx.Err(), context.Canceled) {
 			span.SetStatus(codes.Error, err.Error())
 			request.SetStatus(codes.Error, err.Error())
 		}
@@ -136,6 +137,11 @@ func (p *Proxy) ask(ctx context.Context, asked gql.Question, in line, waited tim
 	// real reason.
 	excCode := headerOrTrailer(resp, "X-ClickHouse-Exception-Code")
 	if resp.StatusCode != http.StatusOK || excCode != "" {
+		if excCode == codeMemory && bytes.Contains(body, []byte("(total) memory limit")) {
+			p.o.Logger.LogAttrs(ctx, slog.LevelWarn, "clickhouse has no memory left, asking again",
+				append(what, slog.Float64("total_ms", msSince(start)))...)
+			return nil, errFull
+		}
 		if in.hasLargerLine && (excCode == codeMemory || excCode == codeTimeout) {
 			p.o.Logger.LogAttrs(ctx, slog.LevelInfo, "graphql question is a large one", append(what,
 				slog.String("exception_code", excCode), slog.Float64("total_ms", msSince(start)))...)

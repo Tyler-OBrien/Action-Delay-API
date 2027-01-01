@@ -30,12 +30,13 @@ type request struct {
 type Handler struct {
 	schema *Schema
 	cfg    *config.GraphQL
-	held   atomic.Int64  // bytes of ClickHouse's answers to the requests that are running
-	checks chan struct{} // a place for each question that is being checked
+	held   atomic.Int64  // bytes of the large answers to the requests that are running
+	checks chan struct{} // a place for each long question that is being checked
 }
 
 const (
-	maxChecks = 2 // at once
+	longQuery = 8 << 10 // bytes
+	maxChecks = 2       // of long ones at once
 	checkWait = 5 * time.Second
 )
 
@@ -101,7 +102,7 @@ func (h *Handler) serve(c echo.Context) error {
 
 	ctx, cancel := context.WithTimeout(req.Context(), time.Duration(h.cfg.TimeoutSeconds)*time.Second)
 	defer cancel()
-	use := &usage{visitor: ctx, rowsLeft: h.cfg.MaxRequestRows, held: &h.held, maxHeld: h.cfg.MaxHeldBytes}
+	use := &usage{visitor: ctx, rowsLeft: h.cfg.MaxRequestRows, held: &h.held, maxHeld: h.cfg.MaxHeldBytes, free: h.cfg.LargeAnswerBytes}
 	defer use.release()
 
 	result := graphql.Execute(graphql.ExecuteParams{
@@ -120,19 +121,21 @@ func (h *Handler) serve(c echo.Context) error {
 	return c.JSON(http.StatusOK, result)
 }
 
-var errManyChecks = errors.New("too many queries at once; try again")
+var errManyChecks = errors.New("too many long queries at once; try again")
 
-// check parses and validates a question, only a few at a time: one that is wrong in many places
+// check parses and validates a question. Long ones take turns: one that is wrong in many places
 // takes up to 0.2 s of a processor core, and the time limit doesn't apply to it. wrong is what
 // the validation found.
 func (h *Handler) check(ctx context.Context, query string) (_ *document, wrong []gqlerrors.FormattedError, err error) {
-	ctx, cancel := context.WithTimeout(ctx, checkWait)
-	defer cancel()
-	select {
-	case h.checks <- struct{}{}:
-		defer func() { <-h.checks }()
-	case <-ctx.Done():
-		return nil, nil, errManyChecks
+	if len(query) > longQuery {
+		ctx, cancel := context.WithTimeout(ctx, checkWait)
+		defer cancel()
+		select {
+		case h.checks <- struct{}{}:
+			defer func() { <-h.checks }()
+		case <-ctx.Done():
+			return nil, nil, errManyChecks
+		}
 	}
 	document, err := checkDocument(query, h.cfg)
 	if err != nil {
