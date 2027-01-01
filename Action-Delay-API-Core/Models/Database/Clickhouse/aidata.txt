@@ -64,91 +64,153 @@ ALTER TABLE job_runs_locations_ai
 
 
 
-CREATE MATERIALIZED VIEW job_runs_ai_mv_30_mins
+CREATE TABLE job_runs_ai_30m
+(
+    job_name LowCardinality(String),
+    average_time DateTime,
+    min_run_length AggregateFunction(min, UInt64),
+    max_run_length AggregateFunction(max, UInt64),
+    avg_run_length AggregateFunction(avg, UInt64),
+    quan_run_length AggregateFunction(quantilesBFloat16(0.5, 0.9, 0.99), UInt64),
+    min_average_response_latency AggregateFunction(min, UInt32),
+    max_average_response_latency AggregateFunction(max, UInt32),
+    avg_average_response_latency AggregateFunction(avg, UInt32),
+    quan_average_response_latency AggregateFunction(quantilesBFloat16(0.5, 0.9, 0.99), UInt32)
+)
 ENGINE = AggregatingMergeTree
+PARTITION BY toYear(average_time)
 ORDER BY (job_name, average_time)
-POPULATE
+SETTINGS non_replicated_deduplication_window = 100, merge_max_block_size = 1024; -- so that a repeated insert isn't counted twice
+
+CREATE MATERIALIZED VIEW job_runs_ai_30m_mv TO job_runs_ai_30m
 AS SELECT
     job_name,
     average_time,
-    minState(run_length) as min_run_length,
-    maxState(run_length) as max_run_length,
-    avgState(run_length) as avg_run_length,
-    quantilesState(0.5, 0.9, 0.99)(run_length) as quan_run_length,
-    minState(average_response_latency) as min_average_response_latency,
-    maxState(average_response_latency) as max_average_response_latency,
-    avgState(average_response_latency) as avg_average_response_latency,
-    quantilesState(0.5, 0.9, 0.99)(average_response_latency) as quan_average_response_latency
+    minState(run_length) AS min_run_length,
+    maxState(run_length) AS max_run_length,
+    avgState(run_length) AS avg_run_length,
+    quantilesBFloat16State(0.5, 0.9, 0.99)(run_length) AS quan_run_length,
+    minState(average_response_latency) AS min_average_response_latency,
+    maxState(average_response_latency) AS max_average_response_latency,
+    avgState(average_response_latency) AS avg_average_response_latency,
+    quantilesBFloat16State(0.5, 0.9, 0.99)(average_response_latency) AS quan_average_response_latency
 FROM job_runs_ai
-where run_status = 'Success'
-GROUP BY job_name, toStartOfInterval(run_time, INTERVAL 30 minute) as average_time;
+WHERE run_status = 'Success'
+GROUP BY job_name, toStartOfInterval(run_time, INTERVAL 30 minute) AS average_time;
 
 
 
-CREATE MATERIALIZED VIEW job_runs_ai_mv_12_hours
+CREATE TABLE job_runs_ai_12h
+(
+    job_name LowCardinality(String),
+    average_time DateTime,
+    min_run_length AggregateFunction(min, UInt64),
+    max_run_length AggregateFunction(max, UInt64),
+    avg_run_length AggregateFunction(avg, UInt64),
+    quan_run_length AggregateFunction(quantilesBFloat16(0.5, 0.9, 0.99), UInt64),
+    min_average_response_latency AggregateFunction(min, UInt32),
+    max_average_response_latency AggregateFunction(max, UInt32),
+    avg_average_response_latency AggregateFunction(avg, UInt32),
+    quan_average_response_latency AggregateFunction(quantilesBFloat16(0.5, 0.9, 0.99), UInt32)
+)
 ENGINE = AggregatingMergeTree
+PARTITION BY toYear(average_time)
 ORDER BY (job_name, average_time)
-POPULATE
+SETTINGS non_replicated_deduplication_window = 100, merge_max_block_size = 1024, index_granularity = 1024; -- so that a repeated insert isn't counted twice
+
+CREATE MATERIALIZED VIEW job_runs_ai_12h_mv TO job_runs_ai_12h
 AS SELECT
     job_name,
     average_time,
-    minState(run_length) as min_run_length,
-    maxState(run_length) as max_run_length,
-    avgState(run_length) as avg_run_length,
-    quantilesState(0.5, 0.9, 0.99)(run_length) as quan_run_length,
-    minState(average_response_latency) as min_average_response_latency,
-    maxState(average_response_latency) as max_average_response_latency,
-    avgState(average_response_latency) as avg_average_response_latency,
-    quantilesState(0.5, 0.9, 0.99)(average_response_latency) as quan_average_response_latency
+    minState(run_length) AS min_run_length,
+    maxState(run_length) AS max_run_length,
+    avgState(run_length) AS avg_run_length,
+    quantilesBFloat16State(0.5, 0.9, 0.99)(run_length) AS quan_run_length,
+    minState(average_response_latency) AS min_average_response_latency,
+    maxState(average_response_latency) AS max_average_response_latency,
+    avgState(average_response_latency) AS avg_average_response_latency,
+    quantilesBFloat16State(0.5, 0.9, 0.99)(average_response_latency) AS quan_average_response_latency
 FROM job_runs_ai
-where run_status = 'Success'
-GROUP BY job_name, toStartOfInterval(run_time, INTERVAL 12 hour) as average_time;
+WHERE run_status = 'Success'
+GROUP BY job_name, toStartOfInterval(run_time, INTERVAL 12 hour) AS average_time;
 
 
 
 
 
-CREATE MATERIALIZED VIEW job_runs_locations_ai_mv_30_mins
+CREATE TABLE job_runs_locations_ai_30m
+(
+    job_name LowCardinality(String),
+    location_name LowCardinality(String),
+    average_time DateTime,
+    min_run_length AggregateFunction(min, UInt64),
+    max_run_length AggregateFunction(max, UInt64),
+    avg_run_length AggregateFunction(avg, UInt64),
+    quan_run_length AggregateFunction(quantilesBFloat16(0.5, 0.9, 0.99), UInt64),
+    min_response_latency AggregateFunction(min, UInt32),
+    max_response_latency AggregateFunction(max, UInt32),
+    avg_response_latency AggregateFunction(avg, UInt32),
+    quan_response_latency AggregateFunction(quantilesBFloat16(0.5, 0.9, 0.99), UInt32)
+)
 ENGINE = AggregatingMergeTree
+PARTITION BY toYear(average_time)
 ORDER BY (job_name, location_name, average_time)
-POPULATE
+SETTINGS non_replicated_deduplication_window = 100, merge_max_block_size = 1024; -- so that a repeated insert isn't counted twice
+
+CREATE MATERIALIZED VIEW job_runs_locations_ai_30m_mv TO job_runs_locations_ai_30m
 AS SELECT
     job_name,
     location_name,
     average_time,
-    minState(run_length) as min_run_length,
-    maxState(run_length) as max_run_length,
-    avgState(run_length) as avg_run_length,
-    quantilesState(0.5, 0.9, 0.99)(run_length) as quan_run_length,
-    minState(response_latency) as min_response_latency,
-    maxState(response_latency) as max_response_latency,
-    avgState(response_latency) as avg_response_latency,
-    quantilesState(0.5, 0.9, 0.99)(response_latency) as quan_response_latency
+    minState(run_length) AS min_run_length,
+    maxState(run_length) AS max_run_length,
+    avgState(run_length) AS avg_run_length,
+    quantilesBFloat16State(0.5, 0.9, 0.99)(run_length) AS quan_run_length,
+    minState(response_latency) AS min_response_latency,
+    maxState(response_latency) AS max_response_latency,
+    avgState(response_latency) AS avg_response_latency,
+    quantilesBFloat16State(0.5, 0.9, 0.99)(response_latency) AS quan_response_latency
 FROM job_runs_locations_ai
-where run_status = 'Success'
-GROUP BY job_name, location_name, toStartOfInterval(run_time, INTERVAL 30 minute) as average_time;
+WHERE run_status = 'Success'
+GROUP BY job_name, location_name, toStartOfInterval(run_time, INTERVAL 30 minute) AS average_time;
 
 
 
-CREATE MATERIALIZED VIEW job_runs_locations_ai_mv_12_hours
+CREATE TABLE job_runs_locations_ai_12h
+(
+    job_name LowCardinality(String),
+    location_name LowCardinality(String),
+    average_time DateTime,
+    min_run_length AggregateFunction(min, UInt64),
+    max_run_length AggregateFunction(max, UInt64),
+    avg_run_length AggregateFunction(avg, UInt64),
+    quan_run_length AggregateFunction(quantilesBFloat16(0.5, 0.9, 0.99), UInt64),
+    min_response_latency AggregateFunction(min, UInt32),
+    max_response_latency AggregateFunction(max, UInt32),
+    avg_response_latency AggregateFunction(avg, UInt32),
+    quan_response_latency AggregateFunction(quantilesBFloat16(0.5, 0.9, 0.99), UInt32)
+)
 ENGINE = AggregatingMergeTree
+PARTITION BY toYear(average_time)
 ORDER BY (job_name, location_name, average_time)
-POPULATE
+SETTINGS non_replicated_deduplication_window = 100, merge_max_block_size = 1024, index_granularity = 1024; -- so that a repeated insert isn't counted twice
+
+CREATE MATERIALIZED VIEW job_runs_locations_ai_12h_mv TO job_runs_locations_ai_12h
 AS SELECT
     job_name,
     location_name,
     average_time,
-    minState(run_length) as min_run_length,
-    maxState(run_length) as max_run_length,
-    avgState(run_length) as avg_run_length,
-    quantilesState(0.5, 0.9, 0.99)(run_length) as quan_run_length,
-    minState(response_latency) as min_response_latency,
-    maxState(response_latency) as max_response_latency,
-    avgState(response_latency) as avg_response_latency,
-    quantilesState(0.5, 0.9, 0.99)(response_latency) as quan_response_latency
+    minState(run_length) AS min_run_length,
+    maxState(run_length) AS max_run_length,
+    avgState(run_length) AS avg_run_length,
+    quantilesBFloat16State(0.5, 0.9, 0.99)(run_length) AS quan_run_length,
+    minState(response_latency) AS min_response_latency,
+    maxState(response_latency) AS max_response_latency,
+    avgState(response_latency) AS avg_response_latency,
+    quantilesBFloat16State(0.5, 0.9, 0.99)(response_latency) AS quan_response_latency
 FROM job_runs_locations_ai
-where run_status = 'Success'
-GROUP BY job_name, location_name, toStartOfInterval(run_time, INTERVAL 12 hour) as average_time;
+WHERE run_status = 'Success'
+GROUP BY job_name, location_name, toStartOfInterval(run_time, INTERVAL 12 hour) AS average_time;
 
 
 
