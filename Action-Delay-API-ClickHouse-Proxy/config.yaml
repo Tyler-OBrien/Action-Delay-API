@@ -52,6 +52,13 @@ graphql:
   maxRows: 50000
   maxRequestRows: 50000 # all root fields of one request together; the website's largest has 18,500
   maxHeldBytes: 20000000 # answers of all running requests, about 280 MB once decoded; then "try again"
+  # How many questions ClickHouse works on at a time; the others wait. One that needs more than
+  # smallSeconds or smallMemory (bytes) starts again in the line of the large ones, which may take
+  # as much memory as ClickHouse allows this user (1.5 GB, see deploy/clickhouse-user.sql).
+  smallAtOnce: 8
+  smallSeconds: 2
+  smallMemory: 200000000
+  largeAtOnce: 2
   maxAnswerBytes: 8000000 # one question; the website's largest was 2.7 MB
   maxRootFields: 10 # each root field is one ClickHouse query
   maxFields: 500 # in the whole document, with fragments filled in

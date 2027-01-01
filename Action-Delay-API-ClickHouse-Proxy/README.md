@@ -46,6 +46,11 @@ curl https://delay.cloudflare.chaika.me/api/internal/graphql -H 'content-type: a
 Limits, all in `config.yaml`: 10 fields per request, 400 days, 5,000 points per series, 50,000 rows, 30 seconds, 64 KB of
 query. They are what keeps a public address without a login affordable, so think twice before raising one.
 
+So that many large charts at once can't use up ClickHouse's memory, questions wait in two lines. Each one first runs as a small one:
+8 at once, with at most 2 seconds and 200 MB. If ClickHouse ends it because it needs more, usually within 0.1 s, it runs again as a
+large one, 2 at once. Small ones never wait for large ones. This is only for GraphQL, not for Grafana's SQL. The log has `wait_ms` and
+`memory_bytes` for each question.
+
 ## SQL for Grafana
 
 Point Grafana's ClickHouse data source at `127.0.0.1:8124` (HTTP) instead of ClickHouse, with a user that can only read:

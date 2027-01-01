@@ -47,6 +47,12 @@ type GraphQL struct {
 	// now. Decoded, an answer takes about 14 times its size in memory. A number of
 	// requests wouldn't do: visitors come in bursts of many small ones.
 	MaxHeldBytes int64 `yaml:"maxHeldBytes"`
+	// SmallAtOnce and LargeAtOnce are how many questions ClickHouse works on at a time; the others
+	// wait. One that needs more than SmallSeconds or SmallMemory bytes is large, see proxy/line.go.
+	SmallAtOnce  int   `yaml:"smallAtOnce"`
+	SmallSeconds int   `yaml:"smallSeconds"`
+	SmallMemory  int64 `yaml:"smallMemory"`
+	LargeAtOnce  int   `yaml:"largeAtOnce"`
 	// MaxAnswerBytes caps ClickHouse's answer to one question.
 	MaxAnswerBytes int64          `yaml:"maxAnswerBytes"`
 	MaxFields      int            `yaml:"maxFields"` // in one document, with fragments filled in
@@ -253,6 +259,18 @@ func (c *Config) applyDefaults() {
 	}
 	if g.MaxRequestRows <= 0 {
 		g.MaxRequestRows = g.MaxRows
+	}
+	if g.SmallAtOnce <= 0 {
+		g.SmallAtOnce = 8
+	}
+	if g.SmallSeconds <= 0 {
+		g.SmallSeconds = 2
+	}
+	if g.SmallMemory <= 0 {
+		g.SmallMemory = 200_000_000
+	}
+	if g.LargeAtOnce <= 0 {
+		g.LargeAtOnce = 2
 	}
 	if g.MaxHeldBytes <= 0 {
 		g.MaxHeldBytes = 20_000_000

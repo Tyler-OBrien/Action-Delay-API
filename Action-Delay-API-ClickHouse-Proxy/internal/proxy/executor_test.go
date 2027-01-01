@@ -51,6 +51,8 @@ func TestExecutorQueryParams(t *testing.T) {
 		"session_timezone=UTC",
 		"max_result_rows=4242",
 		"result_overflow_mode=throw",
+		"max_rows_to_group_by=4242",
+		"group_by_overflow_mode=throw",
 		// The handler's deadline aborts our side; ClickHouse keeps executing
 		// unless it is told to stop, so a disconnected client could otherwise
 		// leave work running.

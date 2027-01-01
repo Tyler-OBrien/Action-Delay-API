@@ -29,29 +29,38 @@ const gqlOutcome = "graphql"
 // ClickHouse version.
 var errUpstream = errors.New("the analytics backend could not serve this query")
 
-// Query runs a statement the GraphQL layer generated and returns ClickHouse's
-// JSON body. GraphQL callers are anonymous, so it signs in with the proxy's own
-// (read-only) ClickHouse user.
+// What ClickHouse's exception codes say about a question itself, rather than about the server.
+const (
+	codeTooManyGroups = "158" // max_rows_to_group_by
+	codeTooManyRows   = "396" // max_result_rows
+	codeTimeout       = "159" // max_execution_time
+	codeMemory        = "241" // max_memory_usage, or all of ClickHouse's
+)
+
+// ask sends one question to ClickHouse. GraphQL callers are anonymous, so it
+// signs in with the proxy's own (read-only) ClickHouse user.
 //
 // MaxRows is applied through the same result-row cap the passthrough guard uses
 // — ClickHouse errors rather than truncating, so a generated query that somehow
 // escapes its bucket bound fails loudly instead of returning a partial series.
-func (p *Proxy) Query(ctx context.Context, asked gql.Question) (_ []byte, err error) {
+func (p *Proxy) ask(ctx context.Context, asked gql.Question, in line, waited time.Duration) (_ []byte, err error) {
 	request := trace.SpanFromContext(ctx)
 	ctx, span := p.startStep(ctx, "graphql "+asked.Field, asked.SQL)
 	span.SetAttributes(attribute.String("adp.table", asked.Table), attribute.String("adp.tier", asked.Tier),
-		attribute.Int("adp.interval_min", asked.IntervalMin), attribute.Int("adp.span_min", asked.SpanMin))
+		attribute.Int("adp.interval_min", asked.IntervalMin), attribute.Int("adp.span_min", asked.SpanMin),
+		attribute.Int64("adp.wait_ms", waited.Milliseconds()))
 	defer func() {
 		// GraphQL answers 200 whatever happens, so the request has to be marked too.
 		// A visitor who left is not an error.
-		if err != nil && !errors.Is(ctx.Err(), context.Canceled) {
+		if err != nil && !errors.Is(err, errLarge) && !errors.Is(ctx.Err(), context.Canceled) {
 			span.SetStatus(codes.Error, err.Error())
 			request.SetStatus(codes.Error, err.Error())
 		}
 		span.End()
 	}()
 	what := []slog.Attr{slog.String("field", asked.Field), slog.String("table", asked.Table), slog.String("tier", asked.Tier),
-		slog.Int("interval_min", asked.IntervalMin), slog.Int("span_min", asked.SpanMin)}
+		slog.Int("interval_min", asked.IntervalMin), slog.Int("span_min", asked.SpanMin),
+		slog.Float64("wait_ms", float64(waited.Microseconds())/1000)}
 	start := time.Now()
 
 	target := *p.upstream
@@ -63,16 +72,16 @@ func (p *Proxy) Query(ctx context.Context, asked gql.Question) (_ []byte, err er
 	if asked.MaxRows > 0 {
 		q.Set("max_result_rows", strconv.Itoa(asked.MaxRows))
 		q.Set("result_overflow_mode", "throw")
+		// Every group is a row of the answer. With this ClickHouse gives up as soon as there are too
+		// many, and not after it has read everything: 0.2 s instead of up to 30.
+		q.Set("max_rows_to_group_by", strconv.Itoa(asked.MaxRows))
+		q.Set("group_by_overflow_mode", "throw")
 	}
 	// The handler's context deadline aborts our side of the request, but
 	// ClickHouse keeps executing unless told otherwise. The first setting ends the
 	// work of a caller who disconnects; it needs a read-only user, which ours is.
 	q.Set("cancel_http_readonly_queries_on_client_close", "1")
-	if deadline, ok := ctx.Deadline(); ok {
-		if secs := int(time.Until(deadline).Seconds()); secs > 0 {
-			q.Set("max_execution_time", strconv.Itoa(secs))
-		}
-	}
+	in.limits(ctx, q)
 	target.RawQuery = q.Encode()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), strings.NewReader(asked.SQL))
@@ -121,10 +130,21 @@ func (p *Proxy) Query(ctx context.Context, asked gql.Question) (_ []byte, err er
 	// real reason.
 	excCode := headerOrTrailer(resp, "X-ClickHouse-Exception-Code")
 	if resp.StatusCode != http.StatusOK || excCode != "" {
-		outcome := "graphql_error"
+		if in.hasLargerLine && (excCode == codeMemory || excCode == codeTimeout) {
+			p.o.Logger.LogAttrs(ctx, slog.LevelInfo, "graphql question is a large one", append(what,
+				slog.String("exception_code", excCode), slog.Float64("total_ms", msSince(start)))...)
+			return nil, errLarge
+		}
+		outcome, level, msg, answer := "graphql_error", slog.LevelError, "graphql query failed", errUpstream
+		switch excCode {
+		case codeTooManyGroups, codeTooManyRows:
+			outcome, level, msg, answer = "graphql_refused", slog.LevelWarn, "graphql answer refused", gql.ErrTooManyRows
+		case codeTimeout:
+			answer = gql.ErrTooSlow
+		}
 		p.o.CountQuery(ctx, outcome)
 		p.o.RecordUpstream(ctx, outcome, sum.stats(start))
-		p.o.Logger.LogAttrs(ctx, slog.LevelError, "graphql query failed", append(what,
+		p.o.Logger.LogAttrs(ctx, level, msg, append(what,
 			slog.Int("status", resp.StatusCode),
 			slog.String("exception_code", excCode),
 			slog.String("ch_query_id", qid),
@@ -134,9 +154,9 @@ func (p *Proxy) Query(ctx context.Context, asked gql.Question) (_ []byte, err er
 		// The query id is safe to expose and is what an operator needs to find
 		// the matching log line.
 		if qid != "" {
-			return nil, fmt.Errorf("%w (query id %s)", errUpstream, qid)
+			return nil, fmt.Errorf("%w (query id %s)", answer, qid)
 		}
-		return nil, errUpstream
+		return nil, answer
 	}
 
 	p.o.CountQuery(ctx, gqlOutcome)
@@ -147,6 +167,7 @@ func (p *Proxy) Query(ctx context.Context, asked gql.Question) (_ []byte, err er
 		slog.Int64("read_rows", sum.ReadRows),
 		slog.Int64("read_bytes", sum.ReadBytes),
 		slog.Int64("result_rows", sum.ResultRows),
+		slog.Int64("memory_bytes", sum.MemoryUsage),
 		slog.Float64("server_ms", sum.serverMs()),
 		slog.Float64("total_ms", msSince(start)),
 		slog.Int("resp_bytes", len(body)))...)

@@ -209,6 +209,9 @@ func (r *Resolver) run(ctx context.Context, q Question) ([]map[string]any, error
 var (
 	ErrBusy     = errors.New("too many large requests at the moment; try again in a few seconds")
 	ErrTooLarge = errors.New("the answer is too large; ask for fewer points or fields, or a shorter time")
+	// These come from ClickHouse, which ends the question.
+	ErrTooManyRows = errors.New("the answer has too many rows; ask for fewer jobs or places, fewer points, or a shorter time")
+	ErrTooSlow     = errors.New("the question took too long; ask for a shorter time, or fewer jobs or places")
 )
 
 type usageKey struct{}

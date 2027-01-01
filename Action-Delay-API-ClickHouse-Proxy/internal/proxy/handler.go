@@ -50,6 +50,8 @@ type Proxy struct {
 	o        *obs.Obs
 	client   *http.Client
 	upstream *url.URL
+	small    line
+	large    line
 }
 
 // New builds a Proxy targeting cfg.ClickHouse.Upstream.
@@ -63,6 +65,9 @@ func New(cfg *config.Config, rw *rewrite.Rewriter, o *obs.Obs) (*Proxy, error) {
 		rw:       rw,
 		o:        o,
 		upstream: u,
+		small: line{places: make(chan struct{}, cfg.GraphQL.SmallAtOnce), seconds: cfg.GraphQL.SmallSeconds,
+			memory: cfg.GraphQL.SmallMemory, hasLargerLine: true},
+		large: line{places: make(chan struct{}, cfg.GraphQL.LargeAtOnce)},
 		client: &http.Client{
 			Timeout: 5 * time.Minute,
 			Transport: &http.Transport{
@@ -327,6 +332,7 @@ type chSummary struct {
 	ResultRows      int64
 	ResultBytes     int64
 	ElapsedNs       int64
+	MemoryUsage     int64
 	present         bool
 }
 
@@ -342,6 +348,7 @@ type chSummaryWire struct {
 	ResultRows      chInt `json:"result_rows"`
 	ResultBytes     chInt `json:"result_bytes"`
 	ElapsedNs       chInt `json:"elapsed_ns"`
+	MemoryUsage     chInt `json:"memory_usage"`
 }
 
 // chInt parses a ClickHouse summary integer that may arrive as a quoted string
@@ -385,6 +392,7 @@ func parseCHSummary(s string) chSummary {
 		ResultRows:      int64(w.ResultRows),
 		ResultBytes:     int64(w.ResultBytes),
 		ElapsedNs:       int64(w.ElapsedNs),
+		MemoryUsage:     int64(w.MemoryUsage),
 		present:         true,
 	}
 }
