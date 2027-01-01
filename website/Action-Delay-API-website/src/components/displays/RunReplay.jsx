@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatDuration } from '../../lib/duration';
+import { count as countEvent } from '../../lib/statistics';
 import { isMain } from '../../lib/provider';
 import { HEIGHT, landPath, mapLabels, mapX, mapY, roundTimes, timeLabel, timeScale, WIDTH } from '../../lib/flatMap';
 import './displays.css';
@@ -207,7 +208,7 @@ export default function RunReplay({ jobName }) {
 
       {info && (
         <div class="replay-controls">
-          <button type="button" onClick={() => (playing ? setPlaying(false) : play())}>
+          <button type="button" onClick={() => { if (playing) return setPlaying(false); countEvent('Run replay', { job: jobName }); play(); }}>
             {playing ? 'Pause' : done ? 'Replay' : 'Play'}
           </button>
           <ul class="keys">

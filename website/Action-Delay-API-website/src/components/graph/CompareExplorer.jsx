@@ -12,6 +12,7 @@ import { PROPAGATION_JOBS } from '../../lib/compare/propagation';
 import { menuParts, resolveStories, resolveTopics, storyIsActive } from '../../lib/compare/stories';
 import { sourceLabel } from '../../lib/compare/labels';
 import { highlights } from '../../lib/compare/facts';
+import { count } from '../../lib/statistics';
 import { formatValue, rawValue } from '../../lib/compare/scale';
 import { colorRepeats, compareColor } from './chartTheme';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
@@ -230,6 +231,7 @@ const CompareExplorer = (props) => {
     setTitle(preset.label);
     setActivePresetId(preset.id);
     setSpec(withRange(preset.spec, hours));
+    count('Comparison', { of: preset.label, kind: 'ready-made' });
   }, []);
 
   // A curated set can offer several metrics; for the CI runners the winner
@@ -430,6 +432,7 @@ const CompareExplorer = (props) => {
             setTitle(label);
             setActivePresetId(null);
             setSpec(built);
+            count('Comparison', { of: label, kind: 'own' });
           }}
         />
       )}

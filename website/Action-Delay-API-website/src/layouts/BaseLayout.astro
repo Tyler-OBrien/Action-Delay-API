@@ -24,7 +24,7 @@ const { title, description, noindex, structured } = Astro.props;
 	<head>
 		<MainHead title={title} description={description} noindex={noindex} structured={structured} />
 		{/* Umami: page statistics, one entry for all seven sites (its hostname filter tells them apart). Not in the chart embeds, which have their own head */}
-		<script is:inline async src="https://api.tobrien.me/script-3.5.1.js" data-website-id="a69eef87-fdfe-42a2-a3ec-c50d0be7e7a8" data-domains={SITES.map((site) => new URL(site.url).hostname).join(',')} data-exclude-search="true" data-exclude-hash="true" integrity="sha256-jF4XUgrFRmcVhAtTLoYfB4E/Ltpic60aOq7b/eaO76M=" crossorigin="anonymous"></script>
+		<script is:inline async src="https://api.tobrien.me/script-3.5.1.js" data-website-id="a69eef87-fdfe-42a2-a3ec-c50d0be7e7a8" data-domains={SITES.map((site) => new URL(site.url).hostname).join(',')} data-performance="true" data-errors="true" data-before-send="siteStatistics" data-exclude-search="true" data-exclude-hash="true" integrity="sha256-jF4XUgrFRmcVhAtTLoYfB4E/Ltpic60aOq7b/eaO76M=" crossorigin="anonymous"></script>
 	</head>
 	<body>
 		<a class="skip-link" href="#main-content">Skip to content</a>
@@ -36,6 +36,7 @@ const { title, description, noindex, structured } = Astro.props;
 		</div>
 
 		<script>
+			import '../scripts/statistics.js';
 			import { API_URL, DELAY_TYPE, forSite, HAS_PERF, isMain, PROVIDER } from '../lib/provider';
 			// WebMCP: an agent driving this browser can call these directly. All of them read the site's public data
 			const jobSummary = (job: any) => ({

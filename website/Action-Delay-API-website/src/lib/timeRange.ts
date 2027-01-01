@@ -6,6 +6,7 @@
 // (?range=7d or ?from=&to=) mirrors it, so a link reproduces the view.
 
 import { useEffect } from 'preact/hooks';
+import { count } from './statistics';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -81,6 +82,7 @@ export function setSharedRange(range: SharedRange) {
   if (JSON.stringify(current) === JSON.stringify(range)) return;
   store().__adpTimeRange = range;
   toUrl(range);
+  count('Time range', { range: isCustom(range) ? 'custom' : range.preset });
   // Deferred: a zoom publishes from inside Plotly's relayout handler, and redrawing every
   // graph synchronously there purges charts Plotly is still finishing.
   setTimeout(() => window.dispatchEvent(new CustomEvent(EVENT)), 0);
