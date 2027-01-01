@@ -92,7 +92,7 @@ func TestE2EGraphQL(t *testing.T) {
 	client := &http.Client{Timeout: 30 * time.Second}
 	base := chBase()
 	if !chReachable(client, base) {
-		t.Skipf("ClickHouse not reachable at %s; run: make test-e2e", base)
+		t.Fatalf("ClickHouse not reachable at %s; run: make test-e2e", base)
 	}
 	setupSchema(t, client, base)
 	createUser(t, client, base)

@@ -19,7 +19,7 @@ test-race:
 # Against a real ClickHouse in Docker, which it starts and stops.
 test-e2e:
 	docker compose -f docker-compose.e2e.yml up -d --wait
-	CH_HTTP=http://127.0.0.1:18123 go test -tags e2e ./internal/proxy -run E2E -v; r=$$?; \
+	CH_HTTP=http://127.0.0.1:18123 go test -count=1 -tags e2e ./internal/proxy -run E2E -v; r=$$?; \
 		docker compose -f docker-compose.e2e.yml down -v; exit $$r
 
 # Writes the expected SQL in internal/rewrite/testdata again. Read the diff before keeping it.
